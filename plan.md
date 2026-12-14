@@ -112,7 +112,7 @@ Consequence for the roadmap: measurement quality (M1b) is not polish. Without co
 5. **Tricks** (`tricks-rules`, three players, 24 cards). Dropping follow-suit raises decision density from 62% to 83% and ISMCTS's score against random from 70% to 81%. With ISMCTS (not greedy), the first seat scores 61% with no trump and follow-suit. Even with 120 games per pair, the ladder doesn't separate neighbouring rungs: skill-chain depth is 1–2 of 5. The ordering is right end to end (omni:ismcts200 is 91–236 Elo above random), but 6-card hands leave little room for skill. Use bigger hands before reading depth from this family.
 
 **Pick up here (handoff, 2026-12-14).**
-- **Repo state.** M1b, M1c and M1d are uncommitted on top of the M1a commit (see `git status`). Typecheck is clean and all tests pass. See warning 11 if vitest fails on every suite.
+- **Repo state.** M1b, M1c and M1d are committed together as `7130222` on branch `m1a-core-v2` (not pushed, not merged into `master`). Typecheck is clean and all tests pass. See warning 11 if vitest fails on every suite.
 - **Reference runs.** `baselines/m1d/` holds the four M1d experiments. `baselines/m1b/` holds `mini6-rules` (2026-12-14T02-57-45) and `mini6-knight-swap` (2026-12-14T03-05-29). The full records (`.records.jsonl`) are only in the gitignored `results/`.
 - **Next milestone: M2 (browser app)**, unless the open questions reorder it. M1d proved the core is general: four families, chance, hidden information, N players and teams through one sweep. Check open questions 1–3 with the user first. If the target game is a card game, M3 (`duel`) can come before M2.
 - **Small follow-ups from M1d:**

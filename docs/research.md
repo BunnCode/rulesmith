@@ -27,11 +27,19 @@ Mapped onto Thompson's four qualities:
 
 | Quality | Metric(s) in the tool | Reading it |
 |---|---|---|
-| **Balance** (seats) | P1 / P2 win %, *first-player share* of decisive games with Wilson CI | Share ≠ 50% with CI excluding 50% → `SEAT-BIAS`. |
-| **Decisiveness** | Draw rate, ending reasons | > 40% draws → `DRAWISH`. Reason breakdown shows *how* games end (mate vs move-limit vs no-progress). |
-| **Depth** | *Skill gradient*: deeper search (ab3) vs shallower (ab2), scored with draws = ½ | Near 50% means skill barely matters. Near 100% means the rules reward calculation. Comparing gradients across variants shows which rules add depth. |
-| **Drama** | Lead changes (eval sign flips with hysteresis), comeback rate, *mop-up fraction* (share of game after it was effectively decided) | High mop-up → `LONG-MOP-UP`: the game is decided long before it ends. |
+| **Balance** (seats) | P1 / P2 win %, *first-player share* of decisive games with Wilson CI | Outside the brief's band (default 45–55%) with a significant one-sided test → `SEAT-BIAS`. |
+| **Decisiveness** | Draw rate, ending reasons | Above the brief's band (default 40%) → `DRAWISH`. Reason breakdown shows *how* games end (mate vs move-limit vs no-progress). |
+| **Depth** | *Skill gradient*: deeper search (ab3) vs shallower (ab2), scored with draws = ½. *Agent ladder*: round robin of rungs (random → … → ab3), Bradley–Terry Elo, **skill-chain depth** = 1 + number of adjacent rungs the rules can tell apart (Lantz et al. 2017) | Near 50% means skill barely matters. Near 100% means the rules reward calculation. Chain depth below the number of rungs means some skill levels look the same under these rules. |
+| **Drama** | Lead changes, comeback rate, *mop-up fraction*, all on **calibrated win probability** (below) | Lead change = P(first player wins) crosses 50% (hysteresis: must reach 60% / 40%). Comeback = winner's probability was below 25%. Mop-up = share of the game after the winner's probability stayed above 90%; high → `LONG-MOP-UP`. |
 | **Pace / feel** | Length distribution (p10/median/p90), mean branching factor | Very short → `SHORT`. Low branching → `CRAMPED` (few real choices). |
+
+**Win-probability calibration (M1b).** Raw evaluations sit on family-specific scales (the chesslike evaluator moves about ±0.07 per pawn), so drama thresholds on raw values mean nothing across families. Per variant and strength, we fit P(first player wins) = sigmoid(a + b·logit(v)) by logistic regression over every ply of the self-play games. v is the deciding agent's own search value (else the static evaluation). The fit's Brier score is reported against a constant guess: on mini6 at ab2 it is 0.118 vs 0.170. Drama thresholds then mean the same thing in every family.
+
+**From flag to finding (M1b).** Every metric is defined by per-game values, so each gets a CI. Two kinds of test, each Holm-corrected across the whole sweep:
+- **brief checks**: one-sided test that the metric is beyond its band edge. The result is `flag` if significant, `watch` if only the point estimate is outside;
+- **baseline differences**: two-sided test against the same strength on the baseline variant.
+
+Every flag and difference is then **re-tested automatically on fresh seeds** (Holm again). Only results that pass are reported as findings. With several self-play strengths, each finding states its scope ("all strengths", "only ab3").
 
 These metrics are **proxies**. They point to where a designer should look, and they don't say whether a game is fun. The final judgement is human play. That's why a playable browser prototype is on the roadmap.
 
@@ -47,9 +55,25 @@ These metrics are **proxies**. They point to where a designer should look, and t
 
    We first blamed the nightrider flag on mis-valuation (auto value 2.5 vs knight 3). A 600-game check showed 54.2% with the old value vs 51.7% with consistent values: a difference within noise. Rules:
    - treat any flag from a single sweep as a *hypothesis*; re-run the flagged variant on fresh seeds with more games before believing it;
-   - compare variants to the baseline with paired statistics, and adjust for the number of variants tested (planned, see plan.md M1b).
+   - compare variants to the baseline with paired statistics, and adjust for the number of variants tested.
+
+   Since M1b, sweeps do both automatically (Holm-corrected brief checks and baseline tests, then fresh-seed confirmation; §2).
 
    Effects that *did* replicate are the large ones on draw rate and length. Nightrider: shorter games (median 55 vs 65 plies) and fewer draws (9% vs 13%). WD: more draws (19%) and longer games (75). Pawn double-step: shorter games (56 vs 65).
+
+   **M1b re-run of `mini6-knight-swap`** (ab2 only; adaptive, 800 games per variant; every flag and difference re-tested on 1,000 fresh-seed games per variant, Holm-corrected). 19 of 20 candidate results were confirmed. Mean length and draws vs the knight baseline (77.3 plies, 14% draws):
+
+   | Knight replaced by | Confirmed differences |
+   |---|---|
+   | Nightrider (NN) | shorter (62.1); more mop-up (17% vs 11%) |
+   | Camel (C) | shorter (67.5); fewer draws (8%) |
+   | Mann (K) | longer (88.9); more draws (22%); less mop-up |
+   | Wazir+dabbaba (WD) | longer (83.7); less mop-up |
+   | Ferz+dabbaba (FD) | longer (84.5); less mop-up |
+   | Ferz+alfil (FA) | less mop-up |
+   | Knight+wazir (NW) | (branching only) |
+
+   Every swap raises branching slightly (13.6–15.1 vs 13.3). That follows from the move counts, so it is a sanity check, not a finding. No seat-bias flag: every first-player share is within 45–55%. The nightrider is highest at 54.7% [51–58], consistent with the 1,000-game check above. Two M0 claims did not survive: the nightrider's fewer draws (10% vs 14%, not significant) and WD's extra draws (16%, not significant). The one result that was not confirmed was the camel's higher mop-up. The pattern is that short-range pieces (mann, WD, FD) lengthen games, and long-range or fast pieces (nightrider, camel) shorten them. All of this is at a single strength: per pitfall 3, it is a hypothesis about the rule until it is re-run at ab3.
 2. **The AI's evaluation is part of the experiment.** Any metric measures *rules + agents*. Mis-valued pieces make bots trade badly, and the pawn-advancement term makes the bots open with pawn storms. Mitigations:
    - keep piece values on a consistent scale (the tool now scales swapped pieces relative to the piece they replace);
    - re-check surprising findings with a different agent or a stronger one;
@@ -62,6 +86,22 @@ These metrics are **proxies**. They point to where a designer should look, and t
 6. **Skill-gradient calibration.** ab2 vs ab1 scored ~100% everywhere, which told us nothing. Choose agent pairs close enough that the score lands mid-range. A full agent ladder is better than one pair (see plan.md: skill chain).
 7. **Self-play diversity.** Deterministic agents replay the same game every time, which would make "200 games" really one game. Agents add small evaluation noise and random tie-breaks. Checked: 200 ab2 self-play games on mini6 were all distinct by ply 10 (125 distinct 4-ply openings).
 8. **Agent family matters per game type.** On mini6, MCTS (even 1,000 iterations, leaf evaluation) scores only ~15% against depth-2 alpha-beta. Tactical games punish MCTS's selective search. MCTS with 20-ply random rollouts is ~18× slower and weaker than MCTS that scores leaves with the evaluator (`mctsNr0`). Use alpha-beta for chess-likes. MCTS/ISMCTS is for chance and hidden-info games, where alpha-beta doesn't apply.
+9. **Rule effects can reverse with skill (M1b, confirmed).** `mini6-rules` was run at ab2 and ab3, 200 games per variant and strength. Every flag and difference was re-tested on 400 fresh-seed games, Holm-corrected; numbers below are sweep / confirmation.
+
+   | Rule vs baseline (checkmate, single-step pawn) | ab2 | ab3 |
+   |---|---|---|
+   | Capture-the-king: draws | 46% vs 18% / 42% vs 11% (higher) | 32% vs 32% (no difference) |
+   | Capture-the-king: mean length | 130 vs 75 / 121 vs 79 (longer) | 66 vs 81 / 70 vs 85 (*shorter*) |
+   | Pawn double-step: draws | 20% vs 18% (no difference) | 7% vs 32% / 7% vs 26% (lower) |
+   | Pawn double-step: mean length | 70 vs 75 (no difference) | 63 vs 81 / 70 vs 85 (shorter) |
+
+   The ab2 capture-the-king effect is the horizon artifact of pitfall 3. A single-strength sweep would have reported the opposite conclusion for length, and missed the draw effect entirely. Rule: run sweeps at two or more strengths (`selfPlay.agents`) and quote each finding with its scope. The stalemate rule again changed nothing (pitfall 4).
+
+   **Caveat on the double-step result (found with the dashboard's length histogram).** 39 of 200 baseline ab3 games (20%) end at exactly ply 60 by the no-progress rule. The limit is 60 plies, so in those games the bots never capture or move a pawn from the first move. Most of ab3's baseline draws are this shuffling, not locked middlegames. So "double-step cuts draws at ab3" may mostly mean the extra pawn move gives the depth-3 bot something it is willing to play. That is a statement about this bot (its evaluation rates pawn moves and piece shuffles as equal at depth 3), not yet about the rule for human play. Before using it as design evidence:
+   - re-test with an evaluation that has a mobility term (plan.md "chesslike depth");
+   - report no-progress draws separately from other draws.
+
+   ab3 openings are also less varied: 110 distinct 10-ply openings in 200 games, vs 198 at ab2. Games are still distinct (199 of 200).
 
 ## 4. Mechanics library (seed list)
 
@@ -72,7 +112,7 @@ The goal is a browsable catalogue of design levers, each tagged with what it ten
 | Win condition | checkmate, capture royal, elimination, reach goal rank, territory/control | Capture-royal removes check subtleties. In our 6x6 test it *looked* much more drawish at depth 2, but matched checkmate at depth 3 (a search artifact, §3). Goal-rank adds racing tension. |
 | Stalemate / no-move result | draw, loss, win | Matters only in endgames that bots/players reach. Affects drawishness at high skill. |
 | Piece movement | leapers (N, C, Z), riders (R, B, NN), limited sliders (W2), divergent (move ≠ capture, e.g. pawn) | Long-range riders shorten games. Short-range pieces lengthen games and raise draw rates. |
-| Pawn rules | single/double step, promotion zone depth & targets, backward moves | Double-step speeds openings. In 6x6 it shortened games (median 56 vs 65 plies, 1,000 games) with at most a slight second-player edge. |
+| Pawn rules | single/double step, promotion zone depth & targets, backward moves | Double-step speeds openings. In 6x6 it shortened games (median 56 vs 65 plies, 1,000 games) with at most a slight second-player edge. With depth-3 bots it also cut draws from about 30% to 7%, but most of those draws were bots shuffling without progress, so this may be a bot effect (§3, pitfall 9). |
 | Board geometry | size, shape, holes, wrap-around, hex | Size changes piece values (mobility depends on board). |
 | Setup | mirrored vs rotated, randomized back rank, drafting/placement phase | Randomization reduces opening memorization. Placement adds a strategic pre-game. |
 | Tempo / turn structure | 1 move per turn, multiple actions, first-player handicap (e.g. first turn only 1 action) | Main lever for fixing seat bias. |

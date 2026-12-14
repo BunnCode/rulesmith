@@ -5,7 +5,8 @@
  */
 import { MINI6, withRules } from "../../src/games/chesslike/rules.js";
 import { runJobs } from "../../src/node/pool.js";
-import { selfPlayMetrics, wilson } from "../../src/sim/metrics.js";
+import { selfPlayMetrics } from "../../src/analysis/metrics.js";
+import { wilson } from "../../src/analysis/stats.js";
 
 const N = Number(process.argv[2] ?? 150);
 for (const [rule, checkRule] of [["checkmate", true], ["capture", false]] as const) {

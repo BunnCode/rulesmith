@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/experiment.schema.json",
   "name": "mini6-rules",
-  "description": "How do the check rule, stalemate outcome and pawn double-step change a 6x6 chess-like game?",
+  "description": "How do the check rule, stalemate outcome and pawn double-step change a 6x6 chess-like game, and do the effects hold at two search depths?",
   "family": "chesslike",
   "base": "mini6",
   "axes": [
@@ -27,6 +27,7 @@
       ]
     }
   ],
-  "selfPlay": { "agent": "ab2", "games": 200 },
-  "skill": { "strong": "ab3", "weak": "ab2", "games": 60 }
+  "selfPlay": { "agents": ["ab2", "ab3"], "games": 200 },
+  "skill": { "strong": "ab3", "weak": "ab2", "games": 60 },
+  "ladder": { "agents": ["random", "ab1", "ab2", "ab3"], "games": 30 }
 }

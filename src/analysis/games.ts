@@ -1,0 +1,134 @@
+import { calibrate, dramaEvents, winProbTrace, type Calibration, type DramaEvents } from "./calibration.js";
+import type { TaggedRecord } from "./report.js";
+
+/**
+ * Per-game analysis for watching games: which calibration a game's win probability uses,
+ * its drama events, and finding games worth watching. Pure, like the rest of src/analysis,
+ * so the dashboard server and a future browser app compute the same numbers.
+ */
+
+/**
+ * Games whose win probability is calibrated together. Self-play and confirmation games use
+ * the same groups as the sweep report (variant × kind × strength); skill and ladder games
+ * group by variant, kind and the pair of agents (either seat order).
+ */
+export function calibrationGroup(r: TaggedRecord): string {
+  const agents = r.kind === "self" || r.kind === "confirm" ? r.agents[0] : [...r.agents].sort().join("+");
+  return `${r.variant}|${r.kind}|${agents}`;
+}
+
+/** A calibration per group, fitted on first use (records must not change while it is used). */
+export function calibrationCache(records: TaggedRecord[]): (r: TaggedRecord) => Calibration {
+  const groups = new Map<string, TaggedRecord[]>();
+  const fitted = new Map<string, Calibration>();
+  for (const r of records) {
+    const k = calibrationGroup(r);
+    let g = groups.get(k);
+    if (!g) groups.set(k, (g = []));
+    g.push(r);
+  }
+  return (r) => {
+    const k = calibrationGroup(r);
+    let c = fitted.get(k);
+    if (!c) fitted.set(k, (c = calibrate(groups.get(k) ?? [r])));
+    return c;
+  };
+}
+
+export interface GameAnalysis {
+  /** Calibrated P(player 0 wins) after each ply (empty without a usable signal). */
+  winProb: number[];
+  events: DramaEvents;
+  calibration: { signal: Calibration["signal"]; games: number; brier: number; brierBase: number };
+}
+
+export function analyzeGame(r: TaggedRecord, cal: Calibration): GameAnalysis {
+  const winProb = winProbTrace(r, cal);
+  return {
+    winProb,
+    events: dramaEvents(r, winProb),
+    calibration: { signal: cal.signal, games: cal.games, brier: cal.brier, brierBase: cal.brierBase },
+  };
+}
+
+export interface GameFilter {
+  variant?: number;
+  kind?: string;
+  /** Self-play strength, or an agent that played in the game. */
+  agent?: string;
+  reason?: string;
+  result?: "draw" | "decisive";
+}
+
+export const GAME_ORDERS = {
+  newest: "Newest first",
+  longest: "Longest",
+  shortest: "Shortest",
+  comeback: "Biggest comeback",
+  swings: "Most lead changes",
+  mopup: "Longest mop-up",
+} as const;
+export type GameOrder = keyof typeof GAME_ORDERS;
+
+export interface GameSummary {
+  /** Index in the run's records (= line in records.jsonl). */
+  i: number;
+  variant: number;
+  kind: string;
+  agents: string[];
+  winner: number | null;
+  plies: number;
+  reason: string;
+  seed: number;
+  leadChanges: number | null;
+  /** The winner's lowest win probability (null for draws or without a signal). */
+  lowPoint: number | null;
+  /** Plies played after the game was decided. */
+  mopUp: number | null;
+}
+
+/** Games matching a filter, in the chosen order (ties: newest first). */
+export function listGames(
+  records: TaggedRecord[], filter: GameFilter, order: GameOrder, limit: number, calOf = calibrationCache(records),
+): { total: number; games: GameSummary[] } {
+  const matches: number[] = [];
+  records.forEach((r, i) => {
+    if (filter.variant !== undefined && r.variant !== filter.variant) return;
+    if (filter.kind && r.kind !== filter.kind) return;
+    if (filter.agent && !r.agents.includes(filter.agent)) return;
+    if (filter.reason && r.reason !== filter.reason) return;
+    if (filter.result === "draw" && r.winner !== null) return;
+    if (filter.result === "decisive" && r.winner === null) return;
+    matches.push(i);
+  });
+  const needsDrama = order === "comeback" || order === "swings" || order === "mopup";
+  const summary = (i: number, drama: boolean): GameSummary => {
+    const r = records[i];
+    const s: GameSummary = {
+      i, variant: r.variant, kind: r.kind, agents: r.agents, winner: r.winner, plies: r.plies, reason: r.reason, seed: r.seed,
+      leadChanges: null, lowPoint: null, mopUp: null,
+    };
+    if (drama) {
+      const { winProb, events } = analyzeGame(r, calOf(r));
+      if (winProb.length) {
+        s.leadChanges = events.leadChanges.length;
+        s.lowPoint = events.lowPoint?.p ?? null;
+        s.mopUp = events.decidedPly === null ? null : r.plies - events.decidedPly;
+      }
+    }
+    return s;
+  };
+  let rows: GameSummary[];
+  if (!needsDrama) {
+    const key = (i: number) => (order === "longest" ? -records[i].plies : order === "shortest" ? records[i].plies : 0);
+    matches.sort((a, b) => key(a) - key(b) || b - a);
+    rows = matches.slice(0, limit).map((i) => summary(i, true));
+  } else {
+    const all = matches.map((i) => summary(i, true));
+    const val = (g: GameSummary) =>
+      order === "comeback" ? g.lowPoint ?? Infinity : order === "swings" ? -(g.leadChanges ?? -Infinity) : -(g.mopUp ?? -Infinity);
+    all.sort((a, b) => val(a) - val(b) || b.i - a.i);
+    rows = all.slice(0, limit);
+  }
+  return { total: matches.length, games: rows };
+}

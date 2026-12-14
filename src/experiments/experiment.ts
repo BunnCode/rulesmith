@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { agentFromSpec } from "../agents/agents.js";
 import { getFamily, parseRules, resolveRules } from "../games/registry.js";
+import { METRIC_BY_ID, METRICS } from "../analysis/metrics.js";
 
 /**
  * Declarative experiments: a base ruleset + axes of variation, all plain JSON, so they
@@ -33,7 +34,11 @@ export type AxisValue = z.infer<typeof AxisValueSchema>;
 
 const AgentSpec = z.string().refine((s) => {
   try { agentFromSpec(s); return true; } catch { return false; }
-}, { message: "unknown agent spec (random | greedy | abN | mctsN | mctsNrD | omni:<spec>)" });
+}, { message: "unknown agent spec (random | greedy | abN | mctsN | mctsNrD | ismctsN | ismctsNrD | perfect | omni:<spec>)" });
+
+const MetricId = z.string().refine((id) => !!METRIC_BY_ID[id], {
+  message: `unknown metric; have ${METRICS.map((m) => m.id).join(", ")}`,
+});
 
 export const ExperimentSchema = z.strictObject({
   $schema: z.string().optional(),
@@ -47,9 +52,37 @@ export const ExperimentSchema = z.strictObject({
     values: z.array(AxisValueSchema).min(1),
   })),
   /** Same agent in every seat: measures the rules, not the agents. */
-  selfPlay: z.strictObject({ agent: AgentSpec, games: z.number().int().min(1) }),
+  selfPlay: z.strictObject({
+    agent: AgentSpec.optional().describe("One self-play agent (shorthand for agents: [agent])"),
+    agents: z.array(AgentSpec).min(1).optional()
+      .describe("Self-play at several strengths, e.g. [\"ab2\", \"ab3\"]: every metric is reported per strength, and findings say at which strengths they hold"),
+    games: z.number().int().min(1).max(50000).describe("Games per variant and strength (the first batch, if adaptive)"),
+    adaptive: z.strictObject({
+      metric: MetricId.default("firstPlayerShare").describe("Metric whose CI must get narrow enough"),
+      halfWidth: z.number().positive().describe("Stop adding games once the 95% CI half-width is at most this"),
+      maxGames: z.number().int().min(1).max(50000).describe("Cap on games per variant and strength"),
+      batch: z.number().int().min(1).optional().describe("Games added per round (default: selfPlay.games)"),
+    }).optional().describe("Keep playing until the key CI is narrow enough or maxGames is reached"),
+  }).refine((s) => (s.agent === undefined) !== (s.agents === undefined), "give exactly one of agent or agents"),
   /** Optional skill-gradient test: strong vs weak with alternating seats. */
-  skill: z.strictObject({ strong: AgentSpec, weak: AgentSpec, games: z.number().int().min(1) }).optional(),
+  skill: z.strictObject({ strong: AgentSpec, weak: AgentSpec, games: z.number().int().min(1).max(50000) }).optional(),
+  /** Optional per-variant agent ladder (round robin, Bradley–Terry Elo, skill-chain depth). */
+  ladder: z.strictObject({
+    agents: z.array(AgentSpec).min(2).describe("Rungs, weakest first, e.g. [\"random\", \"greedy\", \"ab1\", \"ab2\", \"ab3\"]"),
+    games: z.number().int().min(2).max(1000).describe("Games per pair of rungs (seats alternate)"),
+  }).optional(),
+  /** Variant every other is compared with: axis name -> value label. Default: each axis's first value. */
+  baseline: z.record(z.string(), z.string()).optional(),
+  /** Design brief: "default", a name in briefs/, or an inline brief. */
+  brief: z.union([z.string(), JsonObject]).default("default"),
+  /** Family-wise error rate for flags and differences (Holm-corrected). */
+  alpha: z.number().gt(0).lt(1).default(0.05),
+  /** Automatic confirmation runs on fresh seeds for every flag and baseline difference. */
+  confirm: z.strictObject({
+    enabled: z.boolean().default(true),
+    games: z.number().int().min(1).max(50000).optional().describe("Self-play games per confirmation (default: the larger of 2 × selfPlay.games and adaptive.maxGames)"),
+    skillGames: z.number().int().min(1).max(50000).optional().describe("Skill games per confirmation (default 2 × skill.games)"),
+  }).default({ enabled: true }),
 });
 export type Experiment = z.output<typeof ExperimentSchema>;
 
@@ -60,7 +93,22 @@ export function parseExperiment(json: unknown): Experiment {
     throw new Error(`Invalid experiment:\n${issues}`);
   }
   getFamily(r.data.family); // fail early on unknown families
+  for (const [axis, label] of Object.entries(r.data.baseline ?? {})) {
+    const a = r.data.axes.find((x) => x.name === axis);
+    if (!a) throw new Error(`Invalid experiment:\n  baseline.${axis}: no such axis`);
+    if (!a.values.some((v) => v.label === label)) throw new Error(`Invalid experiment:\n  baseline.${axis}: no value labelled "${label}"`);
+  }
   return r.data;
+}
+
+/** The self-play strengths, weakest first as written. */
+export const selfPlayAgents = (exp: Experiment): string[] => exp.selfPlay.agents ?? [exp.selfPlay.agent!];
+
+/** Index of the baseline variant in expandVariants' order. */
+export function baselineIndex(exp: Experiment, variants: Variant[]): number {
+  const want = Object.fromEntries(exp.axes.map((a) => [a.name, exp.baseline?.[a.name] ?? a.values[0].label]));
+  const i = variants.findIndex((v) => exp.axes.every((a) => v.labels[a.name] === want[a.name]));
+  return Math.max(0, i);
 }
 
 export interface Variant {

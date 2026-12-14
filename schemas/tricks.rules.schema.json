@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ruleset name"
+    },
+    "players": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 6,
+      "description": "Number of players"
+    },
+    "partnerships": {
+      "default": false,
+      "description": "Players sit in two teams, alternating around the table (needs an even number of players); a team scores together",
+      "type": "boolean"
+    },
+    "suits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "description": "Suits in the deck"
+    },
+    "ranks": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 16,
+      "description": "Cards per suit (rank 1 is lowest)"
+    },
+    "handSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "Cards dealt to each player per hand; leftover cards stay face down, unseen"
+    },
+    "trump": {
+      "default": "none",
+      "description": "none; fixed = the first suit is always trump; random = a trump suit is drawn (openly) before each hand",
+      "type": "string",
+      "enum": [
+        "none",
+        "fixed",
+        "random"
+      ]
+    },
+    "mustFollow": {
+      "default": true,
+      "description": "Players must follow the led suit if they can",
+      "type": "boolean"
+    },
+    "scoring": {
+      "default": "tricks",
+      "description": "tricks: +1 per trick won; avoid: -1 per trick won; points: the cards won score (rank minus ranks-5, if positive: the top five ranks score 1-5)",
+      "type": "string",
+      "enum": [
+        "tricks",
+        "avoid",
+        "points"
+      ]
+    },
+    "hands": {
+      "default": 1,
+      "description": "Hands per game; the first leader rotates each hand",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    }
+  },
+  "required": [
+    "name",
+    "players",
+    "suits",
+    "ranks",
+    "handSize"
+  ]
+}

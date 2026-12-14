@@ -1,0 +1,343 @@
+import { deriveSeed, makeRng } from "../core/rng.js";
+import type { GameRecord } from "../sim/runner.js";
+import { bandStatus, bandTest, flagName, type Brief } from "./brief.js";
+import { calibrate, type Calibration } from "./calibration.js";
+import { analyzeLadder, type LadderResult } from "./ladder.js";
+import { estimate, METRIC_BY_ID, METRICS, type Estimate, type MetricContext } from "./metrics.js";
+import { holm, pGreater, pTwoSided, twoSampleZ } from "./stats.js";
+
+/**
+ * Turns the tagged records of a sweep into a report. Pure and deterministic, so the same
+ * records always give the same report, and new metrics or a new brief can be applied to
+ * old runs (`npm run analyze`).
+ *
+ * A *condition* is one variant measured one way: self-play at one strength (key = the
+ * agent, e.g. "ab2"), or the skill test (key = "ab3>ab2"). Within a sweep:
+ *  - brief checks: one-sided tests against the band edge, Holm-corrected across every check;
+ *  - baseline differences: two-sided tests vs the same condition on the baseline variant,
+ *    Holm-corrected across every comparison;
+ *  - confirmations: the same hypotheses re-tested on fresh-seed records (kind "confirm" /
+ *    "confirm-skill"), Holm-corrected across every confirmation. Only confirmed results
+ *    become findings.
+ */
+
+export type RecordKind = "self" | "skill" | "ladder" | "confirm" | "confirm-skill";
+export interface TaggedRecord extends GameRecord {
+  variant: number;
+  kind: RecordKind;
+}
+
+export interface AnalyzeInput {
+  variants: { name: string; labels: Record<string, string> }[];
+  baseline: number;
+  /** Self-play strengths, in order. */
+  agents: string[];
+  skill?: { strong: string; weak: string };
+  ladder?: { agents: string[] };
+  brief: Brief;
+  alpha: number;
+  records: TaggedRecord[];
+  /** Seeds the ladder bootstrap. */
+  seed: number;
+}
+
+export interface BriefCheck {
+  metric: string;
+  flag: string;
+  status: "in" | "watch" | "flag";
+  side?: "low" | "high";
+  edge?: number;
+  p?: number;
+  pAdj?: number;
+}
+
+export interface BaselineDiff {
+  metric: string;
+  value: number;
+  baseline: number;
+  diff: number;
+  ci: [number, number];
+  p: number;
+  pAdj: number;
+  significant: boolean;
+}
+
+export interface ConditionReport {
+  key: string;
+  kind: "self" | "skill";
+  games: number;
+  estimates: Record<string, Estimate>;
+  checks: BriefCheck[];
+  diffs: BaselineDiff[];
+  calibration?: Calibration;
+  /** How games ended (ending reason -> count). */
+  reasons: Record<string, number>;
+  /** Confirmation run on fresh seeds, when one was played. */
+  confirmation?: { games: number; estimates: Record<string, Estimate> };
+}
+
+export interface VariantReport {
+  variant: string;
+  labels: Record<string, string>;
+  isBaseline: boolean;
+  conditions: ConditionReport[];
+  ladder?: LadderResult;
+}
+
+export interface Finding {
+  variant: string;
+  condition: string;
+  kind: "brief" | "baseline";
+  metric: string;
+  /** e.g. "SEAT-BIAS (high)" or "lengthMean lower than baseline". */
+  label: string;
+  direction: "low" | "high";
+  sweep: { value: number; reference: number; pAdj: number };
+  confirmation: { value: number; reference: number; p: number; pAdj: number; games: number } | null;
+  status: "confirmed" | "not-confirmed" | "unconfirmed";
+  /**
+   * For self-play findings measured at several strengths: where the effect was confirmed.
+   * "all strengths", "only ab2", or "single strength" when only one was measured.
+   */
+  scope: string;
+  /** The same metric at every self-play strength: value, reference and status there. */
+  byStrength?: Record<string, { value: number; reference: number; status: string }>;
+}
+
+export interface SweepReport {
+  brief: Brief;
+  alpha: number;
+  baseline: string;
+  agents: string[];
+  variants: VariantReport[];
+  findings: Finding[];
+  /** Conditions that would need a confirmation run but have none (e.g. confirm disabled). */
+  pendingConfirmations: { variant: number; key: string }[];
+}
+
+interface Cond {
+  v: number;
+  key: string;
+  kind: "self" | "skill";
+  recs: GameRecord[];
+  confirmRecs: GameRecord[];
+  ctx: MetricContext;
+  confirmCtx: MetricContext;
+  values: Record<string, number[]>;
+  confirmValues: Record<string, number[]>;
+  report: ConditionReport;
+}
+
+const skillKey = (s: { strong: string; weak: string }) => `${s.strong}>${s.weak}`;
+
+function countReasons(rs: GameRecord[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rs) out[r.reason] = (out[r.reason] ?? 0) + 1;
+  return out;
+}
+
+function metricsFor(kind: "self" | "skill") {
+  return METRICS.filter((m) => m.source === kind);
+}
+
+function valuesFor(kind: "self" | "skill", recs: GameRecord[], ctx: MetricContext): Record<string, number[]> {
+  return Object.fromEntries(metricsFor(kind).map((m) => [m.id, recs.length ? m.values(recs, ctx) : []]));
+}
+
+export function analyzeSweep(input: AnalyzeInput): SweepReport {
+  const { variants, baseline, agents, brief, alpha, records } = input;
+  const byVariant = variants.map(() => [] as TaggedRecord[]);
+  for (const r of records) byVariant[r.variant]?.push(r);
+
+  // 1. Conditions with estimates.
+  const conds: Cond[] = [];
+  variants.forEach((_, v) => {
+    const recs = byVariant[v];
+    const keys: { key: string; kind: "self" | "skill"; pick: (r: TaggedRecord, confirm: boolean) => boolean; strong?: string }[] =
+      agents.map((a) => ({
+        key: a, kind: "self" as const,
+        pick: (r: TaggedRecord, confirm: boolean) => r.kind === (confirm ? "confirm" : "self") && r.agents[0] === a,
+      }));
+    if (input.skill) {
+      keys.push({ key: skillKey(input.skill), kind: "skill", strong: input.skill.strong,
+        pick: (r, confirm) => r.kind === (confirm ? "confirm-skill" : "skill") });
+    }
+    for (const k of keys) {
+      const main = recs.filter((r) => k.pick(r, false));
+      const conf = recs.filter((r) => k.pick(r, true));
+      const ctx: MetricContext = k.kind === "self" ? { calibration: calibrate(main) } : { strong: k.strong };
+      const confirmCtx: MetricContext = k.kind === "self" ? { calibration: calibrate(conf) } : { strong: k.strong };
+      const values = valuesFor(k.kind, main, ctx);
+      const report: ConditionReport = {
+        key: k.key, kind: k.kind, games: main.length,
+        estimates: Object.fromEntries(Object.entries(values).map(([id, xs]) => [id, estimate(METRIC_BY_ID[id], xs)])),
+        checks: [], diffs: [],
+        calibration: k.kind === "self" ? ctx.calibration : undefined,
+        reasons: countReasons(main),
+      };
+      const cv = valuesFor(k.kind, conf, confirmCtx);
+      if (conf.length) {
+        report.confirmation = {
+          games: conf.length,
+          estimates: Object.fromEntries(Object.entries(cv).map(([id, xs]) => [id, estimate(METRIC_BY_ID[id], xs)])),
+        };
+      }
+      conds.push({ v, key: k.key, kind: k.kind, recs: main, confirmRecs: conf, ctx, confirmCtx, values, confirmValues: cv, report });
+    }
+  });
+  const condOf = (v: number, key: string) => conds.find((c) => c.v === v && c.key === key);
+
+  // 2. Brief checks, Holm across all.
+  const checkTests: { c: Cond; check: BriefCheck; p: number }[] = [];
+  for (const c of conds) {
+    if (!c.recs.length) continue;
+    for (const [id, band] of Object.entries(brief.metrics)) {
+      const def = METRIC_BY_ID[id];
+      if (def.source !== c.kind) continue;
+      const est = c.report.estimates[id];
+      if (!est || est.n === 0) continue;
+      const side = bandStatus(est, band);
+      const check: BriefCheck = { metric: id, flag: flagName(id, band, side === "low" ? "low" : "high"), status: "in" };
+      if (side !== "in") {
+        const t = bandTest(def, c.values[id], est, band)!;
+        Object.assign(check, { status: "watch", side, edge: t.edge, p: t.p });
+        checkTests.push({ c, check, p: t.p });
+      }
+      c.report.checks.push(check);
+    }
+  }
+  const hc = holm(checkTests.map((t) => t.p), alpha);
+  checkTests.forEach((t, i) => {
+    t.check.pAdj = hc.adjusted[i];
+    if (hc.reject[i]) t.check.status = "flag";
+  });
+
+  // 3. Differences from the baseline variant, Holm across all.
+  const diffTests: { c: Cond; d: BaselineDiff }[] = [];
+  for (const c of conds) {
+    if (c.v === baseline || !c.recs.length) continue;
+    const b = condOf(baseline, c.key);
+    if (!b || !b.recs.length) continue;
+    for (const def of metricsFor(c.kind)) {
+      if (def.stat === "median") continue;
+      const xs = c.values[def.id], ys = b.values[def.id];
+      if (xs.length < 2 || ys.length < 2) continue;
+      const t = twoSampleZ(xs, ys);
+      const d: BaselineDiff = {
+        metric: def.id, value: c.report.estimates[def.id].value, baseline: b.report.estimates[def.id].value,
+        diff: t.diff, ci: [t.diff - 1.96 * t.se, t.diff + 1.96 * t.se], p: pTwoSided(t.z), pAdj: 1, significant: false,
+      };
+      c.report.diffs.push(d);
+      diffTests.push({ c, d });
+    }
+  }
+  const hd = holm(diffTests.map((t) => t.d.p), alpha);
+  diffTests.forEach((t, i) => { t.d.pAdj = hd.adjusted[i]; t.d.significant = hd.reject[i]; });
+
+  // 4. Confirmations of every flag and significant difference.
+  interface Candidate { finding: Finding; c: Cond; p: number | null }
+  const cands: Candidate[] = [];
+  const pending = new Map<string, { variant: number; key: string }>();
+  const needConfirm = (v: number, key: string) => pending.set(`${v}|${key}`, { variant: v, key });
+  for (const { c, check } of checkTests) {
+    if (check.status !== "flag") continue;
+    const def = METRIC_BY_ID[check.metric];
+    let conf: Finding["confirmation"] = null, p: number | null = null;
+    if (c.confirmRecs.length) {
+      const xs = c.confirmValues[check.metric];
+      const est = estimate(def, xs);
+      const band = check.side === "high" ? { max: check.edge } : { min: check.edge };
+      // Force the same side even if the confirmation estimate is back inside the band.
+      const forced = check.side === "high" ? { ...est, value: Math.max(est.value, check.edge! + 1e-12) }
+        : { ...est, value: Math.min(est.value, check.edge! - 1e-12) };
+      const t = bandTest(def, xs, forced, band);
+      p = t ? t.p : 1;
+      conf = { value: est.value, reference: check.edge!, p, pAdj: 1, games: c.confirmRecs.length };
+    } else needConfirm(c.v, c.key);
+    cands.push({
+      c, p,
+      finding: {
+        variant: variants[c.v].name, condition: c.key, kind: "brief", metric: check.metric,
+        label: `${check.flag} (${check.side})`, direction: check.side!,
+        sweep: { value: c.report.estimates[check.metric].value, reference: check.edge!, pAdj: check.pAdj! },
+        confirmation: conf, status: "unconfirmed", scope: "",
+      },
+    });
+  }
+  for (const { c, d } of diffTests) {
+    if (!d.significant) continue;
+    const b = condOf(baseline, c.key)!;
+    const dir: "low" | "high" = d.diff > 0 ? "high" : "low";
+    let conf: Finding["confirmation"] = null, p: number | null = null;
+    if (c.confirmRecs.length && b.confirmRecs.length) {
+      const xs = c.confirmValues[d.metric];
+      const ys = b.confirmValues[d.metric];
+      if (xs.length >= 2 && ys.length >= 2) {
+        const t = twoSampleZ(xs, ys);
+        p = pGreater(dir === "high" ? t.z : -t.z);
+        const def = METRIC_BY_ID[d.metric];
+        conf = { value: estimate(def, xs).value, reference: estimate(def, ys).value, p, pAdj: 1, games: c.confirmRecs.length };
+      } else p = 1;
+    } else {
+      if (!c.confirmRecs.length) needConfirm(c.v, c.key);
+      if (!b.confirmRecs.length) needConfirm(b.v, b.key);
+    }
+    cands.push({
+      c, p,
+      finding: {
+        variant: variants[c.v].name, condition: c.key, kind: "baseline", metric: d.metric,
+        label: `${d.metric} ${dir === "high" ? "higher" : "lower"} than baseline`, direction: dir,
+        sweep: { value: d.value, reference: d.baseline, pAdj: d.pAdj },
+        confirmation: conf, status: "unconfirmed", scope: "",
+      },
+    });
+  }
+  const tested = cands.filter((x) => x.p !== null);
+  const hconf = holm(tested.map((x) => x.p!), alpha);
+  tested.forEach((x, i) => {
+    x.finding.confirmation!.pAdj = hconf.adjusted[i];
+    x.finding.status = hconf.reject[i] ? "confirmed" : "not-confirmed";
+  });
+
+  // 5. Scope across strengths (metrics as a function of skill).
+  for (const { finding: f, c } of cands) {
+    if (c.kind !== "self") { f.scope = "n/a"; continue; }
+    if (agents.length === 1) { f.scope = `single strength (${agents[0]})`; }
+    const confirmedAt = agents.filter((a) => cands.some((o) => o.finding.status === "confirmed" && o.c.v === c.v &&
+      o.finding.condition === a && o.finding.kind === f.kind && o.finding.metric === f.metric && o.finding.direction === f.direction));
+    if (agents.length > 1) {
+      f.scope = confirmedAt.length === agents.length ? "all strengths"
+        : confirmedAt.length ? `only ${confirmedAt.join(", ")}` : "none";
+    }
+    f.byStrength = Object.fromEntries(agents.map((a) => {
+      const o = condOf(c.v, a);
+      const est = o?.report.estimates[f.metric];
+      if (f.kind === "brief") {
+        const chk = o?.report.checks.find((x) => x.metric === f.metric);
+        return [a, { value: est?.value ?? NaN, reference: f.sweep.reference, status: chk ? (chk.status === "in" ? "in band" : `${chk.status} ${chk.side}`) : "-" }];
+      }
+      const d = o?.report.diffs.find((x) => x.metric === f.metric);
+      const status = !d ? "-" : d.significant ? `significant ${d.diff > 0 ? "higher" : "lower"}` : "no significant difference";
+      return [a, { value: est?.value ?? NaN, reference: d?.baseline ?? NaN, status }];
+    }));
+  }
+
+  // 6. Ladders.
+  const ladderRng = makeRng(deriveSeed(input.seed, 77));
+  const variantReports: VariantReport[] = variants.map((v, vi) => {
+    const lrecs = byVariant[vi].filter((r) => r.kind === "ladder");
+    return {
+      variant: v.name, labels: v.labels, isBaseline: vi === baseline,
+      conditions: conds.filter((c) => c.v === vi).map((c) => c.report),
+      ladder: input.ladder && lrecs.length ? analyzeLadder(input.ladder.agents, lrecs, ladderRng) : undefined,
+    };
+  });
+
+  const order = { confirmed: 0, "not-confirmed": 1, unconfirmed: 2 };
+  return {
+    brief, alpha, baseline: variants[baseline]?.name ?? "", agents,
+    variants: variantReports,
+    findings: cands.map((x) => x.finding).sort((a, b) => order[a.status] - order[b.status]),
+    pendingConfirmations: [...pending.values()],
+  };
+}

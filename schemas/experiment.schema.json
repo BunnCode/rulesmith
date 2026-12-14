@@ -127,16 +127,58 @@
       "type": "object",
       "properties": {
         "agent": {
+          "description": "One self-play agent (shorthand for agents: [agent])",
           "type": "string"
+        },
+        "agents": {
+          "description": "Self-play at several strengths, e.g. [\"ab2\", \"ab3\"]: every metric is reported per strength, and findings say at which strengths they hold",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "games": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991
+          "maximum": 50000,
+          "description": "Games per variant and strength (the first batch, if adaptive)"
+        },
+        "adaptive": {
+          "description": "Keep playing until the key CI is narrow enough or maxGames is reached",
+          "type": "object",
+          "properties": {
+            "metric": {
+              "default": "firstPlayerShare",
+              "description": "Metric whose CI must get narrow enough",
+              "type": "string"
+            },
+            "halfWidth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Stop adding games once the 95% CI half-width is at most this"
+            },
+            "maxGames": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50000,
+              "description": "Cap on games per variant and strength"
+            },
+            "batch": {
+              "description": "Games added per round (default: selfPlay.games)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "halfWidth",
+            "maxGames"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
-        "agent",
         "games"
       ],
       "additionalProperties": false
@@ -153,7 +195,7 @@
         "games": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991
+          "maximum": 50000
         }
       },
       "required": [
@@ -161,6 +203,85 @@
         "weak",
         "games"
       ],
+      "additionalProperties": false
+    },
+    "ladder": {
+      "type": "object",
+      "properties": {
+        "agents": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Rungs, weakest first, e.g. [\"random\", \"greedy\", \"ab1\", \"ab2\", \"ab3\"]"
+        },
+        "games": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000,
+          "description": "Games per pair of rungs (seats alternate)"
+        }
+      },
+      "required": [
+        "agents",
+        "games"
+      ],
+      "additionalProperties": false
+    },
+    "baseline": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "brief": {
+      "default": "default",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      ]
+    },
+    "alpha": {
+      "default": 0.05,
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "confirm": {
+      "default": {
+        "enabled": true
+      },
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "games": {
+          "description": "Self-play games per confirmation (default: the larger of 2 × selfPlay.games and adaptive.maxGames)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "skillGames": {
+          "description": "Skill games per confirmation (default 2 × skill.games)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        }
+      },
       "additionalProperties": false
     }
   },

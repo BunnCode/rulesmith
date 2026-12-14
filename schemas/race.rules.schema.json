@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ruleset name"
+    },
+    "trackLength": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 100,
+      "description": "Cells on the track; tokens enter at cell 1 and finish past the last cell"
+    },
+    "tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "description": "Tokens per player; all must finish to win"
+    },
+    "dice": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "description": "Dice rolled per turn"
+    },
+    "faces": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 12,
+      "description": "Faces per die (1..faces)"
+    },
+    "splitDice": {
+      "default": true,
+      "description": "true: each die moves a token separately (one decision per die); false: move one token by the sum",
+      "type": "boolean"
+    },
+    "hitting": {
+      "default": true,
+      "description": "Landing on opponent tokens (off a safe cell) sends them back to the start",
+      "type": "boolean"
+    },
+    "safeCells": {
+      "default": [],
+      "description": "Cells where tokens cannot be hit",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
+    "blockades": {
+      "default": false,
+      "description": "Two or more tokens of one player on a cell block it: the opponent can neither land on it nor pass it",
+      "type": "boolean"
+    },
+    "exactFinish": {
+      "default": false,
+      "description": "Finishing needs the exact count (overshooting is not allowed)",
+      "type": "boolean"
+    },
+    "enterOn": {
+      "default": "any",
+      "description": "Which die value lets a token enter the track: any, or only the highest face",
+      "type": "string",
+      "enum": [
+        "any",
+        "highest"
+      ]
+    },
+    "bonusTurn": {
+      "default": "none",
+      "description": "Roll again after: never, any doubles (2+ dice all equal), or any die showing the highest face",
+      "type": "string",
+      "enum": [
+        "none",
+        "doubles",
+        "highest"
+      ]
+    },
+    "maxTurns": {
+      "default": 400,
+      "description": "Draw after this many turns in total (a safety limit)",
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 2000
+    }
+  },
+  "required": [
+    "name",
+    "trackLength",
+    "tokens",
+    "dice",
+    "faces"
+  ]
+}

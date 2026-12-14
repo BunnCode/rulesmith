@@ -1,0 +1,13 @@
+follow,trump,condition,games,firstPlayerShare,firstPlayerShare_lo,firstPlayerShare_hi,drawRate,drawRate_lo,drawRate_hi,lengthMedian,lengthMedian_lo,lengthMedian_hi,lengthMean,lengthMean_lo,lengthMean_hi,branchingMean,branchingMean_lo,branchingMean_hi,leadChanges,leadChanges_lo,leadChanges_hi,comebackRate,comebackRate_lo,comebackRate_hi,mopUpFraction,mopUpFraction_lo,mopUpFraction_hi,skill,skill_lo,skill_hi,flags,watch
+"must","none","greedy",300,NaN,NaN,NaN,0.12,0.08795033863213894,0.16165866816614016,36,36,36,36,36,36,2.4605555555555525,2.43180879968408,2.489302311427025,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"",""
+"must","none","ismcts200",300,NaN,NaN,NaN,0.16666666666666666,0.1287647123620242,0.21299757430313287,36,36,36,36,36,36,2.5829629629629625,2.5497585307580373,2.6161673951678877,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"SEAT-BIAS",""
+"must","none","ismcts200>random",300,,,,,,,,,,,,,,,,,,,,,,,,,0.6975,0.657232586046123,0.737767413953877,"",""
+"must","fixed","greedy",300,NaN,NaN,NaN,0.17,0.13172947235659208,0.21661519144191346,36,36,36,36,36,36,2.473518518518516,2.4438907635580023,2.5031462734790297,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"",""
+"must","fixed","ismcts200",300,NaN,NaN,NaN,0.17333333333333334,0.13469996727082598,0.22022707366102798,36,36,36,36,36,36,2.515555555555557,2.4873034278400445,2.5438076832710697,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"",""
+"must","fixed","ismcts200>random",300,,,,,,,,,,,,,,,,,,,,,,,,,0.66,0.6181244728148462,0.7018755271851539,"",""
+"free","none","greedy",300,NaN,NaN,NaN,0.07333333333333333,0.048923631132474436,0.10853209579892667,36,36,36,36,36,36,3.5,3.5,3.5,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"","LAST-SEAT-BIAS"
+"free","none","ismcts200",300,NaN,NaN,NaN,0.22666666666666666,0.18291876819709538,0.2773263068683335,36,36,36,36,36,36,3.5,3.5,3.5,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"",""
+"free","none","ismcts200>random",300,,,,,,,,,,,,,,,,,,,,,,,,,0.8116666666666666,0.7773582136019943,0.845975119731339,"",""
+"free","fixed","greedy",300,NaN,NaN,NaN,0.15666666666666668,0.11990622028482688,0.20210893498028493,36,36,36,36,36,36,3.5,3.5,3.5,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"",""
+"free","fixed","ismcts200",300,NaN,NaN,NaN,0.20333333333333334,0.16167315823454487,0.25249527689744494,36,36,36,36,36,36,3.5,3.5,3.5,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,,,,"",""
+"free","fixed","ismcts200>random",300,,,,,,,,,,,,,,,,,,,,,,,,,0.7058333333333333,0.665770288859457,0.7458963778072096,"",""

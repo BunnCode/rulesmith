@@ -4,7 +4,7 @@ import { Chesslike, averageMobility } from "../src/games/chesslike/chesslike.js"
 import { CHESS, MINI6, withRules } from "../src/games/chesslike/rules.js";
 import { agentFromSpec, alphaBetaAgent, greedyAgent, randomAgent } from "../src/agents/agents.js";
 import { playGame, playMatch } from "../src/sim/runner.js";
-import { leadChanges, selfPlayMetrics, wilson } from "../src/sim/metrics.js";
+import { selfPlayMetrics } from "../src/analysis/metrics.js";
 
 describe("betza", () => {
   it("parses atoms, riders and modifiers", () => {
@@ -129,14 +129,6 @@ describe("chesslike engine", () => {
 });
 
 describe("metrics", () => {
-  it("wilson interval contains p", () => {
-    const [lo, hi] = wilson(50, 100);
-    expect(lo).toBeLessThan(0.5);
-    expect(hi).toBeGreaterThan(0.5);
-  });
-  it("counts lead changes with hysteresis", () => {
-    expect(leadChanges([0.2, 0.1, -0.05, 0.3, -0.4, -0.2, 0.5])).toBe(2);
-  });
   it("aggregates", () => {
     const g = new Chesslike(MINI6);
     const m = selfPlayMetrics(playMatch(g, greedyAgent, greedyAgent, 10));

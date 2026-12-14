@@ -1,0 +1,6223 @@
+{
+  "format": 2,
+  "experiment": "lines-solved",
+  "description": "Ground truth: on boards small enough to solve exactly, do bots measure the seat advantage the solver proves? (4x3 k3: first player wins; with the pie rule, the second player wins; 3x3: draw.)",
+  "family": "lines",
+  "seed": 1000,
+  "definition": {
+    "$schema": "../schemas/experiment.schema.json",
+    "name": "lines-solved",
+    "description": "Ground truth: on boards small enough to solve exactly, do bots measure the seat advantage the solver proves? (4x3 k3: first player wins; with the pie rule, the second player wins; 3x3: draw.)",
+    "family": "lines",
+    "base": "line43",
+    "axes": [
+      {
+        "name": "board",
+        "values": [
+          {
+            "label": "4x3"
+          },
+          {
+            "label": "3x3",
+            "transform": "resize",
+            "args": {
+              "width": 3,
+              "height": 3
+            }
+          }
+        ]
+      },
+      {
+        "name": "opening",
+        "values": [
+          {
+            "label": "plain"
+          },
+          {
+            "label": "pie",
+            "set": {
+              "pie": true
+            }
+          }
+        ]
+      }
+    ],
+    "selfPlay": {
+      "agents": [
+        "ab2",
+        "ab4",
+        "perfect"
+      ],
+      "games": 200
+    },
+    "ladder": {
+      "agents": [
+        "random",
+        "ab1",
+        "ab2",
+        "perfect"
+      ],
+      "games": 30
+    }
+  },
+  "overrides": {
+    "confirmEnabled": true
+  },
+  "watch": true,
+  "brief": {
+    "name": "default",
+    "description": "Generic sanity bands (the M0 red-flag thresholds plus a seat-balance band).",
+    "metrics": {
+      "firstPlayerShare": {
+        "min": 0.45,
+        "max": 0.55,
+        "flag": "SEAT-BIAS"
+      },
+      "drawRate": {
+        "max": 0.4,
+        "flag": "DRAWISH"
+      },
+      "lengthMedian": {
+        "min": 20,
+        "flag": "SHORT"
+      },
+      "branchingMean": {
+        "min": 6,
+        "flag": "CRAMPED"
+      },
+      "mopUpFraction": {
+        "max": 0.4,
+        "flag": "LONG-MOP-UP"
+      },
+      "skill": {
+        "min": 0.7,
+        "flag": "LOW-SKILL-GRADIENT"
+      }
+    }
+  },
+  "provenance": {
+    "createdAt": "2026-12-14T05:47:33.572Z",
+    "gitCommit": "33b0a4038718d92d36a96d0f71c21cc31cf3b4f7",
+    "gitDirty": true,
+    "node": "v22.13.1"
+  },
+  "rules": [
+    {
+      "variant": "board=4x3 | opening=plain",
+      "rules": {
+        "name": "line-4x3-k3 [board=4x3 | opening=plain]",
+        "width": 4,
+        "height": 3,
+        "k": 3,
+        "gravity": false,
+        "firstTurnStones": 1,
+        "stonesPerTurn": 1,
+        "pie": false,
+        "overline": "wins",
+        "misere": false,
+        "fullBoard": "draw"
+      }
+    },
+    {
+      "variant": "board=4x3 | opening=pie",
+      "rules": {
+        "name": "line-4x3-k3 [board=4x3 | opening=pie]",
+        "width": 4,
+        "height": 3,
+        "k": 3,
+        "gravity": false,
+        "firstTurnStones": 1,
+        "stonesPerTurn": 1,
+        "pie": true,
+        "overline": "wins",
+        "misere": false,
+        "fullBoard": "draw"
+      }
+    },
+    {
+      "variant": "board=3x3 | opening=plain",
+      "rules": {
+        "name": "line-4x3-k3 [board=3x3 | opening=plain]",
+        "width": 3,
+        "height": 3,
+        "k": 3,
+        "gravity": false,
+        "firstTurnStones": 1,
+        "stonesPerTurn": 1,
+        "pie": false,
+        "overline": "wins",
+        "misere": false,
+        "fullBoard": "draw"
+      }
+    },
+    {
+      "variant": "board=3x3 | opening=pie",
+      "rules": {
+        "name": "line-4x3-k3 [board=3x3 | opening=pie]",
+        "width": 3,
+        "height": 3,
+        "k": 3,
+        "gravity": false,
+        "firstTurnStones": 1,
+        "stonesPerTurn": 1,
+        "pie": true,
+        "overline": "wins",
+        "misere": false,
+        "fullBoard": "draw"
+      }
+    }
+  ],
+  "status": "done",
+  "stages": [
+    {
+      "label": "self-play",
+      "games": 2400,
+      "startedAt": "2026-12-14T05:47:33.656Z"
+    },
+    {
+      "label": "ladder",
+      "games": 720,
+      "startedAt": "2026-12-14T05:47:37.152Z"
+    },
+    {
+      "label": "confirm",
+      "games": 4800,
+      "startedAt": "2026-12-14T05:47:39.134Z"
+    }
+  ],
+  "finishedAt": "2026-12-14T05:47:44.387Z",
+  "report": {
+    "brief": {
+      "name": "default",
+      "description": "Generic sanity bands (the M0 red-flag thresholds plus a seat-balance band).",
+      "metrics": {
+        "firstPlayerShare": {
+          "min": 0.45,
+          "max": 0.55,
+          "flag": "SEAT-BIAS"
+        },
+        "drawRate": {
+          "max": 0.4,
+          "flag": "DRAWISH"
+        },
+        "lengthMedian": {
+          "min": 20,
+          "flag": "SHORT"
+        },
+        "branchingMean": {
+          "min": 6,
+          "flag": "CRAMPED"
+        },
+        "mopUpFraction": {
+          "max": 0.4,
+          "flag": "LONG-MOP-UP"
+        },
+        "skill": {
+          "min": 0.7,
+          "flag": "LOW-SKILL-GRADIENT"
+        }
+      }
+    },
+    "alpha": 0.05,
+    "baseline": "board=4x3 | opening=plain",
+    "agents": [
+      "ab2",
+      "ab4",
+      "perfect"
+    ],
+    "variants": [
+      {
+        "variant": "board=4x3 | opening=plain",
+        "labels": {
+          "board": "4x3",
+          "opening": "plain"
+        },
+        "isBaseline": true,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "drawRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 7,
+                "ci": [
+                  7,
+                  7
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 7,
+                "ci": [
+                  7,
+                  7
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "mopUpFraction": {
+                "value": 0.2857142857142851,
+                "ci": [
+                  0.285714285714285,
+                  0.2857142857142852
+                ],
+                "n": 200
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.55,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1400,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "line": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "drawRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 7,
+                  "ci": [
+                    7,
+                    7
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 7,
+                  "ci": [
+                    7,
+                    7
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "mopUpFraction": {
+                  "value": 0.28571428571428803,
+                  "ci": [
+                    0.2857142857142878,
+                    0.28571428571428825
+                  ],
+                  "n": 400
+                }
+              }
+            }
+          },
+          {
+            "key": "ab4",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 1,
+                "ci": [
+                  0.9787571001362518,
+                  1
+                ],
+                "n": 177
+              },
+              "drawRate": {
+                "value": 0.115,
+                "ci": [
+                  0.07786317221824318,
+                  0.16664825233886393
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 7,
+                "ci": [
+                  7,
+                  7
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 7.575,
+                "ci": [
+                  7.35337431393537,
+                  7.796625686064631
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 8.7125,
+                "ci": [
+                  8.601687156967685,
+                  8.823312843032316
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.02124289986374816
+                ],
+                "n": 177
+              },
+              "mopUpFraction": {
+                "value": 0.5714285714285703,
+                "ci": [
+                  0.5714285714285702,
+                  0.5714285714285704
+                ],
+                "n": 177
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.55,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [],
+            "calibration": {
+              "signal": "search",
+              "a": 1.2937684727682417,
+              "b": 0.7383228263856376,
+              "points": 1515,
+              "games": 200,
+              "brier": 0.02895592848415279,
+              "brierBase": 0.037247328693264754,
+              "bins": [
+                {
+                  "predicted": 0.7772557286079614,
+                  "observed": 0.780952380952381,
+                  "n": 315
+                },
+                {
+                  "predicted": 0.8134074576559166,
+                  "observed": 0.8265682656826568,
+                  "n": 271
+                },
+                {
+                  "predicted": 0.9814098285202046,
+                  "observed": 0.976318622174381,
+                  "n": 929
+                }
+              ]
+            },
+            "reasons": {
+              "line": 177,
+              "board-full": 23
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 1,
+                  "ci": [
+                    0.9892944407783268,
+                    1
+                  ],
+                  "n": 355
+                },
+                "drawRate": {
+                  "value": 0.1125,
+                  "ci": [
+                    0.0851480200886654,
+                    0.14722427637608715
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 7,
+                  "ci": [
+                    7,
+                    7
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 7.5625,
+                  "ci": [
+                    7.407475596148627,
+                    7.717524403851373
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 8.71875,
+                  "ci": [
+                    8.641237798074313,
+                    8.796262201925687
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.010705559221673296
+                  ],
+                  "n": 355
+                },
+                "mopUpFraction": {
+                  "value": 0.5714285714285751,
+                  "ci": [
+                    0.5714285714285747,
+                    0.5714285714285754
+                  ],
+                  "n": 355
+                }
+              }
+            }
+          },
+          {
+            "key": "perfect",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "drawRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 7,
+                "ci": [
+                  7,
+                  7
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 7.05,
+                "ci": [
+                  6.787203634636548,
+                  7.312796365363452
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 8.975,
+                "ci": [
+                  8.843601817318273,
+                  9.106398182681726
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "mopUpFraction": {
+                "value": 1,
+                "ci": [
+                  1,
+                  1
+                ],
+                "n": 200
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.55,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1410,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "line": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "drawRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 7,
+                  "ci": [
+                    7,
+                    7
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 7.11,
+                  "ci": [
+                    6.935355322128696,
+                    7.284644677871305
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 8.945,
+                  "ci": [
+                    8.857677661064347,
+                    9.032322338935654
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "mopUpFraction": {
+                  "value": 1,
+                  "ci": [
+                    1,
+                    1
+                  ],
+                  "n": 400
+                }
+              }
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "ab1",
+            "ab2",
+            "perfect"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab1",
+              "elo": 447.65165561264604,
+              "ci": [
+                336.3272376273372,
+                647.980398357952
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab2",
+              "elo": 610.6625381624086,
+              "ci": [
+                507.7974605090659,
+                799.8515017802295
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "perfect",
+              "elo": 528.1489669434551,
+              "ci": [
+                401.1526140927705,
+                757.7524068628188
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "ab1",
+              "score": 0.9666666666666667,
+              "ci": [
+                0.8332924860304112,
+                0.9940915620051425
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab1",
+              "higher": "ab2",
+              "score": 0.8333333333333334,
+              "ci": [
+                0.6643529481431982,
+                0.9266356575964831
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab2",
+              "higher": "perfect",
+              "score": 0.5,
+              "ci": [
+                0.33153851227173764,
+                0.6684614877282624
+              ],
+              "games": 30,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 3,
+          "eloRange": 528.1489669434551,
+          "table": {
+            "agents": [
+              "random",
+              "ab1",
+              "ab2",
+              "perfect"
+            ],
+            "points": [
+              [
+                0,
+                1,
+                0,
+                2
+              ],
+              [
+                29,
+                0,
+                5,
+                14
+              ],
+              [
+                30,
+                25,
+                0,
+                15
+              ],
+              [
+                28,
+                16,
+                15,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                30,
+                30,
+                30
+              ],
+              [
+                30,
+                0,
+                30,
+                30
+              ],
+              [
+                30,
+                30,
+                0,
+                30
+              ],
+              [
+                30,
+                30,
+                30,
+                0
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "labels": {
+          "board": "4x3",
+          "opening": "pie"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "drawRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 10,
+                "ci": [
+                  10,
+                  10
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9.86,
+                "ci": [
+                  9.789099381607477,
+                  9.930900618392522
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 8.403750000000022,
+                "ci": [
+                  8.387829499089365,
+                  8.419670500910678
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "mopUpFraction": {
+                "value": 0.20350000000000015,
+                "ci": [
+                  0.20172748454018707,
+                  0.20527251545981323
+                ],
+                "n": 200
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "low",
+                "edge": 0.45,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0,
+                "baseline": 1,
+                "diff": -1,
+                "ci": [
+                  -1.098,
+                  -0.902
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "drawRate",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9.86,
+                "baseline": 7,
+                "diff": 2.8599999999999994,
+                "ci": [
+                  2.789099381607476,
+                  2.930900618392523
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 8.403750000000022,
+                "baseline": 9,
+                "diff": -0.5962499999999782,
+                "ci": [
+                  -0.6121705009106352,
+                  -0.5803294990893212
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.20350000000000015,
+                "baseline": 0.2857142857142851,
+                "diff": -0.08221428571428493,
+                "ci": [
+                  -0.08398680117409801,
+                  -0.08044177025447186
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1972,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "line": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009879601359525316
+                  ],
+                  "n": 385
+                },
+                "drawRate": {
+                  "value": 0.0375,
+                  "ci": [
+                    0.022854824841380277,
+                    0.06094436771332434
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 10,
+                  "ci": [
+                    10,
+                    10
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9.915,
+                  "ci": [
+                    9.8482494930698,
+                    9.981750506930199
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 8.34187500000005,
+                  "ci": [
+                    8.306383328802214,
+                    8.377366671197885
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009879601359525316
+                  ],
+                  "n": 385
+                },
+                "mopUpFraction": {
+                  "value": 1,
+                  "ci": [
+                    1,
+                    1
+                  ],
+                  "n": 385
+                }
+              }
+            }
+          },
+          {
+            "key": "ab4",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.027083732840013083
+                ],
+                "n": 138
+              },
+              "drawRate": {
+                "value": 0.31,
+                "ci": [
+                  0.24998842733633997,
+                  0.377173054912622
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 10,
+                "ci": [
+                  10,
+                  10
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 10.93,
+                "ci": [
+                  10.737222572684423,
+                  11.122777427315576
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 7.942153846153858,
+                "ci": [
+                  7.847248035783114,
+                  8.037059656524603
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.027083732840013083
+                ],
+                "n": 138
+              },
+              "mopUpFraction": {
+                "value": 0.399999999999999,
+                "ci": [
+                  0.39999999999999886,
+                  0.3999999999999992
+                ],
+                "n": 138
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "low",
+                "edge": 0.45,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0,
+                "baseline": 1,
+                "diff": -1,
+                "ci": [
+                  -1.1104334892845262,
+                  -0.8895665107154738
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.31,
+                "baseline": 0.115,
+                "diff": 0.195,
+                "ci": [
+                  0.11693621085369099,
+                  0.273063789146309
+                ],
+                "p": 9.794856734579582e-7,
+                "pAdj": 0.000014692285101869373,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 10.93,
+                "baseline": 7.575,
+                "diff": 3.3549999999999995,
+                "ci": [
+                  3.0612635854953796,
+                  3.6487364145046195
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 7.942153846153858,
+                "baseline": 8.7125,
+                "diff": -0.770346153846142,
+                "ci": [
+                  -0.9162454308252699,
+                  -0.6244468768670142
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -2.225795048104838e-7,
+                  2.225795048104838e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.399999999999999,
+                "baseline": 0.5714285714285703,
+                "diff": -0.17142857142857126,
+                "ci": [
+                  -0.17142857142857149,
+                  -0.17142857142857104
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": -0.9323876310377185,
+              "b": 0.6484648286070225,
+              "points": 2186,
+              "games": 200,
+              "brier": 0.04529718451082678,
+              "brierBase": 0.058190732173215506,
+              "bins": [
+                {
+                  "predicted": 0.004446528372039225,
+                  "observed": 0,
+                  "n": 552
+                },
+                {
+                  "predicted": 0.1498010876292924,
+                  "observed": 0.155,
+                  "n": 400
+                },
+                {
+                  "predicted": 0.2527821815241404,
+                  "observed": 0.28703703703703703,
+                  "n": 972
+                },
+                {
+                  "predicted": 0.36229669172932666,
+                  "observed": 0.2366412213740458,
+                  "n": 262
+                }
+              ]
+            },
+            "reasons": {
+              "board-full": 62,
+              "line": 138
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.013977505588673621
+                  ],
+                  "n": 271
+                },
+                "drawRate": {
+                  "value": 0.3225,
+                  "ci": [
+                    0.27856718806945857,
+                    0.36980979934342806
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 10,
+                  "ci": [
+                    10,
+                    10
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 10.9675,
+                  "ci": [
+                    10.829902549365721,
+                    11.105097450634277
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 7.9236923076923675,
+                  "ci": [
+                    7.855952024303185,
+                    7.9914325910815505
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.013977505588673621
+                  ],
+                  "n": 271
+                },
+                "mopUpFraction": {
+                  "value": 0.4000000000000017,
+                  "ci": [
+                    0.40000000000000147,
+                    0.4000000000000019
+                  ],
+                  "n": 271
+                }
+              }
+            }
+          },
+          {
+            "key": "perfect",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "drawRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 8,
+                "ci": [
+                  8,
+                  8
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 8.23,
+                "ci": [
+                  7.981179714507917,
+                  8.478820285492084
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 9.125375000000002,
+                "ci": [
+                  9.000565116630993,
+                  9.25018488336901
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0.018846005918320894
+                ],
+                "n": 200
+              },
+              "mopUpFraction": {
+                "value": 1,
+                "ci": [
+                  1,
+                  1
+                ],
+                "n": 200
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "low",
+                "edge": 0.45,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0,
+                "baseline": 1,
+                "diff": -1,
+                "ci": [
+                  -1.098,
+                  -0.902
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "drawRate",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 8.23,
+                "baseline": 7.05,
+                "diff": 1.1800000000000006,
+                "ci": [
+                  0.8180974383613696,
+                  1.5419025616386315
+                ],
+                "p": 1.6592216489641487e-10,
+                "pAdj": 2.654754638342638e-9,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 9.125375000000002,
+                "baseline": 8.975,
+                "diff": 0.15037500000000215,
+                "ci": [
+                  -0.030851348522076882,
+                  0.3316013485220812
+                ],
+                "p": 0.10387810413519216,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 1,
+                "baseline": 1,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1646,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "line": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "drawRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 8,
+                  "ci": [
+                    8,
+                    8
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 7.91,
+                  "ci": [
+                    7.741414412386831,
+                    8.07858558761317
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 9.273395833333351,
+                  "ci": [
+                    9.187103443662988,
+                    9.359688223003715
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0.009512640599680667
+                  ],
+                  "n": 400
+                },
+                "mopUpFraction": {
+                  "value": 1,
+                  "ci": [
+                    1,
+                    1
+                  ],
+                  "n": 400
+                }
+              }
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "ab1",
+            "ab2",
+            "perfect"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab1",
+              "elo": 650.2643729032487,
+              "ci": [
+                607.9965443895217,
+                699.5582231392307
+              ],
+              "lowerBound": true
+            },
+            {
+              "agent": "ab2",
+              "elo": 771.0162634544288,
+              "ci": [
+                719.3914342516656,
+                839.9231836254737
+              ],
+              "lowerBound": true
+            },
+            {
+              "agent": "perfect",
+              "elo": 744.4730076517851,
+              "ci": [
+                688.8505335253241,
+                815.2789914197089
+              ],
+              "lowerBound": true
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "ab1",
+              "score": 1,
+              "ci": [
+                0.8864829086095221,
+                1
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab1",
+              "higher": "ab2",
+              "score": 0.7333333333333333,
+              "ci": [
+                0.5555169795568831,
+                0.8581750444608938
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab2",
+              "higher": "perfect",
+              "score": 0.5166666666666667,
+              "ci": [
+                0.34639621353833083,
+                0.6831532167486533
+              ],
+              "games": 30,
+              "distinct": false
+            }
+          ],
+          "monotonic": true,
+          "depth": 3,
+          "eloRange": 744.4730076517851,
+          "table": {
+            "agents": [
+              "random",
+              "ab1",
+              "ab2",
+              "perfect"
+            ],
+            "points": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                30,
+                0,
+                8,
+                12.5
+              ],
+              [
+                30,
+                22,
+                0,
+                14.5
+              ],
+              [
+                30,
+                17.5,
+                15.5,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                30,
+                30,
+                30
+              ],
+              [
+                30,
+                0,
+                30,
+                30
+              ],
+              [
+                30,
+                30,
+                0,
+                30
+              ],
+              [
+                30,
+                30,
+                30,
+                0
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "labels": {
+          "board": "3x3",
+          "opening": "plain"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "drawRate": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 5,
+                "ci": [
+                  5,
+                  5
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              }
+            },
+            "checks": [
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "flag",
+                "side": "low",
+                "edge": 6,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "drawRate",
+                "value": 1,
+                "baseline": 0,
+                "diff": 1,
+                "ci": [
+                  0.902,
+                  1.098
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9,
+                "baseline": 7,
+                "diff": 2,
+                "ci": [
+                  1.999999804,
+                  2.000000196
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 5,
+                "baseline": 9,
+                "diff": -4,
+                "ci": [
+                  -4.000000196,
+                  -3.999999804
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1800,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "board-full": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "drawRate": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 5,
+                  "ci": [
+                    5,
+                    5
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                }
+              }
+            }
+          },
+          {
+            "key": "ab4",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "drawRate": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 5,
+                "ci": [
+                  5,
+                  5
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              }
+            },
+            "checks": [
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "flag",
+                "side": "low",
+                "edge": 6,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "drawRate",
+                "value": 1,
+                "baseline": 0.115,
+                "diff": 0.885,
+                "ci": [
+                  0.840674862787074,
+                  0.929325137212926
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9,
+                "baseline": 7.575,
+                "diff": 1.4249999999999998,
+                "ci": [
+                  1.2033743139353694,
+                  1.6466256860646302
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 5,
+                "baseline": 8.7125,
+                "diff": -3.7125000000000004,
+                "ci": [
+                  -3.8233128430323156,
+                  -3.601687156967685
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1800,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "board-full": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "drawRate": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 5,
+                  "ci": [
+                    5,
+                    5
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                }
+              }
+            }
+          },
+          {
+            "key": "perfect",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "drawRate": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 5,
+                "ci": [
+                  5,
+                  5
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              }
+            },
+            "checks": [
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "flag",
+                "side": "low",
+                "edge": 6,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "drawRate",
+                "value": 1,
+                "baseline": 0,
+                "diff": 1,
+                "ci": [
+                  0.902,
+                  1.098
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9,
+                "baseline": 7.05,
+                "diff": 1.9500000000000002,
+                "ci": [
+                  1.6872036346365475,
+                  2.212796365363453
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 5,
+                "baseline": 8.975,
+                "diff": -3.9749999999999996,
+                "ci": [
+                  -4.106398182681726,
+                  -3.843601817318273
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1800,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "board-full": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "drawRate": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 5,
+                  "ci": [
+                    5,
+                    5
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                }
+              }
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "ab1",
+            "ab2",
+            "perfect"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab1",
+              "elo": 380.71200292051543,
+              "ci": [
+                300.13153137012125,
+                491.1670633453083
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab2",
+              "elo": 449.2069813841176,
+              "ci": [
+                369.5322984925542,
+                554.4693906657749
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "perfect",
+              "elo": 445.7336434037288,
+              "ci": [
+                361.5298837206344,
+                548.7380467819881
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "ab1",
+              "score": 0.9166666666666666,
+              "ci": [
+                0.764923540133779,
+                0.9738122170408227
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab1",
+              "higher": "ab2",
+              "score": 0.5833333333333334,
+              "ci": [
+                0.4074991584318858,
+                0.7402479930030347
+              ],
+              "games": 30,
+              "distinct": false
+            },
+            {
+              "lower": "ab2",
+              "higher": "perfect",
+              "score": 0.5,
+              "ci": [
+                0.33153851227173764,
+                0.6684614877282624
+              ],
+              "games": 30,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 2,
+          "eloRange": 445.7336434037288,
+          "table": {
+            "agents": [
+              "random",
+              "ab1",
+              "ab2",
+              "perfect"
+            ],
+            "points": [
+              [
+                0,
+                2.5,
+                1,
+                2.5
+              ],
+              [
+                27.5,
+                0,
+                12.5,
+                11.5
+              ],
+              [
+                29,
+                17.5,
+                0,
+                15
+              ],
+              [
+                27.5,
+                18.5,
+                15,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                30,
+                30,
+                30
+              ],
+              [
+                30,
+                0,
+                30,
+                30
+              ],
+              [
+                30,
+                30,
+                0,
+                30
+              ],
+              [
+                30,
+                30,
+                30,
+                0
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "labels": {
+          "board": "3x3",
+          "opening": "pie"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "drawRate": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 10,
+                "ci": [
+                  10,
+                  10
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9.665,
+                "ci": [
+                  9.599421306622304,
+                  9.730578693377694
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 5.3032222222222085,
+                "ci": [
+                  5.284277266357541,
+                  5.322167178086876
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 1,
+                "ci": [
+                  1,
+                  1
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              }
+            },
+            "checks": [
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "flag",
+                "side": "low",
+                "edge": 6,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "drawRate",
+                "value": 1,
+                "baseline": 0,
+                "diff": 1,
+                "ci": [
+                  0.902,
+                  1.098
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9.665,
+                "baseline": 7,
+                "diff": 2.664999999999999,
+                "ci": [
+                  2.599421306622305,
+                  2.7305786933776934
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 5.3032222222222085,
+                "baseline": 9,
+                "diff": -3.6967777777777915,
+                "ci": [
+                  -3.7157227336424588,
+                  -3.677832821913124
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 1,
+                "baseline": 0,
+                "diff": 1,
+                "ci": [
+                  0.902,
+                  1.098
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1933,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "board-full": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "drawRate": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 10,
+                  "ci": [
+                    10,
+                    10
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9.6825,
+                  "ci": [
+                    9.636823500226276,
+                    9.728176499773722
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 5.3082777777778,
+                  "ci": [
+                    5.295082344509836,
+                    5.321473211045764
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 1,
+                  "ci": [
+                    1,
+                    1
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                }
+              }
+            }
+          },
+          {
+            "key": "ab4",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "drawRate": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9.265,
+                "ci": [
+                  9.203680848081861,
+                  9.32631915191814
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 5.187666666666649,
+                "ci": [
+                  5.169952245001409,
+                  5.205381088331889
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0.365,
+                "ci": [
+                  0.2981097486277468,
+                  0.4318902513722532
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              }
+            },
+            "checks": [
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "flag",
+                "side": "low",
+                "edge": 6,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "drawRate",
+                "value": 1,
+                "baseline": 0.115,
+                "diff": 0.885,
+                "ci": [
+                  0.840674862787074,
+                  0.929325137212926
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9.265,
+                "baseline": 7.575,
+                "diff": 1.6900000000000004,
+                "ci": [
+                  1.460047867773361,
+                  1.9199521322266397
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 5.187666666666649,
+                "baseline": 8.7125,
+                "diff": -3.5248333333333512,
+                "ci": [
+                  -3.637053148499116,
+                  -3.4126135181675865
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0.365,
+                "baseline": 0,
+                "diff": 0.365,
+                "ci": [
+                  0.2981097486277468,
+                  0.4318902513722532
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1853,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "board-full": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "drawRate": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9.315,
+                  "ci": [
+                    9.269420433941235,
+                    9.360579566058764
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 5.20211111111111,
+                  "ci": [
+                    5.188943680916355,
+                    5.215278541305865
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0.3325,
+                  "ci": [
+                    0.2862734924529226,
+                    0.37872650754707743
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                }
+              }
+            }
+          },
+          {
+            "key": "perfect",
+            "kind": "self",
+            "games": 200,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "drawRate": {
+                "value": 1,
+                "ci": [
+                  0.9811539940816791,
+                  1
+                ],
+                "n": 200
+              },
+              "lengthMedian": {
+                "value": 9,
+                "ci": [
+                  9,
+                  9
+                ],
+                "n": 200
+              },
+              "lengthMean": {
+                "value": 9.32,
+                "ci": [
+                  9.255187469416763,
+                  9.384812530583238
+                ],
+                "n": 200
+              },
+              "branchingMean": {
+                "value": 5.203555555555539,
+                "ci": [
+                  5.184831935609271,
+                  5.222279175501807
+                ],
+                "n": 200
+              },
+              "leadChanges": {
+                "value": 0,
+                "ci": [
+                  0,
+                  0
+                ],
+                "n": 200
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              }
+            },
+            "checks": [
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.4,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "flag",
+                "side": "low",
+                "edge": 20,
+                "p": 0,
+                "pAdj": 0
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "flag",
+                "side": "low",
+                "edge": 6,
+                "p": 0,
+                "pAdj": 0
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "drawRate",
+                "value": 1,
+                "baseline": 0,
+                "diff": 1,
+                "ci": [
+                  0.902,
+                  1.098
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 9.32,
+                "baseline": 7.05,
+                "diff": 2.2700000000000005,
+                "ci": [
+                  1.9993293629356075,
+                  2.5406706370643932
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 5.203555555555539,
+                "baseline": 8.975,
+                "diff": -3.7714444444444606,
+                "ci": [
+                  -3.904169936931596,
+                  -3.6387189519573253
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0,
+                "baseline": 0,
+                "diff": 0,
+                "ci": [
+                  -1.9599999999999998e-7,
+                  1.9599999999999998e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0,
+              "b": 1,
+              "points": 1864,
+              "games": 200,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "board-full": 200
+            },
+            "confirmation": {
+              "games": 400,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "drawRate": {
+                  "value": 1,
+                  "ci": [
+                    0.9904873594003194,
+                    1
+                  ],
+                  "n": 400
+                },
+                "lengthMedian": {
+                  "value": 9,
+                  "ci": [
+                    9,
+                    9
+                  ],
+                  "n": 400
+                },
+                "lengthMean": {
+                  "value": 9.325,
+                  "ci": [
+                    9.279041780988196,
+                    9.370958219011802
+                  ],
+                  "n": 400
+                },
+                "branchingMean": {
+                  "value": 5.205000000000001,
+                  "ci": [
+                    5.1917231811743685,
+                    5.218276818825633
+                  ],
+                  "n": 400
+                },
+                "leadChanges": {
+                  "value": 0,
+                  "ci": [
+                    0,
+                    0
+                  ],
+                  "n": 400
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                }
+              }
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "ab1",
+            "ab2",
+            "perfect"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab1",
+              "elo": 434.56550823353604,
+              "ci": [
+                363.175744292274,
+                534.4240531367662
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ab2",
+              "elo": 541.3812868939565,
+              "ci": [
+                462.93188267801276,
+                625.703509488953
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "perfect",
+              "elo": 480.35694317598904,
+              "ci": [
+                393.5257115351137,
+                576.9172775686343
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "ab1",
+              "score": 0.9833333333333333,
+              "ci": [
+                0.8586758933874111,
+                0.9982575849351266
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab1",
+              "higher": "ab2",
+              "score": 0.7333333333333333,
+              "ci": [
+                0.5555169795568831,
+                0.8581750444608938
+              ],
+              "games": 30,
+              "distinct": true
+            },
+            {
+              "lower": "ab2",
+              "higher": "perfect",
+              "score": 0.5,
+              "ci": [
+                0.33153851227173764,
+                0.6684614877282624
+              ],
+              "games": 30,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 3,
+          "eloRange": 480.35694317598904,
+          "table": {
+            "agents": [
+              "random",
+              "ab1",
+              "ab2",
+              "perfect"
+            ],
+            "points": [
+              [
+                0,
+                0.5,
+                0.5,
+                3
+              ],
+              [
+                29.5,
+                0,
+                8,
+                14
+              ],
+              [
+                29.5,
+                22,
+                0,
+                15
+              ],
+              [
+                27,
+                16,
+                15,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                30,
+                30,
+                30
+              ],
+              [
+                30,
+                0,
+                30,
+                30
+              ],
+              [
+                30,
+                30,
+                0,
+                30
+              ],
+              [
+                30,
+                30,
+                30,
+                0
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "firstPlayerShare",
+        "label": "SEAT-BIAS (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.55,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.55,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 7,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 7,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "firstPlayerShare",
+        "label": "SEAT-BIAS (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.55,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.55,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 7,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 7,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "mopUpFraction",
+        "label": "LONG-MOP-UP (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 0.5714285714285703,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.5714285714285751,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab4, perfect",
+        "byStrength": {
+          "ab2": {
+            "value": 0.2857142857142851,
+            "reference": 0.4,
+            "status": "in band"
+          },
+          "ab4": {
+            "value": 0.5714285714285703,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "firstPlayerShare",
+        "label": "SEAT-BIAS (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.55,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.55,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.55,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 7,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 7,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 7,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "mopUpFraction",
+        "label": "LONG-MOP-UP (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab4, perfect",
+        "byStrength": {
+          "ab2": {
+            "value": 0.2857142857142851,
+            "reference": 0.4,
+            "status": "in band"
+          },
+          "ab4": {
+            "value": 0.5714285714285703,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "firstPlayerShare",
+        "label": "SEAT-BIAS (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 0,
+          "reference": 0.45,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0,
+          "reference": 0.45,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 10,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 10,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 8,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "firstPlayerShare",
+        "label": "SEAT-BIAS (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 0,
+          "reference": 0.45,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0,
+          "reference": 0.45,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 10,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 10,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 8,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "firstPlayerShare",
+        "label": "SEAT-BIAS (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 0,
+          "reference": 0.45,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0,
+          "reference": 0.45,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 0.45,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 8,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 8,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 8,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "mopUpFraction",
+        "label": "LONG-MOP-UP (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only perfect",
+        "byStrength": {
+          "ab2": {
+            "value": 0.20350000000000015,
+            "reference": 0.4,
+            "status": "in band"
+          },
+          "ab4": {
+            "value": 0.399999999999999,
+            "reference": 0.4,
+            "status": "in band"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "drawRate",
+        "label": "DRAWISH (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 9,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "branchingMean",
+        "label": "CRAMPED (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 5,
+          "reference": 6,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5,
+          "reference": 6,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "drawRate",
+        "label": "DRAWISH (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 9,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "branchingMean",
+        "label": "CRAMPED (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 5,
+          "reference": 6,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5,
+          "reference": 6,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "drawRate",
+        "label": "DRAWISH (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 9,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "branchingMean",
+        "label": "CRAMPED (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 5,
+          "reference": 6,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5,
+          "reference": 6,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 5,
+            "reference": 6,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "drawRate",
+        "label": "DRAWISH (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 10,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 10,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "brief",
+        "metric": "branchingMean",
+        "label": "CRAMPED (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 5.3032222222222085,
+          "reference": 6,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5.3082777777778,
+          "reference": 6,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5.3032222222222085,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 5.187666666666649,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 5.203555555555539,
+            "reference": 6,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "drawRate",
+        "label": "DRAWISH (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 9,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "brief",
+        "metric": "branchingMean",
+        "label": "CRAMPED (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 5.187666666666649,
+          "reference": 6,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5.20211111111111,
+          "reference": 6,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5.3032222222222085,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 5.187666666666649,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 5.203555555555539,
+            "reference": 6,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "drawRate",
+        "label": "DRAWISH (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.4,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.4,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0.4,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "lengthMedian",
+        "label": "SHORT (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 9,
+          "reference": 20,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 20,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 10,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 20,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "brief",
+        "metric": "branchingMean",
+        "label": "CRAMPED (low)",
+        "direction": "low",
+        "sweep": {
+          "value": 5.203555555555539,
+          "reference": 6,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5.205000000000001,
+          "reference": 6,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5.3032222222222085,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "ab4": {
+            "value": 5.187666666666649,
+            "reference": 6,
+            "status": "flag low"
+          },
+          "perfect": {
+            "value": 5.203555555555539,
+            "reference": 6,
+            "status": "flag low"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "firstPlayerShare",
+        "label": "firstPlayerShare lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0,
+          "reference": 1,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0,
+          "reference": 1,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9.86,
+          "reference": 7,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9.915,
+          "reference": 7,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9.86,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 10.93,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 8.23,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 8.403750000000022,
+          "reference": 9,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 8.34187500000005,
+          "reference": 9,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab2, ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 8.403750000000022,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 7.942153846153858,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 9.125375000000002,
+            "reference": 8.975,
+            "status": "no significant difference"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "firstPlayerShare",
+        "label": "firstPlayerShare lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0,
+          "reference": 1,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0,
+          "reference": 1,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.31,
+          "reference": 0.115,
+          "pAdj": 0.000014692285101869373
+        },
+        "confirmation": {
+          "value": 0.3225,
+          "reference": 0.1125,
+          "p": 5.284661597215745e-14,
+          "pAdj": 1.5853984791647235e-13,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 0,
+            "status": "no significant difference"
+          },
+          "ab4": {
+            "value": 0.31,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 0,
+            "status": "no significant difference"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 10.93,
+          "reference": 7.575,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 10.9675,
+          "reference": 7.5625,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9.86,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 10.93,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 8.23,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 7.942153846153858,
+          "reference": 8.7125,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 7.9236923076923675,
+          "reference": 8.71875,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab2, ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 8.403750000000022,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 7.942153846153858,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 9.125375000000002,
+            "reference": 8.975,
+            "status": "no significant difference"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.399999999999999,
+          "reference": 0.5714285714285703,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.4000000000000017,
+          "reference": 0.5714285714285751,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 0.20350000000000015,
+            "reference": 0.2857142857142851,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 0.399999999999999,
+            "reference": 0.5714285714285703,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 1,
+            "status": "no significant difference"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "firstPlayerShare",
+        "label": "firstPlayerShare lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0,
+          "reference": 1,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0,
+          "reference": 1,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 1,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 8.23,
+          "reference": 7.05,
+          "pAdj": 2.654754638342638e-9
+        },
+        "confirmation": {
+          "value": 7.91,
+          "reference": 7.11,
+          "p": 5.2731152777596435e-11,
+          "pAdj": 1.0546230555519287e-10,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9.86,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 10.93,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 8.23,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9,
+          "reference": 7,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 7,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 5,
+          "reference": 9,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5,
+          "reference": 9,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 5,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 5,
+            "reference": 8.975,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.115,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.1125,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9,
+          "reference": 7.575,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 7.5625,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 5,
+          "reference": 8.7125,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5,
+          "reference": 8.71875,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 5,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 5,
+            "reference": 8.975,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9,
+          "reference": 7.05,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9,
+          "reference": 7.11,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 9,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 9,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=plain",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 5,
+          "reference": 8.975,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5,
+          "reference": 8.945,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 5,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 5,
+            "reference": 8.975,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9.665,
+          "reference": 7,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9.6825,
+          "reference": 7,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9.665,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 9.265,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 9.32,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 5.3032222222222085,
+          "reference": 9,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5.3082777777778,
+          "reference": 9,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5.3032222222222085,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 5.187666666666649,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 5.203555555555539,
+            "reference": 8.975,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "leadChanges",
+        "label": "leadChanges higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab2, ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 0.365,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 0,
+            "status": "no significant difference"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0.115,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.1125,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9.265,
+          "reference": 7.575,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9.315,
+          "reference": 7.5625,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9.665,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 9.265,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 9.32,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 5.187666666666649,
+          "reference": 8.7125,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5.20211111111111,
+          "reference": 8.71875,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5.3032222222222085,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 5.187666666666649,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 5.203555555555539,
+            "reference": 8.975,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "ab4",
+        "kind": "baseline",
+        "metric": "leadChanges",
+        "label": "leadChanges higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.365,
+          "reference": 0,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.3325,
+          "reference": 0,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "only ab2, ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 0.365,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 0,
+            "reference": 0,
+            "status": "no significant difference"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 1,
+          "reference": 0,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 1,
+            "reference": 0.115,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 0,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 9.32,
+          "reference": 7.05,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 9.325,
+          "reference": 7.11,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 9.665,
+            "reference": 7,
+            "status": "significant higher"
+          },
+          "ab4": {
+            "value": 9.265,
+            "reference": 7.575,
+            "status": "significant higher"
+          },
+          "perfect": {
+            "value": 9.32,
+            "reference": 7.05,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "board=3x3 | opening=pie",
+        "condition": "perfect",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 5.203555555555539,
+          "reference": 8.975,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 5.205000000000001,
+          "reference": 8.945,
+          "p": 0,
+          "pAdj": 0,
+          "games": 400
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "ab2": {
+            "value": 5.3032222222222085,
+            "reference": 9,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 5.187666666666649,
+            "reference": 8.7125,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 5.203555555555539,
+            "reference": 8.975,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "board=4x3 | opening=pie",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.20350000000000015,
+          "reference": 0.2857142857142851,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 1,
+          "reference": 0.28571428571428803,
+          "p": 1,
+          "pAdj": 1,
+          "games": 400
+        },
+        "status": "not-confirmed",
+        "scope": "only ab4",
+        "byStrength": {
+          "ab2": {
+            "value": 0.20350000000000015,
+            "reference": 0.2857142857142851,
+            "status": "significant lower"
+          },
+          "ab4": {
+            "value": 0.399999999999999,
+            "reference": 0.5714285714285703,
+            "status": "significant lower"
+          },
+          "perfect": {
+            "value": 1,
+            "reference": 1,
+            "status": "no significant difference"
+          }
+        }
+      }
+    ],
+    "pendingConfirmations": []
+  }
+}

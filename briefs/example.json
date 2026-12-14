@@ -1,0 +1,15 @@
+{
+  "$schema": "../schemas/brief.schema.json",
+  "name": "example",
+  "description": "A designer's brief for a tense, decisive 20-40 minute abstract: balanced seats, few draws, mid-length games with some swings. Copy and edit.",
+  "metrics": {
+    "firstPlayerShare": { "min": 0.45, "max": 0.55, "flag": "SEAT-BIAS" },
+    "drawRate": { "max": 0.15, "flag": "DRAWISH" },
+    "lengthMedian": { "min": 40, "max": 90, "flag": "LENGTH" },
+    "branchingMean": { "min": 8, "flag": "CRAMPED" },
+    "leadChanges": { "min": 0.8, "flag": "FEW-SWINGS", "note": "calibrated 50% crossings per game" },
+    "comebackRate": { "min": 0.1, "flag": "NO-COMEBACKS" },
+    "mopUpFraction": { "max": 0.25, "flag": "LONG-MOP-UP" },
+    "skill": { "min": 0.75, "flag": "LOW-SKILL-GRADIENT" }
+  }
+}

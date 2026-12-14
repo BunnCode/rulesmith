@@ -48,6 +48,88 @@ A tool for **exploring the design space of game rulesets**: chess-likes, card ga
 
 Consequence for the roadmap: measurement quality (M1b) is not polish. Without confirmation runs and the agent ladder, the tool produces confident-looking wrong answers.
 
+**M1b (done 2026-12-13).** Measurement quality. New browser-safe `src/analysis/` and a sweep driver:
+- **Win-probability calibration** (`calibration.ts`): logistic fit of outcome on the agent's own search value, per variant and strength. Lead changes, comebacks and mop-up are now measured on calibrated probability (crossing 50% with a 60/40 hysteresis band; winner below 25%; winner above 90% for the rest of the game).
+- **Metric registry** (`metrics.ts`): every metric is a list of per-game values, so each gets a CI, a brief check, a baseline test and confirmation from the same generic code.
+- **Design brief** (`brief.ts`, `briefs/`): target bands per metric replace the hard-coded red flags. The built-in `default` reproduces the M0 thresholds plus a 45–55% seat band; `briefs/example.json` is a designer-style brief. A band violation is a `flag` only if a one-sided test against the band edge survives Holm correction across the sweep; otherwise it is `watch`.
+- **Baseline comparisons**: every variant against the baseline variant at the same strength, with two-sample tests, Holm-corrected.
+- **Automatic confirmation runs** (`src/experiments/driver.ts`): every flag and significant difference is re-played on fresh seeds (baseline too) and re-tested, Holm again. Only confirmed results are findings.
+- **Adaptive sample sizes**: `selfPlay.adaptive` adds batches until the chosen metric's CI half-width is small enough or `maxGames` is reached.
+- **Several strengths per sweep** (`selfPlay.agents`): all metrics are reported per strength. Each finding says where it holds ("all strengths", "only ab3").
+- **Agent ladder** (`ladder.ts`, `npm run ladder`, experiment `ladder`): round robin, Bradley–Terry Elo with bootstrap CIs, monotonicity check, skill-chain depth.
+- **`npm run analyze`** recomputes the whole report from `records.jsonl` (new metrics, another brief or alpha) without playing. **`npm run bench`** gives games/s per family × agent.
+- Port check: `compare` against `baselines/m0` at ab2 gives 0 of 24 proportion tests differing. New reference results are in `baselines/m1b/`.
+
+**Live dashboard (2026-12-13, an early slice of M2's sweep dashboard).** `npm run dashboard` serves http://localhost:5178:
+- **How it works.** Sweeps append each game to `records.jsonl` as it finishes and keep the run's `.json` header current (status, stages). The server tails both, re-runs `analyzeSweep` (made ~30× faster for this: 0.3 s for 10k games) and streams snapshots over Server-Sent Events.
+- **What the page shows.** Progress and games/s; variants × strengths with CIs and flags; a forest plot of any metric with the brief band and baseline; for one selected variant, CI convergence, calibration reliability, length distribution and ladder; findings with confirmation status; a live game feed.
+- **Implementation.** Plain JS and SVG, no dependencies; M2 replaces the page, not the server protocol. Its first catch was the ab3 no-progress shuffling below.
+
+**What M1b's first runs showed** (details in [docs/research.md](docs/research.md) §3, pitfall 9):
+1. **Rule effects reverse with search depth, and confirmation makes this visible.**
+   - Capture-the-king: at ab2, draws rise from 18% to 46% and games are much longer (130 vs 75 plies). At ab3, draws are unchanged (32% vs 32%) and games are *shorter* (66 vs 81).
+   - Pawn double-step: no effect at ab2. At ab3 it cuts draws from 32% to 6–7%. Confirmed on 400 fresh games: 7% vs 26%.
+     Caveat: 20% of baseline ab3 games are no-progress draws at exactly ply 60 (no capture or pawn move all game). The dashboard showed this. So this may be a bot effect more than a rule effect; re-test with a mobility term in the evaluation before using it.
+2. **Ladders don't separate these variants.** Every mini6 variant has skill-chain depth 4/4 (random < ab1 < ab2 < ab3), with ab3 scoring 88–95% against ab2. Rungs that never lose get only lower-bound ratings.
+3. **The old drama thresholds were miscalibrated.** On raw evaluation, mop-up was about 25%. On calibrated probability it is about 10%: the old "decided" threshold fired too early.
+4. **Knight swaps (ab2 only, 800 games each, 1,000-game confirmation): 19 of 20 results confirmed.**
+   - Piece range drives game length. Short-range replacements lengthen games: mann 89 plies with 22% draws, WD 84, FD 85, vs knight 77. Long-range or fast ones shorten them: nightrider 62, camel 68 with 8% draws.
+   - No variant shows a seat bias (nightrider 54.7% [51–58] is the highest).
+   - Two M0 draw claims (nightrider fewer, WD more) did not survive.
+   - Next step: re-run at ab3 before treating any of this as a rule effect.
+
+**M1c: Watch games (done 2026-12-13).** The dashboard shows the games, not just their statistics:
+- **Replay core** (`src/sim/replay.ts`). Saved games are rebuilt by matching recorded move texts. All 24,800 games of the two M1b reference runs replay exactly to their recorded endings (about 2,000 games/s).
+- **Board view data.** `Game.view()` returns a JSON `GridView`; chesslike implements it.
+- **Server endpoints** `/api/games`, `/api/game` and `/api/live`. The per-game calibration and drama events come from `src/analysis/games.ts` and `dramaEvents`, shared with the metrics.
+- **Page.** A board with controls and a move list, plus a win-probability strip with lead changes, the low point and the decided ply marked. Auto-play steps through the newest games, and filters and orderings choose which. "Now playing" shows one board per worker, and clicking one follows it.
+- **Off switches.** `--watch 0` on the sweep and on the dashboard, and the page's "Show games" toggle.
+- **Cost.** `bench --watch 1` throughput is within run-to-run noise of `--watch 0` (mini6: random 658 vs 667 games/s, ab2 16.1 vs 16.5).
+
+**What watching games showed in its first hour** (hypotheses, not findings: single games):
+1. **ab3's no-progress draws look like failed conversions.** Filtering to ab3 self-play, no-progress draws, game #457 (capture/loses/double): the second player is at about 95% by ply 22, then shuffles Qd6-d4 / Re6-e5 until the 60-ply no-progress rule ends the game. This supports the pawn double-step caveat (a bot effect more than a rule effect). Follow-up 4 below would measure it.
+2. **Search values alternate by side.** In ab3 self-play, each side's own search value favours itself. Consecutive plies differ by up to ~0.45 in calibrated probability; for example, the first player's moves read about 78% and the second player's about 51–67% for itself. In the games inspected, this stayed inside the 40–60% hysteresis band, so it did not create lead changes there. The calibration has no side-to-move term (M1b note), and it is a likely source of noise in the drama metrics. See follow-up 5.
+
+**M1d: Probe families (done 2026-12-14).** Three new families run through the same sweep, analysis and dashboard as `chesslike`:
+- **`lines`** (`src/games/lines/`): k-in-a-row placement. Its knobs are board size, k, gravity, first-turn and later stones per turn, the pie rule, overlines, misère and the full-board result. Presets: `line3`, `line43`, `line4`, `drop54`, `drop65`, `five9`.
+- **Exact solver** (`src/agents/solver.ts`): alpha-beta with bounds memoised by `Game.stateKey`, expectimax at chance nodes, and a position limit. It also plays as the `perfect` agent. Known answers check out: 3x3 is a draw, 4x3 with k = 3 is a first-player win, and the pie rule turns it into a second-player win. It agrees with plain minimax under every knob.
+- **`race`** (`src/games/race/`): a dice race on a shared track. Its knobs are tokens, dice and faces, split or summed dice, hitting, safe cells, blockades, exact finish, an entry roll and bonus turns. Rolls are chance nodes with multinomial weights.
+- **Luck analysis**. The runner records `luck` per chance ply: the evaluated value after the outcome minus the expectation over all outcomes, as in GNU Backgammon. Metric `luckyWinRate` is the share of decisive games won by the luckiest player.
+- **`tricks`** (`src/games/tricks/`): trick-taking for 2–6 players. Its knobs are partnerships, deck shape (suits × ranks), hand size (undealt cards stay hidden), trump (none, fixed, or drawn per hand), follow-suit, scoring (tricks, avoid, card points) and hands per game. Deals are one chance ply per card. `observe` hides other hands; `determinize` respects suits a player has shown out of.
+- **Agents.** New `ismctsN`: single-observer ISMCTS with availability counts, keyed by move text. Alpha-beta now plays two-team games. It also stops expanding after two consecutive chance plies on a search path; without that cap, a search reaching the next hand's deal hung on 32 nested deal plies.
+- **N players.** Records carry `teams`. Calibration and drama use two sides (two players or two teams). `firstPlayerShare` is two-sided only. New metrics: `firstSeatResult` and `lastSeatResult` (0.5 = fair for any N), `decisionDensity`, `earlyLeaderWins` (runaway leader) and `luckyWinRate`. The ladder scores two rungs by the mean result of their seats.
+- **Seating.** Self-play fills every seat. Skill games rotate the strong agent (or team) through every seat on one seed, so in games with chance every seating gets the same dice and deals (**duplicate deals**). This also changed chesslike skill seeds: pairs now share a seed.
+- **Views.** New `track` and `zones` kinds, drawn by `src/dashboard/games.js`. The page names seats P1…Pn for 3+ players and picks its columns from the metrics that have data. The CLI report table does the same.
+- **Briefs and experiments.** Brief `briefs/card-game.json` (seat results, choice, luck, runaway leader). Experiments: `lines-solved`, `lines-balance`, `race-rules`, `tricks-rules`.
+- 88 tests. Typecheck is clean.
+- **Port check.** `mini6-rules` self-play reproduces `baselines/m1b/` exactly at ab2 and ab3: 0 of 24 proportion tests differ at each. Reference runs are in `baselines/m1d/`.
+
+**What M1d's first runs showed** (confirmed on fresh seeds unless marked; details in the saved reports):
+1. **Ground truth holds** (`lines-solved`). On 4x3 with k = 3, ab2, ab4 and `perfect` all measure a first-player share of 100%, and 0% with the pie rule; 3x3 is 100% draws. These are the solver's values. But ab4 draws 12% of plain 4x3 games (31% with the pie rule), where perfect play never draws. The forced win from ply 2 is deeper than ab4 can see. ab2 "wins" there only because the ab2 defender also errs. So a stronger bot can measure a game as *more* drawish.
+2. **Depth parity flips seat bias** (`lines-balance`, drop 6x5 k4). First-player share is 29% at ab2 and 39% at ab4 (watch), but 98% at ab3 in a 40-game `sim`. Even and odd depths disagree about who is favoured. Report lines results at two or more depths of both parities.
+3. **Multi-stone turns break depth-limited search.** With 2 stones per turn, ab2 searches only its own two placements and never sees a reply: it ranks *below* ab1 in the ladder and gives the second player 87%. Depth counts plies, not turns (warning 12).
+4. **Race: hitting is what makes skill matter** (`race-rules`). Without hitting, ab2 scores 48–52% against random, the luckier player wins 87–91% of games, and the first mover wins 63%. With hitting, ab2 beats random 91% (split dice) or 74% (summed), luck picks the winner only 59–73% of the time, and seats are balanced.
+5. **Tricks** (`tricks-rules`, three players, 24 cards). Dropping follow-suit raises decision density from 62% to 83% and ISMCTS's score against random from 70% to 81%. With ISMCTS (not greedy), the first seat scores 61% with no trump and follow-suit. Even with 120 games per pair, the ladder doesn't separate neighbouring rungs: skill-chain depth is 1–2 of 5. The ordering is right end to end (omni:ismcts200 is 91–236 Elo above random), but 6-card hands leave little room for skill. Use bigger hands before reading depth from this family.
+
+**Pick up here (handoff, 2026-12-14).**
+- **Repo state.** M1b, M1c and M1d are uncommitted on top of the M1a commit (see `git status`). Typecheck is clean and all tests pass. See warning 11 if vitest fails on every suite.
+- **Reference runs.** `baselines/m1d/` holds the four M1d experiments. `baselines/m1b/` holds `mini6-rules` (2026-12-14T02-57-45) and `mini6-knight-swap` (2026-12-14T03-05-29). The full records (`.records.jsonl`) are only in the gitignored `results/`.
+- **Next milestone: M2 (browser app)**, unless the open questions reorder it. M1d proved the core is general: four families, chance, hidden information, N players and teams through one sweep. Check open questions 1–3 with the user first. If the target game is a card game, M3 (`duel`) can come before M2.
+- **Small follow-ups from M1d:**
+  1. Kingmaking metric (N players). Not done: it needs re-search at decision points, not just records.
+  2. Choose the default MCTS rollout depth per game (`r0` when the evaluator is good). Not done; specs still default to r20.
+  3. Agent depth in *turns* (a variant of `abN` that counts a whole multi-ply turn as one level) for `lines` with stones per turn > 1 and split-dice `race`.
+  4. Re-run `lines-balance` at ab3 and ab5 (depth parity), and `tricks-rules` with bigger hands, before using those results.
+  5. Win probability for free-for-all games: a per-player calibration, so drama metrics work for 3+ sides.
+- **Older open follow-ups (from M1b/M1c), still open:**
+  1. Re-run `mini6-knight-swap` at ab2 and ab3 (`selfPlay.agents`).
+  2. Add a mobility term to the chesslike evaluation (Ongoing: chesslike depth), then re-test the pawn double-step result at ab3.
+  3. Report no-progress draws as their own metric, separate from other draws (a new `METRICS` entry: it gets CIs, brief checks and confirmation automatically).
+  4. "Unconverted wins": the share of draws in which one side's calibrated win probability was above 90% at some point (a `METRICS` entry using `winProbTrace`). Tests the M1c observation that ab3 fails to convert won positions.
+  5. Side-to-move bias in the drama signal: add a side-to-move term to the calibration (or average consecutive plies), then check that drama metrics agree with `baselines/m1b/` within CIs.
+- **Watching games.** In the dashboard, filter the game list to any condition and press play. That is the quickest check of whether a metric's effect comes from the rules or from the bots.
+- **Dashboard.** `npm run dashboard` follows the newest run in `results/`. The client is interim plain JS. M2 should keep the server protocol (`/api/runs`, `/api/stream` SSE snapshots built by `src/cli/dashboard.ts`) and replace the page.
+
 ## Architecture direction
 
 ```
@@ -90,7 +172,7 @@ The order is chosen so the cheap "shape" changes happen while only one family ex
 
 ### M1a: Core v2 and declarative rules (shape changes while there's one family) (done)
 
-Implemented as sketched below, with these differences: `Game` keeps a `name` for display; `outcome()` returns raw `scores` and `results()` normalises them (rank-based, team-aware); experiment axis values may write a single op inline (`set` or `transform`/`args`) or a list (`ops`). Not done yet: transposition tables / tree reuse (the API allows them), ISMCTS (M1c).
+Implemented as sketched below, with these differences: `Game` keeps a `name` for display; `outcome()` returns raw `scores` and `results()` normalises them (rank-based, team-aware); experiment axis values may write a single op inline (`set` or `transform`/`args`) or a list (`ops`). Not done yet: transposition tables / tree reuse (the API allows them), ISMCTS (M1d).
 
 1. **Game v2 interface.** Sketch:
    ```ts
@@ -119,7 +201,15 @@ Implemented as sketched below, with these differences: `Game` keeps a `name` for
 5. **Family registry**, so workers and the UI build any family from `{family, rules}` JSON.
 6. **Port `chesslike` to v2.** Perft must still pass, and metrics must agree with `baselines/m0/` within CIs.
 
-### M1b: Measurement quality (make results trustworthy)
+### M1b: Measurement quality (make results trustworthy) (done)
+
+Implemented as sketched below, with these differences:
+- **"Paired" statistics are two-sample tests.** Variants share self-play seeds (common random numbers), but games diverge after a few plies, so we test them as independent samples, which is conservative.
+- **Confirmation size.** Confirmation runs default to the larger of 2 × `selfPlay.games` and `adaptive.maxGames`, so a confirmation never has less power than the sweep.
+- **Calibration signal.** The calibration uses the agent's own search value when available (better than the static evaluation), with two parameters (intercept, slope). No side-to-move term yet.
+- **Ladder rating prior.** Ladder Elo uses a one-virtual-draw prior per pair, so a rung that never drops a point gets a lower-bound rating, shown as `>=`.
+
+Not done: sequential-testing corrections for adaptive stopping (the CI rule is a stopping rule on precision, not on significance, so the bias is small); the brief as M4 search objective and M2 dashboard colours (the data is in place).
 
 1. **Win-probability calibration.** Fit outcome ~ evaluation (logistic) per variant from its own self-play. Then express drama metrics in probability space: a lead change is a crossing of 50%, a comeback is the winner dropping below 25%, and "decided" is staying above 90% thereafter. Thresholds then mean the same thing in every family.
 2. **Paired statistics vs a baseline variant.** Report the difference and its CI per metric, use Holm correction across variants, and run **automatic confirmation runs** (fresh seeds, more games) for anything flagged. Only confirmed flags count as findings.
@@ -129,7 +219,81 @@ Implemented as sketched below, with these differences: `Game` keeps a `name` for
 6. **Design brief.** Target bands for metrics (e.g. first-player share 0.45–0.55, draws < 15%, median length 40–90). The same object drives red flags, search objectives (M4) and dashboard colours, replacing hard-coded thresholds.
 7. **`npm run analyze`** (recompute metrics and flags from `records.jsonl`) and **`npm run bench`** (games/sec per family × agent, to catch performance regressions).
 
-### M1c: Probe families (prove the core is general)
+### M1c: Watch games (the dashboard shows the games, not just their statistics) (done)
+
+Implemented as sketched below, with these differences:
+- **Throttle.** It is shared by all of a worker's games (at most one post per 100 ms), not per game. Per-game throttling posted every fast game's start position and cost the random agent ~22% throughput.
+- **Live updates.** The page polls `/api/live` twice a second; this is not part of the SSE stream.
+- **Tests.** The `/api/game` test covers the `gameDetail` function on a saved temp run, not HTTP.
+- **Not done.** The optional `npm run replay` text CLI.
+- **Interim toggle.** The page's "Show games" toggle is kept in localStorage.
+
+**Why now.** The dashboard shows numbers about games but never a game. The ab3 no-progress shuffling (pawn double-step caveat above) was caught from a length histogram, but nobody could watch one of those games to see what the bots were doing. Seeing games is the quickest check of whether an effect comes from the rules or from the bots (warning 2). It also gets more important in M1d, where `lines`, `race` and `tricks` are new and their engines need a visual sanity check. This phase is a slice of M2 (generic renderers, replay viewer) pulled forward, as the live dashboard was. M2 ports the page and keeps the data formats.
+
+**Starting point.**
+- Sweeps already record every move as a `moveToString` string (`recordMoves: true` in `src/node/worker.ts`).
+- The dashboard server drops `moves` when it loads records, to save memory.
+- `Game` only has a text `render()`.
+- The sweep and the dashboard are separate processes that communicate through files in `results/`.
+
+**Sub-tasks** (in order; each one is usable on its own):
+
+1. **Replay core** (`src/sim/replay.ts`, browser-safe).
+   - `replayRecord(game, record)` rebuilds the state after every ply: start at `initialState()`, then at each ply find the legal move (or chance outcome) whose `moveToString` equals the recorded string.
+   - A string that matches no legal move, or several, is a clear error naming the ply. This happens with records from older code or a different ruleset.
+   - Tests:
+     - a conformance check, reusable by every family: in random playouts, `moveToString` is unique among the legal moves of each state;
+     - replaying recorded sweep games reproduces their `plies`, `reason` and `scores`.
+   - Optional: `npm run replay -- --run <file> --game <i>` prints the game with `render()`. This is a cheap way to check the core before building the UI.
+2. **Board view data** (`Game.view?(s): GameView`, JSON only).
+   - A generic description that the page draws without family code, starting with one kind: `{ kind: "grid", width, height, cells: [{ glyph, owner } | null], marks? }`. Marks cover things like the last move's from/to squares and goal squares.
+   - Later families add kinds (`track` for `race`, `zones` for `tricks`), and M2's renderers consume the same data.
+   - `chesslike` implements it. Pieces are drawn as their letter in an owner-coloured disc, not chess artwork: fairy pieces have no standard art, and see the content rule.
+   - A family without `view` falls back to the text `render()`.
+3. **Game endpoint on the server** (`src/cli/dashboard.ts`).
+   - While tailing `records.jsonl`, keep each record's byte offset (the moves are still dropped from memory).
+   - `GET /api/game?run=&i=` reads that line and replays it: one `view` per ply plus the move strings, actors, branching and search values, along with the variant, agents, seed and ending.
+   - It also returns the per-ply **calibrated win probability**. This comes from the variant × strength calibration in `src/analysis/`, applied there and not in the page.
+   - It also returns the plies where the drama metrics fire: lead changes, the comeback low point, and the ply where the game was decided. Add a per-game "events" helper to `src/analysis/` that the drama metrics also use, so the page and the metrics can't disagree.
+4. **Replay viewer panel** (page).
+   - The board (SVG), plus controls: first / previous / play / next / last, speed, and arrow keys.
+   - A move list; clicking a move jumps to it.
+   - Under the board, a win-probability strip with a cursor at the current ply and the step-3 events marked on it.
+   - Click any row in "Latest games" to open that game.
+5. **Watch mode for finished games.**
+   - Self-play games often finish faster than a person can follow, so "watching the sweep" means playing the newest finished games back at a watchable speed. When one ends, the panel moves to the newest game at that moment. Pause keeps the current game on screen.
+   - Filters choose what to watch: variant, strength, stage, and ending reason. For example, "no-progress draws at ab3" is exactly the follow-up to the pawn double-step caveat.
+   - Picks of notable games (longest game, biggest comeback, latest decisive point), chosen on the server from the per-game metric values.
+6. **Games in progress** (the truly live part).
+   - Workers report each ply of the game they are playing (pool `onPly`). The sweep writes the **current state of each worker's game** to `results/<run>.live.json`, at most a few times a second, so the dashboard can follow over the same file protocol.
+   - The panel shows them as small boards ("now playing", one per worker). Clicking one follows it move by move.
+   - This is observation only: no agent or seed changes, so results stay reproducible. Check `npm run bench` before and after to confirm the reporting costs no throughput.
+   - Most useful for slow agents (ab3+, large MCTS budgets). If step 5 already feels live enough at ab2, this step can wait.
+7. **Switch it off** (for when visualization slows the simulation).
+   - Sweep: `--watch 0` turns off per-ply reporting from workers and the `.live.json` file. Workers then run exactly as before M1c. Results are identical either way; only the side file differs.
+   - Dashboard: `--watch 0` hides the viewer and serves no replays or live boards; the statistics stay. The page also has an on/off toggle that stops replay fetching, for when the dashboard shares cores with a sweep.
+   - Measure the cost with `npm run bench` (`--watch 1` vs `0`) and say in CLAUDE.md when to switch it off.
+8. **Housekeeping.**
+   - Architecture tests cover `replay.ts` and the view code.
+   - Add a server test for `/api/game` on a small saved run.
+   - Document the endpoints and the `.live.json` file in CLAUDE.md. Update the "Pick up here" section and the Decisions table.
+
+*Done when* you can do all of the following during `npm run sweep -- --exp mini6-rules`:
+- watch the current games move by move on a board;
+- click any game in the feed and replay it with its win-probability strip;
+- filter to ab3 no-progress draws and watch one.
+
+Perft and all tests still pass, and `bench` throughput is unchanged.
+
+### M1d: Probe families (prove the core is general) (done)
+
+Implemented as sketched below, with these differences:
+- **The exact solver doubles as an agent** (`perfect`), so ground truth can sit in a sweep's `selfPlay.agents` and its ladder.
+- **Deals are one chance ply per card.** Every chance node then has at most `suits × ranks` outcomes, so expectimax, luck scoring and ISMCTS need no special cases. Alpha-beta stops after two consecutive chance plies.
+- **Duplicate deals come from the seeding**, not from a special mode. The chance stream depends only on the seed, and skill games rotate seats on one seed.
+- **Luck is recorded at play time** (`GameRecord.luck`), because scoring it needs the game's evaluator over every outcome. It is still per-game data, so analysis stays record-only.
+- **N-player metrics.** Done: per-seat results, runaway leader (`earlyLeaderWins`) and decision density. Not done: kingmaking, a per-game rollout-depth default, and drama for 3+ sides.
+
 
 - `lines`: placement, k-in-a-row, pie/swap rule (perfect info, different move model). Add an exact solver for tiny boards as **ground truth** for seat bias.
 - `race`: dice race with hitting. Chance nodes and luck analysis.
@@ -142,10 +306,10 @@ Implemented as sketched below, with these differences: `Game` keeps a `name` for
 ### M2: Browser app (first usable UI)
 
 - Vite + TS app sharing the engine; sweeps run in Web Workers.
-- Generic renderers: grid/hex boards, card zones, tracks.
+- Generic renderers: grid/hex boards, card zones, tracks. (Grid boards and the `GameView` data come from M1c; add hex, zones and tracks.)
 - Play a ruleset: hot-seat or vs any agent, with undo.
-- Replay viewer: any recorded game, with the win-probability graph; jump to "decisive moment" and "biggest swing".
-- Sweep dashboard: metric vs axis charts, heatmaps for two axes, baseline deltas, confirmed vs unconfirmed flags, run comparison.
+- Replay viewer: any recorded game, with the win-probability graph; jump to "decisive moment" and "biggest swing". (M1c builds it in the interim dashboard; port it.)
+- Sweep dashboard: metric vs axis charts, heatmaps for two axes, baseline deltas, confirmed vs unconfirmed flags, run comparison. (A live dashboard exists since M1b: `npm run dashboard`, plain JS. Port it, and add two-axis heatmaps, run comparison and replay links.)
 - Ruleset editor generated from the family schema, with a live move preview for Betza pieces.
 - **Human telemetry.** Human games are saved in the same record format, with a 10-second rating after each game (fun, tension, agency). Over time this shows which metrics actually track what *you* enjoy.
 - Local storage (IndexedDB) with JSON export/import.
@@ -213,13 +377,23 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 | Config schema library | made (M1a) | Zod 4 (`z.toJSONSchema` → `schemas/`) |
 | `evaluate` signature | made (M1a) | Per-player vector in 0..1 (expected result) |
 | Experiment format | made (M1a) | JSON files in `experiments/`; ops = JSON merge patch or named family transform |
+| Flags vs findings | made (M1b) | Brief bands + Holm-corrected tests flag; automatic fresh-seed confirmation (Holm) makes a finding |
+| Drama signal | made (M1b) | Calibrated win probability from the agent's search value (logistic per variant × strength) |
+| Rating model | made (M1b) | Bradley–Terry (MM), draws = ½, one-draw prior per pair, bootstrap CIs |
+| Replay format | made (M1c) | Replay records by matching `moveToString` against legal moves (requires unique move strings per state; conformance-tested), not by stored move indices |
+| Board display | made (M1c) | `Game.view()` returns JSON view data (`grid` first); the page draws it with no family code; text `render()` is the fallback |
+| Exact ground truth | made (M1d) | Generic solver over `Game` + `stateKey` (alpha-beta with memoised bounds, expectimax); also the `perfect` agent |
+| Hidden-information agent | made (M1d) | Single-observer ISMCTS keyed by move text; `observe` must not leak (tested) |
+| Deals | made (M1d) | One chance ply per card; duplicate deals via shared seeds across seat rotations |
+| Luck | made (M1d) | Recorded per chance ply at play time: evaluated value minus expectation over outcomes |
+| N-player seat balance | made (M1d) | Mean normalised result per seat (0.5 = fair for any N); first-player share only for two sides |
 | UI framework | decide in M2 | Vite + TS; framework choice open |
 
 ## Warnings
 
 1. **Bot quality caps every result.** Hidden information and huge action spaces (TCGs, euros) make generic bots much weaker. Cross-check with two agents, report agent strength (ladder/Elo), and keep humans in the loop.
 2. **Bots can create or hide rule effects.** Fixed-depth search is not equally strong under different rules. Capture-the-king needs an extra ply to see a forced win: 41% vs 13% draws at depth 2, but 25% vs 27% at depth 3. Stalemate almost never occurs at depth 2. Compare rules at two or more strengths before attributing an effect.
-3. **Multiple comparisons.** Sweeps test many variants; some will look significant by chance. Confirmation runs are mandatory (M1b).
+3. **Multiple comparisons.** Sweeps test many variants; some will look significant by chance. Sweeps now confirm automatically (M1b). Don't report results from `--no-confirm` runs or "watch" statuses as findings.
 4. **"Fun" isn't directly measurable.** Metrics are proxies. Human telemetry (M2) is how we learn which ones track enjoyment.
 5. **Generality has a cost.** Generalize the core early (M1a, cheap now), then add families one at a time, driven by your design needs. Avoid building a framework that never explores anything.
 6. **Some game types simulate poorly**: negotiation/trading, social deduction, real-time/dexterity, legacy. Proposed out of scope ([docs/game-types.md](docs/game-types.md)).
@@ -227,6 +401,10 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 8. **Licensing.** Fairy-Stockfish is GPL. Fine as a separate local process; bundling its WASM build into a distributed app carries GPL obligations. Probe games stay generic.
 9. **LLM-proposed rules can be plausible but broken.** LLMs must only emit schema-validated data (never code), and every proposal passes conformance tests before it is simulated.
 10. **N-player balance isn't just win rate.** Bots don't model alliances or table politics. Kingmaking metrics flag the *possibility* only.
+11. **Flaky test runner (seen 2026-12-13).** vitest 5.1.2 sometimes fails every suite, a one-line test included, with "Cannot read properties of undefined (reading 'config')" at the first `describe`. That is a runner problem, not a code bug. Clearing `node_modules/.vitest-cache` did not fix it at once. A run with an explicit pool (`npx vitest run --pool=forks`) passed, and default runs passed afterwards. **Reproduced (M1c):** runs that select files (`npx vitest run watch`) fail every time when Node's working directory has a lower-case drive letter (`c:\…`, as VS Code's terminal gives) and pass every time from `C:\…`. The full `npm test` passes from either. Workaround: `cd C:/Users/...` (upper case) before single-file runs.
+
+12. **Search depth counts plies, not turns (seen 2026-12-14).** With multi-stone turns (`lines` stonesPerTurn 2) or split dice (`race`), abN's N levels can all be one player's own sub-moves. ab2 then never sees a reply and plays worse than ab1. Use odd and even depths, compare with ISMCTS, or add turn-based depth (M1d follow-up 3).
+13. **Depth parity.** In `lines`, even- and odd-depth alpha-beta disagree about which seat is favoured (drop 6x5: 29% at ab2, 98% at ab3). Measure seat bias at two adjacent depths, and against the solver where a board is small enough.
 
 ## Open questions (answers change the order of work)
 

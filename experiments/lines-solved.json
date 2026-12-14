@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "lines-solved",
+  "description": "Ground truth: on boards small enough to solve exactly, do bots measure the seat advantage the solver proves? (4x3 k3: first player wins; with the pie rule, the second player wins; 3x3: draw.)",
+  "family": "lines",
+  "base": "line43",
+  "axes": [
+    {
+      "name": "board",
+      "values": [
+        { "label": "4x3" },
+        { "label": "3x3", "transform": "resize", "args": { "width": 3, "height": 3 } }
+      ]
+    },
+    {
+      "name": "opening",
+      "values": [
+        { "label": "plain" },
+        { "label": "pie", "set": { "pie": true } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ab2", "ab4", "perfect"], "games": 200 },
+  "ladder": { "agents": ["random", "ab1", "ab2", "perfect"], "games": 30 }
+}

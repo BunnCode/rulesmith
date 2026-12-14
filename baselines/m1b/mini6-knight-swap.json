@@ -1,0 +1,4169 @@
+{
+  "format": 2,
+  "experiment": "mini6-knight-swap",
+  "description": "Replace the knight with fairy pieces of similar mobility and see what changes.",
+  "family": "chesslike",
+  "seed": 1000,
+  "definition": {
+    "$schema": "../schemas/experiment.schema.json",
+    "name": "mini6-knight-swap",
+    "description": "Replace the knight with fairy pieces of similar mobility and see what changes.",
+    "family": "chesslike",
+    "base": "mini6",
+    "axes": [
+      {
+        "name": "N",
+        "values": [
+          {
+            "label": "knight N"
+          },
+          {
+            "label": "wazir+dabbaba WD",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Woody Rook",
+              "betza": "WD"
+            }
+          },
+          {
+            "label": "ferz+alfil FA",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Modern Elephant",
+              "betza": "FA"
+            }
+          },
+          {
+            "label": "ferz+dabbaba FD",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Fad",
+              "betza": "FD"
+            }
+          },
+          {
+            "label": "camel C",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Camel",
+              "betza": "C"
+            }
+          },
+          {
+            "label": "nightrider NN",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Nightrider",
+              "betza": "NN"
+            }
+          },
+          {
+            "label": "mann K",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Mann",
+              "betza": "K"
+            }
+          },
+          {
+            "label": "knight+wazir NW",
+            "transform": "replacePiece",
+            "args": {
+              "symbol": "N",
+              "name": "Knight-Wazir",
+              "betza": "NW"
+            }
+          }
+        ]
+      }
+    ],
+    "selfPlay": {
+      "agent": "ab2",
+      "games": 200,
+      "adaptive": {
+        "metric": "firstPlayerShare",
+        "halfWidth": 0.04,
+        "maxGames": 1000,
+        "batch": 200
+      }
+    },
+    "skill": {
+      "strong": "ab3",
+      "weak": "ab2",
+      "games": 60
+    }
+  },
+  "overrides": {
+    "confirmEnabled": true
+  },
+  "brief": {
+    "name": "default",
+    "description": "Generic sanity bands (the M0 red-flag thresholds plus a seat-balance band).",
+    "metrics": {
+      "firstPlayerShare": {
+        "min": 0.45,
+        "max": 0.55,
+        "flag": "SEAT-BIAS"
+      },
+      "drawRate": {
+        "max": 0.4,
+        "flag": "DRAWISH"
+      },
+      "lengthMedian": {
+        "min": 20,
+        "flag": "SHORT"
+      },
+      "branchingMean": {
+        "min": 6,
+        "flag": "CRAMPED"
+      },
+      "mopUpFraction": {
+        "max": 0.4,
+        "flag": "LONG-MOP-UP"
+      },
+      "skill": {
+        "min": 0.7,
+        "flag": "LOW-SKILL-GRADIENT"
+      }
+    }
+  },
+  "provenance": {
+    "createdAt": "2026-12-14T03:05:29.893Z",
+    "gitCommit": "33b0a4038718d92d36a96d0f71c21cc31cf3b4f7",
+    "gitDirty": true,
+    "node": "v22.13.1"
+  },
+  "rules": [
+    {
+      "variant": "N=knight N",
+      "rules": {
+        "name": "mini-6x6 [N=knight N]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=wazir+dabbaba WD",
+      "rules": {
+        "name": "mini-6x6 [N=wazir+dabbaba WD]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Woody Rook",
+            "betza": "WD",
+            "value": 4
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=ferz+alfil FA",
+      "rules": {
+        "name": "mini-6x6 [N=ferz+alfil FA]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Modern Elephant",
+            "betza": "FA",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=ferz+dabbaba FD",
+      "rules": {
+        "name": "mini-6x6 [N=ferz+dabbaba FD]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Fad",
+            "betza": "FD",
+            "value": 3.67
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=camel C",
+      "rules": {
+        "name": "mini-6x6 [N=camel C]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Camel",
+            "betza": "C",
+            "value": 2.17
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=nightrider NN",
+      "rules": {
+        "name": "mini-6x6 [N=nightrider NN]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Nightrider",
+            "betza": "NN",
+            "value": 4.17
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=mann K",
+      "rules": {
+        "name": "mini-6x6 [N=mann K]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Mann",
+            "betza": "K",
+            "value": 4
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=knight+wazir NW",
+      "rules": {
+        "name": "mini-6x6 [N=knight+wazir NW]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight-Wazir",
+            "betza": "NW",
+            "value": 5.17
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    }
+  ],
+  "status": "done",
+  "stages": [
+    {
+      "label": "self-play",
+      "games": 1600,
+      "startedAt": "2026-12-14T03:05:29.997Z"
+    },
+    {
+      "label": "adaptive 1",
+      "games": 1600,
+      "startedAt": "2026-12-14T03:06:13.183Z"
+    },
+    {
+      "label": "adaptive 2",
+      "games": 1600,
+      "startedAt": "2026-12-14T03:06:53.783Z"
+    },
+    {
+      "label": "adaptive 3",
+      "games": 1600,
+      "startedAt": "2026-12-14T03:07:34.875Z"
+    },
+    {
+      "label": "skill",
+      "games": 480,
+      "startedAt": "2026-12-14T03:08:15.407Z"
+    },
+    {
+      "label": "confirm",
+      "games": 8000,
+      "startedAt": "2026-12-14T03:08:51.595Z"
+    }
+  ],
+  "finishedAt": "2026-12-14T03:12:10.892Z",
+  "report": {
+    "brief": {
+      "name": "default",
+      "description": "Generic sanity bands (the M0 red-flag thresholds plus a seat-balance band).",
+      "metrics": {
+        "firstPlayerShare": {
+          "min": 0.45,
+          "max": 0.55,
+          "flag": "SEAT-BIAS"
+        },
+        "drawRate": {
+          "max": 0.4,
+          "flag": "DRAWISH"
+        },
+        "lengthMedian": {
+          "min": 20,
+          "flag": "SHORT"
+        },
+        "branchingMean": {
+          "min": 6,
+          "flag": "CRAMPED"
+        },
+        "mopUpFraction": {
+          "max": 0.4,
+          "flag": "LONG-MOP-UP"
+        },
+        "skill": {
+          "min": 0.7,
+          "flag": "LOW-SKILL-GRADIENT"
+        }
+      }
+    },
+    "alpha": 0.05,
+    "baseline": "N=knight N",
+    "agents": [
+      "ab2"
+    ],
+    "variants": [
+      {
+        "variant": "N=knight N",
+        "labels": {
+          "N": "knight N"
+        },
+        "isBaseline": true,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.5057803468208093,
+                "ci": [
+                  0.46859987178111306,
+                  0.5428969976213487
+                ],
+                "n": 692
+              },
+              "drawRate": {
+                "value": 0.135,
+                "ci": [
+                  0.11305645692136831,
+                  0.16043225030652333
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 68,
+                "ci": [
+                  65,
+                  72
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 77.26,
+                "ci": [
+                  74.61001005224473,
+                  79.90998994775528
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 13.251923804614576,
+                "ci": [
+                  13.120912369655471,
+                  13.38293523957368
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 0.91875,
+                "ci": [
+                  0.7793416424328365,
+                  1.0581583575671634
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.24566473988439305,
+                "ci": [
+                  0.21505246854298687,
+                  0.2790852777486979
+                ],
+                "n": 692
+              },
+              "mopUpFraction": {
+                "value": 0.10857383407350212,
+                "ci": [
+                  0.09968545605298869,
+                  0.11746221209401554
+                ],
+                "n": 692
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [],
+            "calibration": {
+              "signal": "search",
+              "a": 0.06681718427087355,
+              "b": 0.9361750216288605,
+              "points": 61808,
+              "games": 800,
+              "brier": 0.14732623768089315,
+              "brierBase": 0.19823710645627865,
+              "bins": [
+                {
+                  "predicted": 0.0627868299493082,
+                  "observed": 0.026209048361934478,
+                  "n": 3205
+                },
+                {
+                  "predicted": 0.14524356857100854,
+                  "observed": 0.1989973398813178,
+                  "n": 4887
+                },
+                {
+                  "predicted": 0.25070651098731994,
+                  "observed": 0.2673724212812161,
+                  "n": 3684
+                },
+                {
+                  "predicted": 0.343693226167582,
+                  "observed": 0.3440654843110505,
+                  "n": 3665
+                },
+                {
+                  "predicted": 0.4517394570299316,
+                  "observed": 0.4491097070649052,
+                  "n": 8705
+                },
+                {
+                  "predicted": 0.5339074460724057,
+                  "observed": 0.5228230980751604,
+                  "n": 21820
+                },
+                {
+                  "predicted": 0.647721667917455,
+                  "observed": 0.6254336802775554,
+                  "n": 3747
+                },
+                {
+                  "predicted": 0.7496347915713308,
+                  "observed": 0.7536266349583829,
+                  "n": 4205
+                },
+                {
+                  "predicted": 0.8545476415987416,
+                  "observed": 0.8540829986613119,
+                  "n": 4482
+                },
+                {
+                  "predicted": 0.9390146709424051,
+                  "observed": 0.9757922535211268,
+                  "n": 3408
+                }
+              ]
+            },
+            "reasons": {
+              "move-limit": 16,
+              "no-progress": 84,
+              "checkmate": 692,
+              "stalemate": 8
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5005727376861397,
+                  "ci": [
+                    0.46747501248255263,
+                    0.5336654443570863
+                  ],
+                  "n": 873
+                },
+                "drawRate": {
+                  "value": 0.127,
+                  "ci": [
+                    0.10777968175436589,
+                    0.14907518459108146
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 69,
+                  "ci": [
+                    67,
+                    72
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 77.387,
+                  "ci": [
+                    74.98655833839263,
+                    79.78744166160737
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 13.283863760285314,
+                  "ci": [
+                    13.166568848609122,
+                    13.401158671961506
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 0.944,
+                  "ci": [
+                    0.8485168697068926,
+                    1.0394831302931073
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.2325315005727377,
+                  "ci": [
+                    0.2057168844489182,
+                    0.261689771439671
+                  ],
+                  "n": 873
+                },
+                "mopUpFraction": {
+                  "value": 0.09766630103112202,
+                  "ci": [
+                    0.09018239918144269,
+                    0.10515020288080135
+                  ],
+                  "n": 873
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.9083333333333333,
+                "ci": [
+                  0.8445762171173903,
+                  0.9720904495492764
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [],
+            "reasons": {
+              "checkmate": 55,
+              "no-progress": 4,
+              "move-limit": 1
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=wazir+dabbaba WD",
+        "labels": {
+          "N": "wazir+dabbaba WD"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.5082212257100149,
+                "ci": [
+                  0.47039869450540167,
+                  0.5459498784722502
+                ],
+                "n": 669
+              },
+              "drawRate": {
+                "value": 0.16375,
+                "ci": [
+                  0.13972482496983551,
+                  0.1909890868257222
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 75,
+                "ci": [
+                  73,
+                  79
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 83.73,
+                "ci": [
+                  80.83268486734315,
+                  86.62731513265686
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 13.625028775900775,
+                "ci": [
+                  13.489293393001573,
+                  13.760764158799978
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 0.9175,
+                "ci": [
+                  0.8254269137912443,
+                  1.0095730862087557
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.23019431988041852,
+                "ci": [
+                  0.19988941541523514,
+                  0.26358014413637404
+                ],
+                "n": 669
+              },
+              "mopUpFraction": {
+                "value": 0.06669485823574227,
+                "ci": [
+                  0.06047606050760497,
+                  0.07291365596387957
+                ],
+                "n": 669
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.5082212257100149,
+                "baseline": 0.5057803468208093,
+                "diff": 0.0024408788892056332,
+                "ci": [
+                  -0.05072884797115998,
+                  0.055610605749571246
+                ],
+                "p": 0.92830431875358,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.16375,
+                "baseline": 0.135,
+                "diff": 0.028749999999999998,
+                "ci": [
+                  -0.006176275607123187,
+                  0.06367627560712319
+                ],
+                "p": 0.10665795407772061,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 83.73,
+                "baseline": 77.26,
+                "diff": 6.469999999999999,
+                "ci": [
+                  2.5435662871854823,
+                  10.396433712814515
+                ],
+                "p": 0.0012393302520798954,
+                "pAdj": 0.04585521932695613,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 13.625028775900775,
+                "baseline": 13.251923804614576,
+                "diff": 0.37310497128619957,
+                "ci": [
+                  0.1844569120307785,
+                  0.5617530305416206
+                ],
+                "p": 0.00010602998940867359,
+                "pAdj": 0.0042411995763469434,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0.9175,
+                "baseline": 0.91875,
+                "diff": -0.0012499999999999734,
+                "ci": [
+                  -0.16831927713849437,
+                  0.16581927713849443
+                ],
+                "p": 0.9882997175263255,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.23019431988041852,
+                "baseline": 0.24566473988439305,
+                "diff": -0.015470420003974528,
+                "ci": [
+                  -0.0607399930782402,
+                  0.029799153070291143
+                ],
+                "p": 0.5029786388667268,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.06669485823574227,
+                "baseline": 0.10857383407350212,
+                "diff": -0.041878975837759846,
+                "ci": [
+                  -0.0527268654490636,
+                  -0.031031086226456096
+                ],
+                "p": 3.863576125695545e-14,
+                "pAdj": 1.8545165403338615e-12,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0.030915401073430344,
+              "b": 0.8487153870549295,
+              "points": 66984,
+              "games": 800,
+              "brier": 0.1524212122380064,
+              "brierBase": 0.19112126956473577,
+              "bins": [
+                {
+                  "predicted": 0.0567801358052186,
+                  "observed": 0.0019852524106636414,
+                  "n": 1763
+                },
+                {
+                  "predicted": 0.15200171066335275,
+                  "observed": 0.15734536082474226,
+                  "n": 3880
+                },
+                {
+                  "predicted": 0.25833025036810714,
+                  "observed": 0.30635118306351183,
+                  "n": 4015
+                },
+                {
+                  "predicted": 0.34429086534139397,
+                  "observed": 0.3552220888355342,
+                  "n": 4165
+                },
+                {
+                  "predicted": 0.4519903894803502,
+                  "observed": 0.4808873044167162,
+                  "n": 10098
+                },
+                {
+                  "predicted": 0.5261353114894747,
+                  "observed": 0.5124468496327793,
+                  "n": 25870
+                },
+                {
+                  "predicted": 0.6469827874007685,
+                  "observed": 0.6261741329479769,
+                  "n": 5536
+                },
+                {
+                  "predicted": 0.7517790241830296,
+                  "observed": 0.7295783926218709,
+                  "n": 4554
+                },
+                {
+                  "predicted": 0.8509628434444295,
+                  "observed": 0.8554931335830213,
+                  "n": 4806
+                },
+                {
+                  "predicted": 0.9388843138581962,
+                  "observed": 0.9799738789725729,
+                  "n": 2297
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 669,
+              "move-limit": 26,
+              "no-progress": 100,
+              "stalemate": 5
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5152625152625152,
+                  "ci": [
+                    0.4810431647174731,
+                    0.5493393536189843
+                  ],
+                  "n": 819
+                },
+                "drawRate": {
+                  "value": 0.181,
+                  "ci": [
+                    0.15837154743410886,
+                    0.2060700138640083
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 76.5,
+                  "ci": [
+                    73,
+                    79
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 84.744,
+                  "ci": [
+                    82.26496784552413,
+                    87.22303215447587
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 13.754793018761294,
+                  "ci": [
+                    13.637744311553073,
+                    13.871841725969515
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 0.788,
+                  "ci": [
+                    0.7117217311162355,
+                    0.8642782688837646
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.1623931623931624,
+                  "ci": [
+                    0.1387200221534221,
+                    0.1892186722441388
+                  ],
+                  "n": 819
+                },
+                "mopUpFraction": {
+                  "value": 0.05435789292345779,
+                  "ci": [
+                    0.049683242927743995,
+                    0.05903254291917158
+                  ],
+                  "n": 819
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.95,
+                "ci": [
+                  0.8995003496124425,
+                  1.0004996503875574
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.95,
+                "baseline": 0.9083333333333333,
+                "diff": 0.04166666666666663,
+                "ci": [
+                  -0.039667118179723,
+                  0.12300045151305626
+                ],
+                "p": 0.3153339149864629,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "checkmate": 58,
+              "stalemate": 1,
+              "move-limit": 1
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=ferz+alfil FA",
+        "labels": {
+          "N": "ferz+alfil FA"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.5119887165021156,
+                "ci": [
+                  0.4752292377133199,
+                  0.5486189776545825
+                ],
+                "n": 709
+              },
+              "drawRate": {
+                "value": 0.11375,
+                "ci": [
+                  0.09356892523666784,
+                  0.1376228916586011
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 71,
+                "ci": [
+                  68,
+                  74
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 80.10625,
+                "ci": [
+                  77.38015450493162,
+                  82.83234549506838
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 13.633049527018558,
+                "ci": [
+                  13.532140175326502,
+                  13.733958878710615
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 0.87875,
+                "ci": [
+                  0.7808961046870906,
+                  0.9766038953129095
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.22425952045133993,
+                "ci": [
+                  0.1950903286121905,
+                  0.25640071792605873
+                ],
+                "n": 709
+              },
+              "mopUpFraction": {
+                "value": 0.08411432324732793,
+                "ci": [
+                  0.0768312244060722,
+                  0.09139742208858366
+                ],
+                "n": 709
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.5119887165021156,
+                "baseline": 0.5057803468208093,
+                "diff": 0.006208369681306336,
+                "ci": [
+                  -0.046188207495525546,
+                  0.05860494685813822
+                ],
+                "p": 0.8163543199279992,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.11375,
+                "baseline": 0.135,
+                "diff": -0.021250000000000005,
+                "ci": [
+                  -0.0535943250985796,
+                  0.011094325098579591
+                ],
+                "p": 0.19784826176194437,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 80.10625,
+                "baseline": 77.26,
+                "diff": 2.8462499999999977,
+                "ci": [
+                  -0.9555973629850203,
+                  6.648097362985016
+                ],
+                "p": 0.14228028297084938,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 13.633049527018558,
+                "baseline": 13.251923804614576,
+                "diff": 0.3811257224039828,
+                "ci": [
+                  0.21575736585124067,
+                  0.546494078956725
+                ],
+                "p": 0.000006271363154786158,
+                "pAdj": 0.0002822113419653771,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0.87875,
+                "baseline": 0.91875,
+                "diff": -0.039999999999999925,
+                "ci": [
+                  -0.21032344227229532,
+                  0.13032344227229548
+                ],
+                "p": 0.6453004374973479,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.22425952045133993,
+                "baseline": 0.24566473988439305,
+                "diff": -0.021405219433053124,
+                "ci": [
+                  -0.0658370878403984,
+                  0.023026648974292158
+                ],
+                "p": 0.34504834391980577,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.08411432324732793,
+                "baseline": 0.10857383407350212,
+                "diff": -0.02445951082617419,
+                "ci": [
+                  -0.035950672323910034,
+                  -0.012968349328438341
+                ],
+                "p": 0.000030217520245567897,
+                "pAdj": 0.0012389183300682838,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0.06056385416353418,
+              "b": 0.8929168621122638,
+              "points": 64085,
+              "games": 800,
+              "brier": 0.157032891104791,
+              "brierBase": 0.2037160294803275,
+              "bins": [
+                {
+                  "predicted": 0.06421632823217858,
+                  "observed": 0.06127628716461204,
+                  "n": 2758
+                },
+                {
+                  "predicted": 0.1460490220040626,
+                  "observed": 0.15481720864471823,
+                  "n": 4951
+                },
+                {
+                  "predicted": 0.24876821486581888,
+                  "observed": 0.3019953952417498,
+                  "n": 3909
+                },
+                {
+                  "predicted": 0.343830275620315,
+                  "observed": 0.30864879801050016,
+                  "n": 3619
+                },
+                {
+                  "predicted": 0.45200004247538583,
+                  "observed": 0.46221094190637335,
+                  "n": 10638
+                },
+                {
+                  "predicted": 0.5347561014568867,
+                  "observed": 0.520856719500696,
+                  "n": 22271
+                },
+                {
+                  "predicted": 0.6440118161766504,
+                  "observed": 0.6339054784857747,
+                  "n": 4253
+                },
+                {
+                  "predicted": 0.7429114398671983,
+                  "observed": 0.7462253193960511,
+                  "n": 4305
+                },
+                {
+                  "predicted": 0.8517528645065201,
+                  "observed": 0.8656470070422535,
+                  "n": 4544
+                },
+                {
+                  "predicted": 0.9399137371537123,
+                  "observed": 0.9577017976735989,
+                  "n": 2837
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 709,
+              "move-limit": 14,
+              "no-progress": 74,
+              "stalemate": 3
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5023474178403756,
+                  "ci": [
+                    0.4688384385666957,
+                    0.5358353234939472
+                  ],
+                  "n": 852
+                },
+                "drawRate": {
+                  "value": 0.148,
+                  "ci": [
+                    0.12733863362020514,
+                    0.17135550298461383
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 70,
+                  "ci": [
+                    68,
+                    74
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 80.983,
+                  "ci": [
+                    78.45434996791522,
+                    83.51165003208479
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 13.709604980482307,
+                  "ci": [
+                    13.612291284387485,
+                    13.80691867657713
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 0.749,
+                  "ci": [
+                    0.6823843847240108,
+                    0.8156156152759892
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.19718309859154928,
+                  "ci": [
+                    0.1718512547703367,
+                    0.22523343940671658
+                  ],
+                  "n": 852
+                },
+                "mopUpFraction": {
+                  "value": 0.049779378531075454,
+                  "ci": [
+                    0.046466961129001304,
+                    0.0530917959331496
+                  ],
+                  "n": 852
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.925,
+                "ci": [
+                  0.8641457701705494,
+                  0.9858542298294507
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.925,
+                "baseline": 0.9083333333333333,
+                "diff": 0.01666666666666672,
+                "ci": [
+                  -0.07147076667643028,
+                  0.10480410000976371
+                ],
+                "p": 0.7109108051487067,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "no-progress": 3,
+              "checkmate": 57
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=ferz+dabbaba FD",
+        "labels": {
+          "N": "ferz+dabbaba FD"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.4833574529667149,
+                "ci": [
+                  0.446292195920859,
+                  0.5206067347131156
+                ],
+                "n": 691
+              },
+              "drawRate": {
+                "value": 0.13625,
+                "ci": [
+                  0.11420920695324864,
+                  0.1617675526471502
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 74,
+                "ci": [
+                  71,
+                  78
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 84.52,
+                "ci": [
+                  81.68652059896404,
+                  87.35347940103595
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 14.056824015264143,
+                "ci": [
+                  13.943977089998631,
+                  14.169670940529654
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 0.9125,
+                "ci": [
+                  0.8201883187477366,
+                  1.0048116812522634
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.1837916063675832,
+                "ci": [
+                  0.15668788485035134,
+                  0.2143917971951681
+                ],
+                "n": 691
+              },
+              "mopUpFraction": {
+                "value": 0.04827013901339611,
+                "ci": [
+                  0.04426132175479861,
+                  0.0522789562719936
+                ],
+                "n": 691
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.4833574529667149,
+                "baseline": 0.5057803468208093,
+                "diff": -0.022422893854094406,
+                "ci": [
+                  -0.07514884563793575,
+                  0.03030305792974694
+                ],
+                "p": 0.4045435442524026,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.13625,
+                "baseline": 0.135,
+                "diff": 0.0012500000000000011,
+                "ci": [
+                  -0.03232514758037278,
+                  0.034825147580372785
+                ],
+                "p": 0.9418293437641956,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 84.52,
+                "baseline": 77.26,
+                "diff": 7.259999999999991,
+                "ci": [
+                  3.3804314364482253,
+                  11.139568563551757
+                ],
+                "p": 0.0002446822481076971,
+                "pAdj": 0.00929792542809249,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 14.056824015264143,
+                "baseline": 13.251923804614576,
+                "diff": 0.8049002106495671,
+                "ci": [
+                  0.6319886013460749,
+                  0.9778118199530592
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0.9125,
+                "baseline": 0.91875,
+                "diff": -0.006249999999999978,
+                "ci": [
+                  -0.17345088712442158,
+                  0.16095088712442163
+                ],
+                "p": 0.9415949768787433,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.1837916063675832,
+                "baseline": 0.24566473988439305,
+                "diff": -0.06187313351680984,
+                "ci": [
+                  -0.1050639378766329,
+                  -0.018682329156986782
+                ],
+                "p": 0.004988169516636942,
+                "pAdj": 0.17957410259892992,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.04827013901339611,
+                "baseline": 0.10857383407350212,
+                "diff": -0.06030369506010601,
+                "ci": [
+                  -0.0700542786143542,
+                  -0.05055311150585782
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": -0.0389907190797077,
+              "b": 0.7797408598256899,
+              "points": 67616,
+              "games": 800,
+              "brier": 0.16054368978096165,
+              "brierBase": 0.19660117927411425,
+              "bins": [
+                {
+                  "predicted": 0.05138574551145853,
+                  "observed": 0.0009881422924901185,
+                  "n": 1518
+                },
+                {
+                  "predicted": 0.15218280113968002,
+                  "observed": 0.15518689626207477,
+                  "n": 4762
+                },
+                {
+                  "predicted": 0.255890514082741,
+                  "observed": 0.30457018498367794,
+                  "n": 4595
+                },
+                {
+                  "predicted": 0.35014703120829493,
+                  "observed": 0.36327975507079985,
+                  "n": 5226
+                },
+                {
+                  "predicted": 0.4708208884865156,
+                  "observed": 0.4742917733674776,
+                  "n": 24992
+                },
+                {
+                  "predicted": 0.5426527830609594,
+                  "observed": 0.5242231874373539,
+                  "n": 11972
+                },
+                {
+                  "predicted": 0.6494801576294672,
+                  "observed": 0.6127401415571284,
+                  "n": 4945
+                },
+                {
+                  "predicted": 0.7511780739744552,
+                  "observed": 0.7396508728179552,
+                  "n": 4010
+                },
+                {
+                  "predicted": 0.8493214485855425,
+                  "observed": 0.8702006980802792,
+                  "n": 4584
+                },
+                {
+                  "predicted": 0.9644554749803118,
+                  "observed": 1,
+                  "n": 1012
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 691,
+              "no-progress": 87,
+              "move-limit": 19,
+              "stalemate": 3
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5035211267605634,
+                  "ci": [
+                    0.4700073384957607,
+                    0.5370033045952037
+                  ],
+                  "n": 852
+                },
+                "drawRate": {
+                  "value": 0.148,
+                  "ci": [
+                    0.12733863362020514,
+                    0.17135550298461383
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 73,
+                  "ci": [
+                    70,
+                    76
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 82.462,
+                  "ci": [
+                    80.01653157031825,
+                    84.90746842968176
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 14.07015806669272,
+                  "ci": [
+                    13.96795596663584,
+                    14.1723601667496
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 0.937,
+                  "ci": [
+                    0.8501608514129296,
+                    1.0238391485870704
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.1983568075117371,
+                  "ci": [
+                    0.1729603734882324,
+                    0.2264612017191424
+                  ],
+                  "n": 852
+                },
+                "mopUpFraction": {
+                  "value": 0.0636577925854848,
+                  "ci": [
+                    0.058392058765222875,
+                    0.06892352640574673
+                  ],
+                  "n": 852
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.875,
+                "ci": [
+                  0.7922333960195099,
+                  0.9577666039804901
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.875,
+                "baseline": 0.9083333333333333,
+                "diff": -0.033333333333333326,
+                "ci": [
+                  -0.13780955360683164,
+                  0.07114288694016499
+                ],
+                "p": 0.5317467287572848,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "checkmate": 59,
+              "no-progress": 1
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=camel C",
+        "labels": {
+          "N": "camel C"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.4932249322493225,
+                "ci": [
+                  0.45728253033161115,
+                  0.5292375030555703
+                ],
+                "n": 738
+              },
+              "drawRate": {
+                "value": 0.0775,
+                "ci": [
+                  0.06092481549823726,
+                  0.09811348259432229
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 58,
+                "ci": [
+                  55,
+                  61
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 67.53625,
+                "ci": [
+                  64.87668507470457,
+                  70.19581492529542
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 14.464379378274248,
+                "ci": [
+                  14.35494502301504,
+                  14.573813733533457
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 1.1725,
+                "ci": [
+                  1.016404635908483,
+                  1.3285953640915171
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.1910569105691057,
+                "ci": [
+                  0.1643210468284037,
+                  0.22099247562706392
+                ],
+                "n": 738
+              },
+              "mopUpFraction": {
+                "value": 0.13815146061768127,
+                "ci": [
+                  0.12801826197260693,
+                  0.1482846592627556
+                ],
+                "n": 738
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.4932249322493225,
+                "baseline": 0.5057803468208093,
+                "diff": -0.01255541457148679,
+                "ci": [
+                  -0.06444535094853052,
+                  0.03933452180555694
+                ],
+                "p": 0.6353242745568284,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.0775,
+                "baseline": 0.135,
+                "diff": -0.05750000000000001,
+                "ci": [
+                  -0.08758650918674024,
+                  -0.027413490813259785
+                ],
+                "p": 0.00017982841306518615,
+                "pAdj": 0.00701330810954226,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 67.53625,
+                "baseline": 77.26,
+                "diff": -9.72375000000001,
+                "ci": [
+                  -13.478178360625058,
+                  -5.969321639374961
+                ],
+                "p": 3.855400709795731e-7,
+                "pAdj": 0.000017734843265060363,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 14.464379378274248,
+                "baseline": 13.251923804614576,
+                "diff": 1.212455573659673,
+                "ci": [
+                  1.0417515192232234,
+                  1.3831596280961225
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 1.1725,
+                "baseline": 0.91875,
+                "diff": 0.25375000000000014,
+                "ci": [
+                  0.044464422736689074,
+                  0.46303557726331124
+                ],
+                "p": 0.01748162556649291,
+                "pAdj": 0.5943752692607589,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.1910569105691057,
+                "baseline": 0.24566473988439305,
+                "diff": -0.05460782931528735,
+                "ci": [
+                  -0.09745474181622343,
+                  -0.01176091681435127
+                ],
+                "p": 0.012489847093621664,
+                "pAdj": 0.43714464827675825,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.13815146061768127,
+                "baseline": 0.10857383407350212,
+                "diff": 0.029577626544179156,
+                "ci": [
+                  0.016098569506831077,
+                  0.043056683581527234
+                ],
+                "p": 0.0000170223706721373,
+                "pAdj": 0.0007149395682297666,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": -0.007468278931136271,
+              "b": 1.0629429348576607,
+              "points": 54029,
+              "games": 800,
+              "brier": 0.14812768057981968,
+              "brierBase": 0.21030398972521286,
+              "bins": [
+                {
+                  "predicted": 0.05631583610774505,
+                  "observed": 0.07114754098360655,
+                  "n": 4575
+                },
+                {
+                  "predicted": 0.14549584851822348,
+                  "observed": 0.1444204269116455,
+                  "n": 3701
+                },
+                {
+                  "predicted": 0.2457633628632717,
+                  "observed": 0.23084440969507428,
+                  "n": 2558
+                },
+                {
+                  "predicted": 0.3500385742044371,
+                  "observed": 0.35398731309469866,
+                  "n": 4414
+                },
+                {
+                  "predicted": 0.46301439723154947,
+                  "observed": 0.47828197039553505,
+                  "n": 12363
+                },
+                {
+                  "predicted": 0.5435704397226856,
+                  "observed": 0.5143926309729419,
+                  "n": 10422
+                },
+                {
+                  "predicted": 0.6513012038004762,
+                  "observed": 0.6475515463917526,
+                  "n": 4656
+                },
+                {
+                  "predicted": 0.7519093851672163,
+                  "observed": 0.7622890682318415,
+                  "n": 2726
+                },
+                {
+                  "predicted": 0.8521816915060205,
+                  "observed": 0.8416549460853259,
+                  "n": 4266
+                },
+                {
+                  "predicted": 0.9429009596544944,
+                  "observed": 0.9673413063477461,
+                  "n": 4348
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 738,
+              "no-progress": 45,
+              "stalemate": 7,
+              "move-limit": 10
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5226519337016574,
+                  "ci": [
+                    0.4900820408572426,
+                    0.5550303307595494
+                  ],
+                  "n": 905
+                },
+                "drawRate": {
+                  "value": 0.095,
+                  "ci": [
+                    0.07834495566471479,
+                    0.11475483219026154
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 59,
+                  "ci": [
+                    56,
+                    62
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 69.196,
+                  "ci": [
+                    66.72593198873498,
+                    71.66606801126501
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 14.359283389676436,
+                  "ci": [
+                    14.258163594172158,
+                    14.460403185180715
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 1.072,
+                  "ci": [
+                    0.9687768351223067,
+                    1.1752231648776934
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.16574585635359115,
+                  "ci": [
+                    0.14294158056746076,
+                    0.1913758626481667
+                  ],
+                  "n": 905
+                },
+                "mopUpFraction": {
+                  "value": 0.10114641751621735,
+                  "ci": [
+                    0.09424525597299836,
+                    0.10804757905943634
+                  ],
+                  "n": 905
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.975,
+                "ci": [
+                  0.9387260112492848,
+                  1.0112739887507152
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.975,
+                "baseline": 0.9083333333333333,
+                "diff": 0.06666666666666665,
+                "ci": [
+                  -0.006687079850196925,
+                  0.14002041318353023
+                ],
+                "p": 0.0748597112217455,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "checkmate": 59,
+              "no-progress": 1
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=nightrider NN",
+        "labels": {
+          "N": "nightrider NN"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.5467224546722455,
+                "ci": [
+                  0.510131197863158,
+                  0.5828157130809384
+                ],
+                "n": 717
+              },
+              "drawRate": {
+                "value": 0.10375,
+                "ci": [
+                  0.08447838220900025,
+                  0.1268090157062109
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 54,
+                "ci": [
+                  51,
+                  58
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 62.10625,
+                "ci": [
+                  59.58815003043112,
+                  64.62434996956888
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 15.060769694364037,
+                "ci": [
+                  14.933648466713757,
+                  15.187890922014317
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 0.90625,
+                "ci": [
+                  0.7957957669717121,
+                  1.016704233028288
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.20362622036262204,
+                "ci": [
+                  0.17576571958655646,
+                  0.23464566621581678
+                ],
+                "n": 717
+              },
+              "mopUpFraction": {
+                "value": 0.16994038591744912,
+                "ci": [
+                  0.15809928712903976,
+                  0.18178148470585848
+                ],
+                "n": 717
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.5467224546722455,
+                "baseline": 0.5057803468208093,
+                "diff": 0.04094210785143615,
+                "ci": [
+                  -0.011204917551932377,
+                  0.09308913325480467
+                ],
+                "p": 0.12384057568995965,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.10375,
+                "baseline": 0.135,
+                "diff": -0.031250000000000014,
+                "ci": [
+                  -0.06300740366803745,
+                  0.0005074036680374275
+                ],
+                "p": 0.0537699536595202,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 62.10625,
+                "baseline": 77.26,
+                "diff": -15.153750000000002,
+                "ci": [
+                  -18.809331236950808,
+                  -11.498168763049197
+                ],
+                "p": 4.440892098500626e-16,
+                "pAdj": 2.220446049250313e-14,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 15.060769694364037,
+                "baseline": 13.251923804614576,
+                "diff": 1.8088458897494615,
+                "ci": [
+                  1.6262978067429341,
+                  1.9913939727559888
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0.90625,
+                "baseline": 0.91875,
+                "diff": -0.012499999999999956,
+                "ci": [
+                  -0.19036182207950478,
+                  0.16536182207950487
+                ],
+                "p": 0.8904400164227155,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.20362622036262204,
+                "baseline": 0.24566473988439305,
+                "diff": -0.04203851952177101,
+                "ci": [
+                  -0.08563104269281742,
+                  0.0015540036492753956
+                ],
+                "p": 0.05874056089479218,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.16994038591744912,
+                "baseline": 0.10857383407350212,
+                "diff": 0.061366551843947,
+                "ci": [
+                  0.04656064476763398,
+                  0.07617245892026002
+                ],
+                "p": 4.440892098500626e-16,
+                "pAdj": 2.220446049250313e-14,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0.09187501135496892,
+              "b": 1.0684629697506578,
+              "points": 49685,
+              "games": 800,
+              "brier": 0.14067464411735034,
+              "brierBase": 0.20490000660197905,
+              "bins": [
+                {
+                  "predicted": 0.05754193700529728,
+                  "observed": 0.026240581969342685,
+                  "n": 3849
+                },
+                {
+                  "predicted": 0.14084705445232773,
+                  "observed": 0.20408163265306123,
+                  "n": 3087
+                },
+                {
+                  "predicted": 0.2574511961865916,
+                  "observed": 0.2910876132930514,
+                  "n": 3310
+                },
+                {
+                  "predicted": 0.3568488231397281,
+                  "observed": 0.33146821844225605,
+                  "n": 2234
+                },
+                {
+                  "predicted": 0.4515992690719272,
+                  "observed": 0.4458578470345047,
+                  "n": 6289
+                },
+                {
+                  "predicted": 0.5483712596318667,
+                  "observed": 0.5475620022016447,
+                  "n": 15443
+                },
+                {
+                  "predicted": 0.6548933273899739,
+                  "observed": 0.6472929936305732,
+                  "n": 3140
+                },
+                {
+                  "predicted": 0.751395311733525,
+                  "observed": 0.7031918394208622,
+                  "n": 3039
+                },
+                {
+                  "predicted": 0.8547020347118802,
+                  "observed": 0.8562992125984252,
+                  "n": 3810
+                },
+                {
+                  "predicted": 0.9440166095774395,
+                  "observed": 0.9592450765864332,
+                  "n": 5484
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 717,
+              "no-progress": 69,
+              "stalemate": 7,
+              "move-limit": 7
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5576923076923077,
+                  "ci": [
+                    0.5247718181720306,
+                    0.5901135397566811
+                  ],
+                  "n": 884
+                },
+                "drawRate": {
+                  "value": 0.116,
+                  "ci": [
+                    0.09760536523654693,
+                    0.13733369287780103
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 54,
+                  "ci": [
+                    52,
+                    56
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 62.779,
+                  "ci": [
+                    60.526595162683776,
+                    65.03140483731623
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 15.012675480970364,
+                  "ci": [
+                    14.89242061274116,
+                    15.132930349199567
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 0.769,
+                  "ci": [
+                    0.686274522140473,
+                    0.851725477859527
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.18552036199095023,
+                  "ci": [
+                    0.1612752849653767,
+                    0.21248688161929336
+                  ],
+                  "n": 884
+                },
+                "mopUpFraction": {
+                  "value": 0.14152423955946145,
+                  "ci": [
+                    0.13208633461654948,
+                    0.1509621445023734
+                  ],
+                  "n": 884
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.9166666666666666,
+                "ci": [
+                  0.8500992263864411,
+                  0.9832341069468922
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.9166666666666666,
+                "baseline": 0.9083333333333333,
+                "diff": 0.008333333333333304,
+                "ci": [
+                  -0.08384146785242821,
+                  0.10050813451909482
+                ],
+                "p": 0.8593516618013146,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "checkmate": 58,
+              "no-progress": 2
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=mann K",
+        "labels": {
+          "N": "mann K"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.476038338658147,
+                "ci": [
+                  0.4371800372437544,
+                  0.5151889393370239
+                ],
+                "n": 626
+              },
+              "drawRate": {
+                "value": 0.2175,
+                "ci": [
+                  0.19029859627468126,
+                  0.24740156753868692
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 80,
+                "ci": [
+                  76,
+                  83
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 88.925,
+                "ci": [
+                  86.00392344776279,
+                  91.84607655223721
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 13.681363908517879,
+                "ci": [
+                  13.541701514907801,
+                  13.821026302127956
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 0.95375,
+                "ci": [
+                  0.846797724622683,
+                  1.060702275377317
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.20287539936102236,
+                "ci": [
+                  0.173229008521958,
+                  0.2361463010796942
+                ],
+                "n": 626
+              },
+              "mopUpFraction": {
+                "value": 0.059803434667385885,
+                "ci": [
+                  0.053985711417229174,
+                  0.0656211579175426
+                ],
+                "n": 626
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.476038338658147,
+                "baseline": 0.5057803468208093,
+                "diff": -0.029742008162662315,
+                "ci": [
+                  -0.08380488712815815,
+                  0.024320870802833516
+                ],
+                "p": 0.28091372377022394,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.2175,
+                "baseline": 0.135,
+                "diff": 0.08249999999999999,
+                "ci": [
+                  0.04535503232900706,
+                  0.11964496767099292
+                ],
+                "p": 0.000013425894374474723,
+                "pAdj": 0.0005773134581024131,
+                "significant": true
+              },
+              {
+                "metric": "lengthMean",
+                "value": 88.925,
+                "baseline": 77.26,
+                "diff": 11.664999999999992,
+                "ci": [
+                  7.721000133464242,
+                  15.608999866535742
+                ],
+                "p": 6.771771365876589e-9,
+                "pAdj": 3.1827325419619967e-7,
+                "significant": true
+              },
+              {
+                "metric": "branchingMean",
+                "value": 13.681363908517879,
+                "baseline": 13.251923804614576,
+                "diff": 0.42944010390330334,
+                "ci": [
+                  0.2379470745812424,
+                  0.6209331332253643
+                ],
+                "p": 0.000011062090222946352,
+                "pAdj": 0.0004867319698096395,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 0.95375,
+                "baseline": 0.91875,
+                "diff": 0.03500000000000003,
+                "ci": [
+                  -0.14070850681728395,
+                  0.210708506817284
+                ],
+                "p": 0.696226592144475,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.20287539936102236,
+                "baseline": 0.24566473988439305,
+                "diff": -0.04278934052337069,
+                "ci": [
+                  -0.08778100645927372,
+                  0.0022023254125323535
+                ],
+                "p": 0.062313333622423084,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.059803434667385885,
+                "baseline": 0.10857383407350212,
+                "diff": -0.04877039940611623,
+                "ci": [
+                  -0.05939344829289822,
+                  -0.03814735051933424
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": -0.053517363350564215,
+              "b": 0.8421011368818351,
+              "points": 71140,
+              "games": 800,
+              "brier": 0.1452163846965156,
+              "brierBase": 0.18142804887892822,
+              "bins": [
+                {
+                  "predicted": 0.060908541066446005,
+                  "observed": 0.03747833622183709,
+                  "n": 2308
+                },
+                {
+                  "predicted": 0.14593215829478914,
+                  "observed": 0.14058469475494412,
+                  "n": 4652
+                },
+                {
+                  "predicted": 0.24974498674622797,
+                  "observed": 0.2752726510067114,
+                  "n": 4768
+                },
+                {
+                  "predicted": 0.35363642057806716,
+                  "observed": 0.3762586532410321,
+                  "n": 6356
+                },
+                {
+                  "predicted": 0.47145993124331637,
+                  "observed": 0.4746837630469344,
+                  "n": 28934
+                },
+                {
+                  "predicted": 0.5444471217715824,
+                  "observed": 0.5172931646491308,
+                  "n": 10987
+                },
+                {
+                  "predicted": 0.6507070271485955,
+                  "observed": 0.6193047142480906,
+                  "n": 3797
+                },
+                {
+                  "predicted": 0.7428389505407469,
+                  "observed": 0.7550065019505852,
+                  "n": 3845
+                },
+                {
+                  "predicted": 0.849971619209216,
+                  "observed": 0.8610103940053179,
+                  "n": 4137
+                },
+                {
+                  "predicted": 0.9481596174545739,
+                  "observed": 0.9815634218289085,
+                  "n": 1356
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 626,
+              "no-progress": 147,
+              "move-limit": 21,
+              "stalemate": 6
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5142857142857142,
+                  "ci": [
+                    0.47900012848775286,
+                    0.5494294622708725
+                  ],
+                  "n": 770
+                },
+                "drawRate": {
+                  "value": 0.23,
+                  "ci": [
+                    0.20497925388093172,
+                    0.25708727135571924
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 81,
+                  "ci": [
+                    77,
+                    84
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 90.766,
+                  "ci": [
+                    88.09428825023653,
+                    93.43771174976348
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 13.694678751188725,
+                  "ci": [
+                    13.568764317591311,
+                    13.820593184786139
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 0.765,
+                  "ci": [
+                    0.6871568448943848,
+                    0.8428431551056152
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.16363636363636364,
+                  "ci": [
+                    0.1391871628352285,
+                    0.19142520021167928
+                  ],
+                  "n": 770
+                },
+                "mopUpFraction": {
+                  "value": 0.03877033866554453,
+                  "ci": [
+                    0.035810408077895386,
+                    0.041730269253193675
+                  ],
+                  "n": 770
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.9583333333333334,
+                "ci": [
+                  0.916071593970927,
+                  1.0005950726957398
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.9583333333333334,
+                "baseline": 0.9083333333333333,
+                "diff": 0.050000000000000044,
+                "ci": [
+                  -0.026491989659762585,
+                  0.12649198965976266
+                ],
+                "p": 0.20013062010061655,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "checkmate": 57,
+              "no-progress": 3
+            }
+          }
+        ]
+      },
+      {
+        "variant": "N=knight+wazir NW",
+        "labels": {
+          "N": "knight+wazir NW"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "ab2",
+            "kind": "self",
+            "games": 800,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": 0.5238784370477568,
+                "ci": [
+                  0.48661084912302105,
+                  0.5608819895325804
+                ],
+                "n": 691
+              },
+              "drawRate": {
+                "value": 0.13625,
+                "ci": [
+                  0.11420920695324864,
+                  0.1617675526471502
+                ],
+                "n": 800
+              },
+              "lengthMedian": {
+                "value": 69,
+                "ci": [
+                  66,
+                  73
+                ],
+                "n": 800
+              },
+              "lengthMean": {
+                "value": 78.47375,
+                "ci": [
+                  75.74143191570525,
+                  81.20606808429474
+                ],
+                "n": 800
+              },
+              "branchingMean": {
+                "value": 14.069341107542233,
+                "ci": [
+                  13.929606589216483,
+                  14.209075625867982
+                ],
+                "n": 800
+              },
+              "leadChanges": {
+                "value": 1.075,
+                "ci": [
+                  0.861428021530248,
+                  1.288571978469752
+                ],
+                "n": 800
+              },
+              "comebackRate": {
+                "value": 0.2301013024602026,
+                "ci": [
+                  0.20026190097499488,
+                  0.26292510452381235
+                ],
+                "n": 691
+              },
+              "mopUpFraction": {
+                "value": 0.09929196005040074,
+                "ci": [
+                  0.09106960456391257,
+                  0.10751431553688891
+                ],
+                "n": 691
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstPlayerShare",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "lengthMedian",
+                "flag": "SHORT",
+                "status": "in"
+              },
+              {
+                "metric": "branchingMean",
+                "flag": "CRAMPED",
+                "status": "in"
+              },
+              {
+                "metric": "mopUpFraction",
+                "flag": "LONG-MOP-UP",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstPlayerShare",
+                "value": 0.5238784370477568,
+                "baseline": 0.5057803468208093,
+                "diff": 0.018098090226947527,
+                "ci": [
+                  -0.0346123789410711,
+                  0.07080855939496616
+                ],
+                "p": 0.5009699567811066,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.13625,
+                "baseline": 0.135,
+                "diff": 0.0012500000000000011,
+                "ci": [
+                  -0.03232514758037274,
+                  0.034825147580372744
+                ],
+                "p": 0.9418293437641956,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 78.47375,
+                "baseline": 77.26,
+                "diff": 1.2137499999999903,
+                "ci": [
+                  -2.5925617104315237,
+                  5.020061710431504
+                ],
+                "p": 0.5319700525961553,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 14.069341107542233,
+                "baseline": 13.251923804614576,
+                "diff": 0.817417302927657,
+                "ci": [
+                  0.6258716642360569,
+                  1.0089629416192571
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "leadChanges",
+                "value": 1.075,
+                "baseline": 0.91875,
+                "diff": 0.15625,
+                "ci": [
+                  -0.09879446699949851,
+                  0.4112944669994985
+                ],
+                "p": 0.22984017337835683,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "comebackRate",
+                "value": 0.2301013024602026,
+                "baseline": 0.24566473988439305,
+                "diff": -0.015563437424190446,
+                "ci": [
+                  -0.0604695851819368,
+                  0.029342710333555906
+                ],
+                "p": 0.4969534293827076,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "mopUpFraction",
+                "value": 0.09929196005040074,
+                "baseline": 0.10857383407350212,
+                "diff": -0.009281874023101377,
+                "ci": [
+                  -0.021390151918067625,
+                  0.002826403871864872
+                ],
+                "p": 0.1329726566298597,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "search",
+              "a": 0.09184721896068404,
+              "b": 0.9484580539990767,
+              "points": 62779,
+              "games": 800,
+              "brier": 0.14843658567829418,
+              "brierBase": 0.1975198867973896,
+              "bins": [
+                {
+                  "predicted": 0.06365835527874537,
+                  "observed": 0.06306306306306306,
+                  "n": 2997
+                },
+                {
+                  "predicted": 0.14601534995317383,
+                  "observed": 0.18176299174356483,
+                  "n": 4118
+                },
+                {
+                  "predicted": 0.2535250761104442,
+                  "observed": 0.21464872944693572,
+                  "n": 3345
+                },
+                {
+                  "predicted": 0.3478889177710428,
+                  "observed": 0.3434057755284311,
+                  "n": 3359
+                },
+                {
+                  "predicted": 0.45959243134472366,
+                  "observed": 0.48610503282275713,
+                  "n": 9140
+                },
+                {
+                  "predicted": 0.5394808990752076,
+                  "observed": 0.5348454525239048,
+                  "n": 22485
+                },
+                {
+                  "predicted": 0.649445593684326,
+                  "observed": 0.5995054168629298,
+                  "n": 4246
+                },
+                {
+                  "predicted": 0.7467637445208481,
+                  "observed": 0.7255548231157988,
+                  "n": 4551
+                },
+                {
+                  "predicted": 0.855424357393275,
+                  "observed": 0.8677914110429448,
+                  "n": 4890
+                },
+                {
+                  "predicted": 0.9410166156647444,
+                  "observed": 0.9710800438596491,
+                  "n": 3648
+                }
+              ]
+            },
+            "reasons": {
+              "checkmate": 691,
+              "no-progress": 87,
+              "move-limit": 14,
+              "stalemate": 8
+            },
+            "confirmation": {
+              "games": 1000,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": 0.5294117647058824,
+                  "ci": [
+                    0.4957992283668118,
+                    0.5627596425057249
+                  ],
+                  "n": 850
+                },
+                "drawRate": {
+                  "value": 0.15,
+                  "ci": [
+                    0.1292097149821607,
+                    0.1734691140283127
+                  ],
+                  "n": 1000
+                },
+                "lengthMedian": {
+                  "value": 70,
+                  "ci": [
+                    68,
+                    73
+                  ],
+                  "n": 1000
+                },
+                "lengthMean": {
+                  "value": 79.68,
+                  "ci": [
+                    77.22970329083948,
+                    82.13029670916053
+                  ],
+                  "n": 1000
+                },
+                "branchingMean": {
+                  "value": 14.17832139340282,
+                  "ci": [
+                    14.053218239266808,
+                    14.303424547538832
+                  ],
+                  "n": 1000
+                },
+                "leadChanges": {
+                  "value": 1.049,
+                  "ci": [
+                    0.9353206257999338,
+                    1.162679374200066
+                  ],
+                  "n": 1000
+                },
+                "comebackRate": {
+                  "value": 0.22823529411764706,
+                  "ci": [
+                    0.2012799926037936,
+                    0.2576360405339687
+                  ],
+                  "n": 850
+                },
+                "mopUpFraction": {
+                  "value": 0.1010011712308228,
+                  "ci": [
+                    0.09364136437515141,
+                    0.1083609780864942
+                  ],
+                  "n": 850
+                }
+              }
+            }
+          },
+          {
+            "key": "ab3>ab2",
+            "kind": "skill",
+            "games": 60,
+            "estimates": {
+              "skill": {
+                "value": 0.8666666666666667,
+                "ci": [
+                  0.7831116620605575,
+                  0.9502216712727759
+                ],
+                "n": 60
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.8666666666666667,
+                "baseline": 0.9083333333333333,
+                "diff": -0.04166666666666663,
+                "ci": [
+                  -0.14676856323804255,
+                  0.06343522990470928
+                ],
+                "p": 0.4371446470897098,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "checkmate": 58,
+              "no-progress": 2
+            }
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "variant": "N=wazir+dabbaba WD",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 83.73,
+          "reference": 77.26,
+          "pAdj": 0.04585521932695613
+        },
+        "confirmation": {
+          "value": 84.744,
+          "reference": 77.387,
+          "p": 0.000014667091174480618,
+          "pAdj": 0.00005866836469792247,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 83.73,
+            "reference": 77.26,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=wazir+dabbaba WD",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 13.625028775900775,
+          "reference": 13.251923804614576,
+          "pAdj": 0.0042411995763469434
+        },
+        "confirmation": {
+          "value": 13.754793018761294,
+          "reference": 13.283863760285314,
+          "p": 1.2753125111508723e-8,
+          "pAdj": 1.0202500089206978e-7,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 13.625028775900775,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=wazir+dabbaba WD",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.06669485823574227,
+          "reference": 0.10857383407350212,
+          "pAdj": 1.8545165403338615e-12
+        },
+        "confirmation": {
+          "value": 0.05435789292345779,
+          "reference": 0.09766630103112202,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.06669485823574227,
+            "reference": 0.10857383407350212,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=ferz+alfil FA",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 13.633049527018558,
+          "reference": 13.251923804614576,
+          "pAdj": 0.0002822113419653771
+        },
+        "confirmation": {
+          "value": 13.709604980482307,
+          "reference": 13.283863760285314,
+          "p": 2.191088999126123e-8,
+          "pAdj": 1.533762299388286e-7,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 13.633049527018558,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=ferz+alfil FA",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.08411432324732793,
+          "reference": 0.10857383407350212,
+          "pAdj": 0.0012389183300682838
+        },
+        "confirmation": {
+          "value": 0.049779378531075454,
+          "reference": 0.09766630103112202,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.08411432324732793,
+            "reference": 0.10857383407350212,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=ferz+dabbaba FD",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 84.52,
+          "reference": 77.26,
+          "pAdj": 0.00929792542809249
+        },
+        "confirmation": {
+          "value": 82.462,
+          "reference": 77.387,
+          "p": 0.0018494424695441047,
+          "pAdj": 0.005548327408632314,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 84.52,
+            "reference": 77.26,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=ferz+dabbaba FD",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 14.056824015264143,
+          "reference": 13.251923804614576,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 14.07015806669272,
+          "reference": 13.283863760285314,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 14.056824015264143,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=ferz+dabbaba FD",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.04827013901339611,
+          "reference": 0.10857383407350212,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.0636577925854848,
+          "reference": 0.09766630103112202,
+          "p": 1.6298074001497298e-13,
+          "pAdj": 1.7927881401647028e-12,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.04827013901339611,
+            "reference": 0.10857383407350212,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=camel C",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.0775,
+          "reference": 0.135,
+          "pAdj": 0.00701330810954226
+        },
+        "confirmation": {
+          "value": 0.095,
+          "reference": 0.127,
+          "p": 0.01131399973877989,
+          "pAdj": 0.02262799947755978,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.0775,
+            "reference": 0.135,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=camel C",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 67.53625,
+          "reference": 77.26,
+          "pAdj": 0.000017734843265060363
+        },
+        "confirmation": {
+          "value": 69.196,
+          "reference": 77.387,
+          "p": 0.0000015743005565838075,
+          "pAdj": 0.000008652904789352434,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 67.53625,
+            "reference": 77.26,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=camel C",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 14.464379378274248,
+          "reference": 13.251923804614576,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 14.359283389676436,
+          "reference": 13.283863760285314,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 14.464379378274248,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=nightrider NN",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 62.10625,
+          "reference": 77.26,
+          "pAdj": 2.220446049250313e-14
+        },
+        "confirmation": {
+          "value": 62.779,
+          "reference": 77.387,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 62.10625,
+            "reference": 77.26,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=nightrider NN",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 15.060769694364037,
+          "reference": 13.251923804614576,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 15.012675480970364,
+          "reference": 13.283863760285314,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 15.060769694364037,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=nightrider NN",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.16994038591744912,
+          "reference": 0.10857383407350212,
+          "pAdj": 2.220446049250313e-14
+        },
+        "confirmation": {
+          "value": 0.14152423955946145,
+          "reference": 0.09766630103112202,
+          "p": 4.813927034774679e-13,
+          "pAdj": 4.813927034774679e-12,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.16994038591744912,
+            "reference": 0.10857383407350212,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=mann K",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "drawRate",
+        "label": "drawRate higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.2175,
+          "reference": 0.135,
+          "pAdj": 0.0005773134581024131
+        },
+        "confirmation": {
+          "value": 0.23,
+          "reference": 0.127,
+          "p": 6.556674092550452e-10,
+          "pAdj": 5.901006683295407e-9,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.2175,
+            "reference": 0.135,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=mann K",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "lengthMean",
+        "label": "lengthMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 88.925,
+          "reference": 77.26,
+          "pAdj": 3.1827325419619967e-7
+        },
+        "confirmation": {
+          "value": 90.766,
+          "reference": 77.387,
+          "p": 1.438849039914203e-13,
+          "pAdj": 1.7266188478970435e-12,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 88.925,
+            "reference": 77.26,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=mann K",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 13.681363908517879,
+          "reference": 13.251923804614576,
+          "pAdj": 0.0004867319698096395
+        },
+        "confirmation": {
+          "value": 13.694678751188725,
+          "reference": 13.283863760285314,
+          "p": 0.0000014421507982254056,
+          "pAdj": 0.000008652904789352434,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 13.681363908517879,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=mann K",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction lower than baseline",
+        "direction": "low",
+        "sweep": {
+          "value": 0.059803434667385885,
+          "reference": 0.10857383407350212,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.03877033866554453,
+          "reference": 0.09766630103112202,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.059803434667385885,
+            "reference": 0.10857383407350212,
+            "status": "significant lower"
+          }
+        }
+      },
+      {
+        "variant": "N=knight+wazir NW",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 14.069341107542233,
+          "reference": 13.251923804614576,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 14.17832139340282,
+          "reference": 13.283863760285314,
+          "p": 0,
+          "pAdj": 0,
+          "games": 1000
+        },
+        "status": "confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 14.069341107542233,
+            "reference": 13.251923804614576,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "N=camel C",
+        "condition": "ab2",
+        "kind": "baseline",
+        "metric": "mopUpFraction",
+        "label": "mopUpFraction higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.13815146061768127,
+          "reference": 0.10857383407350212,
+          "pAdj": 0.0007149395682297666
+        },
+        "confirmation": {
+          "value": 0.10114641751621735,
+          "reference": 0.09766630103112202,
+          "p": 0.25141790986321977,
+          "pAdj": 0.25141790986321977,
+          "games": 1000
+        },
+        "status": "not-confirmed",
+        "scope": "single strength (ab2)",
+        "byStrength": {
+          "ab2": {
+            "value": 0.13815146061768127,
+            "reference": 0.10857383407350212,
+            "status": "significant higher"
+          }
+        }
+      }
+    ],
+    "pendingConfirmations": []
+  }
+}

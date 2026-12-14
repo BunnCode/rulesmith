@@ -1,0 +1,145 @@
+import { execSync } from "node:child_process";
+import { METRIC_BY_ID } from "../analysis/metrics.js";
+import type { Finding, SweepReport } from "../analysis/report.js";
+
+const pct = (x: number) => (Number.isFinite(x) ? (x * 100).toFixed(0) + "%" : "-");
+const num = (x: number, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : "-");
+const fmt = (metric: string, x: number) => (METRIC_BY_ID[metric]?.format === "pct" ? pct(x) : num(x));
+
+/**
+ * One row per variant × self-play strength (plus skill), with brief flags. Columns adapt
+ * to the family: seat balance is the first player's share of wins in two-sided games and
+ * the first seat's mean result otherwise; drama, choice and luck columns appear only
+ * when some condition has them.
+ */
+export function printReport(r: SweepReport): void {
+  const nameW = Math.max(...r.variants.map((v) => v.variant.length), 7);
+  const agentW = Math.max(...r.agents.map((a) => a.length), 5);
+  const selfConds = r.variants.flatMap((v) => v.conditions.filter((c) => c.kind === "self"));
+  const has = (id: string) => selfConds.some((c) => Number.isFinite(c.estimates[id]?.value));
+  const seat = has("firstPlayerShare") ? "firstPlayerShare" : "firstSeatResult";
+  const cols: { id: string; head: string; w: number; d?: number }[] = [
+    { id: "drawRate", head: "draw", w: 5 },
+    { id: "lengthMedian", head: "len(med)", w: 8, d: 0 },
+    { id: "branchingMean", head: "branch", w: 6 },
+    ...(has("decisionDensity") && has("luckyWinRate") ? [{ id: "decisionDensity", head: "choice", w: 6 }] : []),
+    ...(has("leadChanges") ? [{ id: "leadChanges", head: "leadchg", w: 7, d: 2 }] : []),
+    ...(has("mopUpFraction") ? [{ id: "mopUpFraction", head: "mopup", w: 5 }] : []),
+    ...(has("luckyWinRate") ? [{ id: "luckyWinRate", head: "lucky", w: 5 }] : []),
+  ];
+  const cell = (id: string, x: number | undefined, d = 1) =>
+    METRIC_BY_ID[id].format === "pct" ? pct(x ?? NaN) : num(x ?? NaN, d);
+  console.log(`brief "${r.brief.name}", baseline "${r.baseline}", alpha ${r.alpha} (Holm)\n`);
+  const seatHead = seat === "firstPlayerShare" ? "1st-share [95% CI]" : "seat-1 [95% CI]";
+  console.log("variant".padEnd(nameW) + "  " + "agent".padEnd(agentW) + "  games  " + seatHead.padEnd(19) +
+    cols.map((c) => c.head.padStart(c.w)).join("  ") + "  skill   flags (! = flag, ? = watch)");
+  for (const v of r.variants) {
+    const skill = v.conditions.find((c) => c.kind === "skill");
+    for (const c of v.conditions.filter((c) => c.kind === "self")) {
+      const e = c.estimates;
+      const fs = e[seat];
+      const flags = [...c.checks, ...(c === v.conditions[0] && skill ? skill.checks : [])]
+        .filter((k) => k.status !== "in").map((k) => (k.status === "flag" ? "!" : "?") + k.flag);
+      console.log(
+        (v.variant + (v.isBaseline ? " *" : "")).padEnd(nameW) + "  " + c.key.padEnd(agentW) +
+        `  ${String(c.games).padStart(5)}  ${pct(fs.value).padStart(4)} [${pct(fs.ci[0])}-${pct(fs.ci[1])}]`.padEnd(27) +
+        cols.map((col) => cell(col.id, e[col.id]?.value, col.d).padStart(col.w)).join("  ") +
+        `  ${(c === v.conditions[0] && skill ? pct(skill.estimates.skill.value) : "").padStart(5)}   ${flags.join(" ")}`,
+      );
+    }
+  }
+  console.log("(* = baseline)");
+}
+
+export function printLadders(r: SweepReport): void {
+  for (const v of r.variants) {
+    const L = v.ladder;
+    if (!L) continue;
+    console.log(`\nLadder ${v.variant}: skill-chain depth ${L.depth}/${L.agents.length}, Elo range ${num(L.eloRange, 0)}` +
+      (L.monotonic ? "" : "  NOT MONOTONIC"));
+    console.log("  " + L.elo.map((e, i) => i === 0 ? `${e.agent} 0 (anchor)`
+      : e.lowerBound ? `${e.agent} >=${num(e.elo, 0)}` : `${e.agent} ${num(e.elo, 0)} [${num(e.ci[0], 0)}..${num(e.ci[1], 0)}]`).join("  "));
+    console.log("  " + L.steps.map((s) => `${s.higher}>${s.lower} ${pct(s.score)}${s.distinct ? "" : " (n.s.)"}`).join("  "));
+  }
+  if (r.variants.some((v) => v.ladder?.elo.some((e) => e.lowerBound))) {
+    console.log("(>= : a rung below never took a point, so the gap is only a lower bound set by the rating prior)");
+  }
+}
+
+const STATUS_WORD = { confirmed: "confirmed", "not-confirmed": "NOT confirmed", unconfirmed: "awaiting confirmation" };
+
+/** One cell: how this metric looked under one condition (strength), with or without a finding. */
+function findingCell(f: Finding): string {
+  const v = fmt(f.metric, f.sweep.value), ref = fmt(f.metric, f.sweep.reference);
+  const what = f.kind === "brief" ? `${v} (band ${f.direction === "high" ? "<=" : ">="} ${ref})` : `${v} vs ${ref} ${f.direction === "high" ? "higher" : "lower"}`;
+  return `${f.condition} ${what}, ${STATUS_WORD[f.status]}`;
+}
+
+/**
+ * Findings grouped by variant and metric, one cell per strength, so effects that hold at
+ * one search depth only (or flip direction with skill) are visible at a glance.
+ */
+export function printFindings(r: SweepReport): void {
+  if (!r.findings.length) {
+    console.log("\nNo flags or baseline differences survived correction.");
+    return;
+  }
+  console.log("\nFlags and differences from the baseline (re-tested on fresh seeds; only \"confirmed\" ones are findings):");
+  for (const v of r.variants) {
+    const fs = r.findings.filter((f) => f.variant === v.variant);
+    if (!fs.length) continue;
+    console.log(`  ${v.variant}`);
+    const groups = new Map<string, Finding[]>();
+    for (const f of fs) {
+      const key = `${f.kind}|${f.metric}`;
+      (groups.get(key) ?? groups.set(key, []).get(key)!).push(f);
+    }
+    for (const [key, g] of groups) {
+      const [kind, metric] = key.split("|");
+      const title = kind === "brief" ? g[0].label.replace(/ \((low|high)\)$/, "") : `${metric} vs baseline`;
+      const cells = (g[0].byStrength ? r.agents : [...new Set(g.map((f) => f.condition))]).flatMap((cond) => {
+        const here = g.filter((f) => f.condition === cond);
+        if (here.length) return here.map(findingCell);
+        const b = g[0].byStrength?.[cond];
+        if (!b) return [];
+        const ref = kind === "brief" ? "" : ` vs ${fmt(metric, b.reference)}`;
+        return [`${cond} ${fmt(metric, b.value)}${ref}, ${b.status}`];
+      });
+      console.log(`    ${title.padEnd(26)} ${cells.join(" | ")}`);
+    }
+  }
+  const count = (s: Finding["status"]) => r.findings.filter((f) => f.status === s).length;
+  console.log(`  ${count("confirmed")} confirmed, ${count("not-confirmed")} not confirmed (likely false positives), ` +
+    `${count("unconfirmed")} awaiting confirmation. p-values are in the .json report.`);
+}
+
+/** Which code produced these results, so old runs stay interpretable after the engine changes. */
+export function provenance() {
+  const git = (cmd: string) => {
+    try { return execSync(`git ${cmd}`, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); }
+    catch { return null; }
+  };
+  return {
+    createdAt: new Date().toISOString(),
+    gitCommit: git("rev-parse HEAD"),
+    gitDirty: (git("status --porcelain") ?? "") !== "",
+    node: process.version,
+  };
+}
+
+/** One row per variant × condition. */
+export function reportCsv(r: SweepReport, axes: string[]): string {
+  const ids = ["firstPlayerShare", "drawRate", "lengthMedian", "lengthMean", "branchingMean", "leadChanges",
+    "comebackRate", "mopUpFraction", "skill"];
+  const head = [...axes, "condition", "games", ...ids.flatMap((id) => [id, `${id}_lo`, `${id}_hi`]), "flags", "watch"];
+  const rows = r.variants.flatMap((v) => v.conditions.map((c) => [
+    ...axes.map((a) => JSON.stringify(v.labels[a] ?? "")), JSON.stringify(c.key), c.games,
+    ...ids.flatMap((id): (string | number)[] => {
+      const e = c.estimates[id];
+      return e ? [e.value, e.ci[0], e.ci[1]] : ["", "", ""];
+    }),
+    JSON.stringify(c.checks.filter((k) => k.status === "flag").map((k) => k.flag).join(" ")),
+    JSON.stringify(c.checks.filter((k) => k.status === "watch").map((k) => k.flag).join(" ")),
+  ].join(",")));
+  return [head.join(","), ...rows].join("\n") + "\n";
+}

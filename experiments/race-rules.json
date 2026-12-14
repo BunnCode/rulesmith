@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "race-rules",
+  "description": "In a 24-cell dice race, how do hitting and splitting the dice change how much skill matters, how often luck picks the winner, and the drama?",
+  "family": "race",
+  "base": "race24",
+  "axes": [
+    {
+      "name": "hitting",
+      "values": [
+        { "label": "on", "set": { "hitting": true } },
+        { "label": "off", "set": { "hitting": false } }
+      ]
+    },
+    {
+      "name": "dice",
+      "values": [
+        { "label": "split", "set": { "splitDice": true } },
+        { "label": "sum", "set": { "splitDice": false } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["greedy", "ab2"], "games": 300 },
+  "skill": { "strong": "ab2", "weak": "random", "games": 200 },
+  "ladder": { "agents": ["random", "greedy", "ab1", "ab2"], "games": 60 }
+}

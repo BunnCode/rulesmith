@@ -10,6 +10,10 @@
     "pieces": "tsx src/cli/pieces.ts",
     "schemas": "tsx src/cli/schemas.ts",
     "compare": "tsx src/cli/compare.ts",
+    "analyze": "tsx src/cli/analyze.ts",
+    "ladder": "tsx src/cli/ladder.ts",
+    "bench": "tsx src/cli/bench.ts",
+    "dashboard": "tsx src/cli/dashboard.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

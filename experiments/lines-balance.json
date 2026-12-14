@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "lines-balance",
+  "description": "Which opening rules fix the first-player advantage of a 6x5 drop game (four in a row)? Pie rule vs two stones per later turn, at two search depths.",
+  "family": "lines",
+  "base": "drop65",
+  "axes": [
+    {
+      "name": "opening",
+      "values": [
+        { "label": "plain" },
+        { "label": "pie", "set": { "pie": true } }
+      ]
+    },
+    {
+      "name": "stones",
+      "values": [
+        { "label": "1", "set": { "stonesPerTurn": 1 } },
+        { "label": "2", "set": { "stonesPerTurn": 2 } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ab2", "ab4"], "games": 200 },
+  "skill": { "strong": "ab4", "weak": "ab2", "games": 60 },
+  "ladder": { "agents": ["random", "greedy", "ab1", "ab2", "ab4"], "games": 30 }
+}

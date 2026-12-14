@@ -1,0 +1,4104 @@
+{
+  "format": 2,
+  "experiment": "tricks-rules",
+  "description": "Three-player trick-taking with a 24-card deck: how do follow-suit and a trump suit change seat fairness, choice, luck and how much skill matters?",
+  "family": "tricks",
+  "seed": 1000,
+  "definition": {
+    "$schema": "../schemas/experiment.schema.json",
+    "name": "tricks-rules",
+    "description": "Three-player trick-taking with a 24-card deck: how do follow-suit and a trump suit change seat fairness, choice, luck and how much skill matters?",
+    "family": "tricks",
+    "base": "three",
+    "axes": [
+      {
+        "name": "follow",
+        "values": [
+          {
+            "label": "must",
+            "set": {
+              "mustFollow": true
+            }
+          },
+          {
+            "label": "free",
+            "set": {
+              "mustFollow": false
+            }
+          }
+        ]
+      },
+      {
+        "name": "trump",
+        "values": [
+          {
+            "label": "none",
+            "set": {
+              "trump": "none"
+            }
+          },
+          {
+            "label": "fixed",
+            "set": {
+              "trump": "fixed"
+            }
+          }
+        ]
+      }
+    ],
+    "selfPlay": {
+      "agents": [
+        "greedy",
+        "ismcts200"
+      ],
+      "games": 300
+    },
+    "skill": {
+      "strong": "ismcts200",
+      "weak": "random",
+      "games": 300
+    },
+    "ladder": {
+      "agents": [
+        "random",
+        "greedy",
+        "ismcts50",
+        "ismcts200",
+        "omni:ismcts200"
+      ],
+      "games": 120
+    },
+    "brief": "card-game"
+  },
+  "overrides": {
+    "confirmEnabled": true
+  },
+  "watch": true,
+  "brief": {
+    "$schema": "../schemas/brief.schema.json",
+    "name": "card-game",
+    "description": "A brief for card and dice games with any number of players: fair seats, real choices, skill that shows, and luck that doesn't pick every winner.",
+    "metrics": {
+      "firstSeatResult": {
+        "min": 0.45,
+        "max": 0.55,
+        "flag": "SEAT-BIAS",
+        "note": "0.5 = fair for any number of players"
+      },
+      "lastSeatResult": {
+        "min": 0.45,
+        "max": 0.55,
+        "flag": "LAST-SEAT-BIAS"
+      },
+      "drawRate": {
+        "max": 0.3,
+        "flag": "DRAWISH",
+        "note": "ties for first place count as draws"
+      },
+      "decisionDensity": {
+        "min": 0.5,
+        "flag": "FEW-CHOICES",
+        "note": "share of turns with more than one legal move"
+      },
+      "luckyWinRate": {
+        "max": 0.8,
+        "flag": "LUCK-DECIDES"
+      },
+      "earlyLeaderWins": {
+        "max": 0.8,
+        "flag": "RUNAWAY-LEADER"
+      },
+      "skill": {
+        "min": 0.6,
+        "flag": "LOW-SKILL-GRADIENT",
+        "note": "strong agent's mean result against weak opponents in the other seats"
+      }
+    }
+  },
+  "provenance": {
+    "createdAt": "2026-12-14T06:21:02.240Z",
+    "gitCommit": "33b0a4038718d92d36a96d0f71c21cc31cf3b4f7",
+    "gitDirty": true,
+    "node": "v22.13.1"
+  },
+  "rules": [
+    {
+      "variant": "follow=must | trump=none",
+      "rules": {
+        "name": "tricks-3p [follow=must | trump=none]",
+        "players": 3,
+        "partnerships": false,
+        "suits": 4,
+        "ranks": 6,
+        "handSize": 6,
+        "trump": "none",
+        "mustFollow": true,
+        "scoring": "tricks",
+        "hands": 1
+      }
+    },
+    {
+      "variant": "follow=must | trump=fixed",
+      "rules": {
+        "name": "tricks-3p [follow=must | trump=fixed]",
+        "players": 3,
+        "partnerships": false,
+        "suits": 4,
+        "ranks": 6,
+        "handSize": 6,
+        "trump": "fixed",
+        "mustFollow": true,
+        "scoring": "tricks",
+        "hands": 1
+      }
+    },
+    {
+      "variant": "follow=free | trump=none",
+      "rules": {
+        "name": "tricks-3p [follow=free | trump=none]",
+        "players": 3,
+        "partnerships": false,
+        "suits": 4,
+        "ranks": 6,
+        "handSize": 6,
+        "trump": "none",
+        "mustFollow": false,
+        "scoring": "tricks",
+        "hands": 1
+      }
+    },
+    {
+      "variant": "follow=free | trump=fixed",
+      "rules": {
+        "name": "tricks-3p [follow=free | trump=fixed]",
+        "players": 3,
+        "partnerships": false,
+        "suits": 4,
+        "ranks": 6,
+        "handSize": 6,
+        "trump": "fixed",
+        "mustFollow": false,
+        "scoring": "tricks",
+        "hands": 1
+      }
+    }
+  ],
+  "status": "done",
+  "stages": [
+    {
+      "label": "self-play",
+      "games": 2400,
+      "startedAt": "2026-12-14T06:21:02.323Z"
+    },
+    {
+      "label": "skill",
+      "games": 1200,
+      "startedAt": "2026-12-14T06:21:10.812Z"
+    },
+    {
+      "label": "ladder",
+      "games": 4800,
+      "startedAt": "2026-12-14T06:21:15.002Z"
+    },
+    {
+      "label": "confirm",
+      "games": 4800,
+      "startedAt": "2026-12-14T06:21:29.366Z"
+    }
+  ],
+  "finishedAt": "2026-12-14T06:21:44.508Z",
+  "report": {
+    "brief": {
+      "$schema": "../schemas/brief.schema.json",
+      "name": "card-game",
+      "description": "A brief for card and dice games with any number of players: fair seats, real choices, skill that shows, and luck that doesn't pick every winner.",
+      "metrics": {
+        "firstSeatResult": {
+          "min": 0.45,
+          "max": 0.55,
+          "flag": "SEAT-BIAS",
+          "note": "0.5 = fair for any number of players"
+        },
+        "lastSeatResult": {
+          "min": 0.45,
+          "max": 0.55,
+          "flag": "LAST-SEAT-BIAS"
+        },
+        "drawRate": {
+          "max": 0.3,
+          "flag": "DRAWISH",
+          "note": "ties for first place count as draws"
+        },
+        "decisionDensity": {
+          "min": 0.5,
+          "flag": "FEW-CHOICES",
+          "note": "share of turns with more than one legal move"
+        },
+        "luckyWinRate": {
+          "max": 0.8,
+          "flag": "LUCK-DECIDES"
+        },
+        "earlyLeaderWins": {
+          "max": 0.8,
+          "flag": "RUNAWAY-LEADER"
+        },
+        "skill": {
+          "min": 0.6,
+          "flag": "LOW-SKILL-GRADIENT",
+          "note": "strong agent's mean result against weak opponents in the other seats"
+        }
+      }
+    },
+    "alpha": 0.05,
+    "baseline": "follow=must | trump=none",
+    "agents": [
+      "greedy",
+      "ismcts200"
+    ],
+    "variants": [
+      {
+        "variant": "follow=must | trump=none",
+        "labels": {
+          "follow": "must",
+          "trump": "none"
+        },
+        "isBaseline": true,
+        "conditions": [
+          {
+            "key": "greedy",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.5208333333333334,
+                "ci": [
+                  0.4772109684166809,
+                  0.5644556982499858
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.5141666666666667,
+                "ci": [
+                  0.473757692246679,
+                  0.5545756410866542
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.12,
+                "ci": [
+                  0.08795033863213894,
+                  0.16165866816614016
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 2.4605555555555525,
+                "ci": [
+                  2.43180879968408,
+                  2.489302311427025
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.6155555555555553,
+                "ci": [
+                  0.6064584704009045,
+                  0.6246526407102061
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.553030303030303,
+                "ci": [
+                  0.4927218626968191,
+                  0.611817536709397
+                ],
+                "n": 264
+              },
+              "luckyWinRate": {
+                "value": 0.6477272727272727,
+                "ci": [
+                  0.5883617655326115,
+                  0.7028551328132765
+                ],
+                "n": 264
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "firstSeatResult": {
+                  "value": 0.5225,
+                  "ci": [
+                    0.490413075680298,
+                    0.5545869243197019
+                  ],
+                  "n": 600
+                },
+                "lastSeatResult": {
+                  "value": 0.5108333333333334,
+                  "ci": [
+                    0.4823211988590482,
+                    0.5393454678076186
+                  ],
+                  "n": 600
+                },
+                "drawRate": {
+                  "value": 0.10833333333333334,
+                  "ci": [
+                    0.08591015644742284,
+                    0.13574002465967547
+                  ],
+                  "n": 600
+                },
+                "lengthMedian": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "lengthMean": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "branchingMean": {
+                  "value": 2.4456481481481487,
+                  "ci": [
+                    2.4257208426523604,
+                    2.465575453643937
+                  ],
+                  "n": 600
+                },
+                "leadChanges": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "decisionDensity": {
+                  "value": 0.6077777777777764,
+                  "ci": [
+                    0.6012494959655513,
+                    0.6143060595900015
+                  ],
+                  "n": 600
+                },
+                "earlyLeaderWins": {
+                  "value": 0.5850467289719626,
+                  "ci": [
+                    0.5428333896422369,
+                    0.6260474094645879
+                  ],
+                  "n": 535
+                },
+                "luckyWinRate": {
+                  "value": 0.6018691588785047,
+                  "ci": [
+                    0.559804225916051,
+                    0.6424815664206951
+                  ],
+                  "n": 535
+                }
+              }
+            }
+          },
+          {
+            "key": "ismcts200",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.6075,
+                "ci": [
+                  0.5641665783810179,
+                  0.6508334216189822
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.46416666666666667,
+                "ci": [
+                  0.4223641789602313,
+                  0.505969154373102
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.16666666666666666,
+                "ci": [
+                  0.1287647123620242,
+                  0.21299757430313287
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 2.5829629629629625,
+                "ci": [
+                  2.5497585307580373,
+                  2.6161673951678877
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.6114814814814818,
+                "ci": [
+                  0.6023850744294115,
+                  0.6205778885335522
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.636,
+                "ci": [
+                  0.5747152623980124,
+                  0.6931683311500901
+                ],
+                "n": 250
+              },
+              "luckyWinRate": {
+                "value": 0.64,
+                "ci": [
+                  0.5787938053589917,
+                  0.6969687174111138
+                ],
+                "n": 250
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "flag",
+                "side": "high",
+                "edge": 0.55,
+                "p": 0.004650855941512155,
+                "pAdj": 0.00930171188302431
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "firstSeatResult": {
+                  "value": 0.5979166666666667,
+                  "ci": [
+                    0.5664837259794105,
+                    0.6293496073539228
+                  ],
+                  "n": 600
+                },
+                "lastSeatResult": {
+                  "value": 0.4429166666666667,
+                  "ci": [
+                    0.41376908621147046,
+                    0.4720642471218629
+                  ],
+                  "n": 600
+                },
+                "drawRate": {
+                  "value": 0.15333333333333332,
+                  "ci": [
+                    0.1267154723585276,
+                    0.18436213474903174
+                  ],
+                  "n": 600
+                },
+                "lengthMedian": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "lengthMean": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "branchingMean": {
+                  "value": 2.5712962962962975,
+                  "ci": [
+                    2.5476981109987262,
+                    2.594894481593869
+                  ],
+                  "n": 600
+                },
+                "leadChanges": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "decisionDensity": {
+                  "value": 0.6086111111111095,
+                  "ci": [
+                    0.6022675055073946,
+                    0.6149547167148245
+                  ],
+                  "n": 600
+                },
+                "earlyLeaderWins": {
+                  "value": 0.6692913385826772,
+                  "ci": [
+                    0.6272423866268881,
+                    0.7087990762006742
+                  ],
+                  "n": 508
+                },
+                "luckyWinRate": {
+                  "value": 0.6377952755905512,
+                  "ci": [
+                    0.5951086728807101,
+                    0.6784134480254452
+                  ],
+                  "n": 508
+                }
+              }
+            }
+          },
+          {
+            "key": "ismcts200>random",
+            "kind": "skill",
+            "games": 300,
+            "estimates": {
+              "skill": {
+                "value": 0.6975,
+                "ci": [
+                  0.657232586046123,
+                  0.737767413953877
+                ],
+                "n": 300
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [],
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "skill": {
+                  "value": 0.68375,
+                  "ci": [
+                    0.6549813796235562,
+                    0.7125186203764438
+                  ],
+                  "n": 600
+                }
+              }
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "greedy",
+            "ismcts50",
+            "ismcts200",
+            "omni:ismcts200"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "greedy",
+              "elo": 18.404962626464453,
+              "ci": [
+                -8.076160176417481,
+                41.28016144667643
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts50",
+              "elo": 72.91733501940449,
+              "ci": [
+                48.03924550796407,
+                97.96458972699224
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts200",
+              "elo": 88.48697854095988,
+              "ci": [
+                64.80395413674422,
+                110.09904768171731
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "omni:ismcts200",
+              "elo": 146.8991555596999,
+              "ci": [
+                124.6749145083003,
+                170.14677522784393
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "greedy",
+              "score": 0.4620634920634919,
+              "ci": [
+                0.37542338720260066,
+                0.5510571984425952
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "greedy",
+              "higher": "ismcts50",
+              "score": 0.5491666666666666,
+              "ci": [
+                0.45999216397972165,
+                0.6352908426997784
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts50",
+              "higher": "ismcts200",
+              "score": 0.4670238095238096,
+              "ci": [
+                0.38016965639403216,
+                0.5559238233875139
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts200",
+              "higher": "omni:ismcts200",
+              "score": 0.551547619047619,
+              "ci": [
+                0.46234038541095024,
+                0.6375568104539977
+              ],
+              "games": 120,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 1,
+          "eloRange": 146.8991555596999,
+          "table": {
+            "agents": [
+              "random",
+              "greedy",
+              "ismcts50",
+              "ismcts200",
+              "omni:ismcts200"
+            ],
+            "points": [
+              [
+                0,
+                64.55238095238097,
+                45.63333333333333,
+                39.147619047619045,
+                35.70952380952381
+              ],
+              [
+                55.44761904761903,
+                0,
+                54.1,
+                50.95238095238095,
+                39.83809523809525
+              ],
+              [
+                74.36666666666666,
+                65.89999999999999,
+                0,
+                63.957142857142856,
+                42.3047619047619
+              ],
+              [
+                80.85238095238093,
+                69.04761904761905,
+                56.04285714285715,
+                0,
+                53.81428571428573
+              ],
+              [
+                84.29047619047613,
+                80.16190476190471,
+                77.69523809523804,
+                66.18571428571427,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                120,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                0,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                0,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                0,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                120,
+                0
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "variant": "follow=must | trump=fixed",
+        "labels": {
+          "follow": "must",
+          "trump": "fixed"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "greedy",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.49583333333333335,
+                "ci": [
+                  0.45245710574229303,
+                  0.5392095609243737
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.52,
+                "ci": [
+                  0.4782858632059504,
+                  0.5617141367940497
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.17,
+                "ci": [
+                  0.13172947235659208,
+                  0.21661519144191346
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 2.473518518518516,
+                "ci": [
+                  2.4438907635580023,
+                  2.5031462734790297
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.6159259259259262,
+                "ci": [
+                  0.606446961617114,
+                  0.6254048902347384
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.6144578313253012,
+                "ci": [
+                  0.5526987690618764,
+                  0.6727388171581127
+                ],
+                "n": 249
+              },
+              "luckyWinRate": {
+                "value": 0.642570281124498,
+                "ci": [
+                  0.5812916218014492,
+                  0.6995165996304671
+                ],
+                "n": 249
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstSeatResult",
+                "value": 0.49583333333333335,
+                "baseline": 0.5208333333333334,
+                "diff": -0.025000000000000022,
+                "ci": [
+                  -0.0865175409208733,
+                  0.03651754092087325
+                ],
+                "p": 0.4257292778275039,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lastSeatResult",
+                "value": 0.52,
+                "baseline": 0.5141666666666667,
+                "diff": 0.005833333333333357,
+                "ci": [
+                  -0.052243808660293545,
+                  0.06391047532696026
+                ],
+                "p": 0.8439335414274334,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.17,
+                "baseline": 0.12,
+                "diff": 0.05000000000000002,
+                "ci": [
+                  -0.006299566641434891,
+                  0.10629956664143492
+                ],
+                "p": 0.0817381413212106,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 36,
+                "baseline": 36,
+                "diff": 0,
+                "ci": [
+                  -1.600333298618343e-7,
+                  1.600333298618343e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 2.473518518518516,
+                "baseline": 2.4605555555555525,
+                "diff": 0.012962962962963509,
+                "ci": [
+                  -0.028318750145073797,
+                  0.054244676071000815
+                ],
+                "p": 0.5382482442919567,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "decisionDensity",
+                "value": 0.6159259259259262,
+                "baseline": 0.6155555555555553,
+                "diff": 0.00037037037037090936,
+                "ci": [
+                  -0.012767655458447704,
+                  0.013508396199189523
+                ],
+                "p": 0.9559361261147297,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "value": 0.6144578313253012,
+                "baseline": 0.553030303030303,
+                "diff": 0.0614275282949982,
+                "ci": [
+                  -0.023897038328086373,
+                  0.14675209491808278
+                ],
+                "p": 0.15822746832220846,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "luckyWinRate",
+                "value": 0.642570281124498,
+                "baseline": 0.6477272727272727,
+                "diff": -0.005156991602774719,
+                "ci": [
+                  -0.08816699539902413,
+                  0.0778530121934747
+                ],
+                "p": 0.9030851420613466,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            }
+          },
+          {
+            "key": "ismcts200",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.5133333333333333,
+                "ci": [
+                  0.4698267871419691,
+                  0.5568398795246975
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.4741666666666667,
+                "ci": [
+                  0.4308868120495137,
+                  0.5174465212838197
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.17333333333333334,
+                "ci": [
+                  0.13469996727082598,
+                  0.22022707366102798
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 2.515555555555557,
+                "ci": [
+                  2.4873034278400445,
+                  2.5438076832710697
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.6127777777777778,
+                "ci": [
+                  0.6036905058198759,
+                  0.6218650497356796
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.6129032258064516,
+                "ci": [
+                  0.5509977014341397,
+                  0.6713642911834422
+                ],
+                "n": 248
+              },
+              "luckyWinRate": {
+                "value": 0.6854838709677419,
+                "ci": [
+                  0.6252375126195273,
+                  0.7400714752522142
+                ],
+                "n": 248
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstSeatResult",
+                "value": 0.5133333333333333,
+                "baseline": 0.6075,
+                "diff": -0.09416666666666673,
+                "ci": [
+                  -0.15557191880937654,
+                  -0.03276141452395691
+                ],
+                "p": 0.0026497135727923116,
+                "pAdj": 0.10598854291169246,
+                "significant": false
+              },
+              {
+                "metric": "lastSeatResult",
+                "value": 0.4741666666666667,
+                "baseline": 0.46416666666666667,
+                "diff": 0.010000000000000009,
+                "ci": [
+                  -0.05017137021980284,
+                  0.07017137021980285
+                ],
+                "p": 0.7446240081843101,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.17333333333333334,
+                "baseline": 0.16666666666666666,
+                "diff": 0.006666666666666682,
+                "ci": [
+                  -0.053545170942988454,
+                  0.06687850427632182
+                ],
+                "p": 0.8281993856407657,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 36,
+                "baseline": 36,
+                "diff": 0,
+                "ci": [
+                  -1.600333298618343e-7,
+                  1.600333298618343e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 2.515555555555557,
+                "baseline": 2.5829629629629625,
+                "diff": -0.06740740740740536,
+                "ci": [
+                  -0.1110046210626967,
+                  -0.023810193752114017
+                ],
+                "p": 0.0024421565683288016,
+                "pAdj": 0.10012841930148086,
+                "significant": false
+              },
+              {
+                "metric": "decisionDensity",
+                "value": 0.6127777777777778,
+                "baseline": 0.6114814814814818,
+                "diff": 0.0012962962962959068,
+                "ci": [
+                  -0.011561508061129412,
+                  0.014154100653721226
+                ],
+                "p": 0.8433557318255707,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "value": 0.6129032258064516,
+                "baseline": 0.636,
+                "diff": -0.023096774193548386,
+                "ci": [
+                  -0.1083122196592801,
+                  0.06211867127218333
+                ],
+                "p": 0.5952538715577629,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "luckyWinRate",
+                "value": 0.6854838709677419,
+                "baseline": 0.64,
+                "diff": 0.04548387096774187,
+                "ci": [
+                  -0.03762933742296977,
+                  0.1285970793584535
+                ],
+                "p": 0.2834444331037185,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            }
+          },
+          {
+            "key": "ismcts200>random",
+            "kind": "skill",
+            "games": 300,
+            "estimates": {
+              "skill": {
+                "value": 0.66,
+                "ci": [
+                  0.6181244728148462,
+                  0.7018755271851539
+                ],
+                "n": 300
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.66,
+                "baseline": 0.6975,
+                "diff": -0.03749999999999998,
+                "ci": [
+                  -0.09559496022519892,
+                  0.02059496022519896
+                ],
+                "p": 0.20581053680528005,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "hands-played": 300
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "greedy",
+            "ismcts50",
+            "ismcts200",
+            "omni:ismcts200"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "greedy",
+              "elo": 27.366052091440956,
+              "ci": [
+                5.1797193221430415,
+                53.363674096188134
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts50",
+              "elo": 50.33541091099834,
+              "ci": [
+                26.988648443468477,
+                79.43722507808678
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts200",
+              "elo": 44.53255915060967,
+              "ci": [
+                24.56202167485656,
+                65.69901747016739
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "omni:ismcts200",
+              "elo": 91.15311046348828,
+              "ci": [
+                69.31412852910361,
+                112.62582499825056
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "greedy",
+              "score": 0.4971031746031746,
+              "ci": [
+                0.40913160448301217,
+                0.5852544653413596
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "greedy",
+              "higher": "ismcts50",
+              "score": 0.5349206349206348,
+              "ci": [
+                0.4459828855022504,
+                0.6216918892176527
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts50",
+              "higher": "ismcts200",
+              "score": 0.47789682539682526,
+              "ci": [
+                0.3906030259039432,
+                0.5665619178244814
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts200",
+              "higher": "omni:ismcts200",
+              "score": 0.5874206349206348,
+              "ci": [
+                0.49796002844850595,
+                0.6714576178105245
+              ],
+              "games": 120,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 1,
+          "eloRange": 91.15311046348828,
+          "table": {
+            "agents": [
+              "random",
+              "greedy",
+              "ismcts50",
+              "ismcts200",
+              "omni:ismcts200"
+            ],
+            "points": [
+              [
+                0,
+                60.347619047619055,
+                54.45714285714285,
+                44.60952380952381,
+                43.89523809523811
+              ],
+              [
+                59.65238095238095,
+                0,
+                55.80952380952382,
+                60.62857142857142,
+                50.699999999999996
+              ],
+              [
+                65.54285714285714,
+                64.19047619047618,
+                0,
+                62.65238095238096,
+                54.24761904761907
+              ],
+              [
+                75.39047619047616,
+                59.37142857142858,
+                57.347619047619034,
+                0,
+                49.50952380952382
+              ],
+              [
+                76.10476190476187,
+                69.29999999999998,
+                65.75238095238093,
+                70.49047619047617,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                120,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                0,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                0,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                0,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                120,
+                0
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=none",
+        "labels": {
+          "follow": "free",
+          "trump": "none"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "greedy",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.4716666666666667,
+                "ci": [
+                  0.42620453881558956,
+                  0.5171287945177439
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.565,
+                "ci": [
+                  0.5244692167307468,
+                  0.6055307832692531
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.07333333333333333,
+                "ci": [
+                  0.048923631132474436,
+                  0.10853209579892667
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 3.5,
+                "ci": [
+                  3.5,
+                  3.5
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.833333333333337,
+                "ci": [
+                  0.8333333333333366,
+                  0.8333333333333375
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.564748201438849,
+                "ci": [
+                  0.5059759054733943,
+                  0.621755415949703
+                ],
+                "n": 278
+              },
+              "luckyWinRate": {
+                "value": 0.5935251798561151,
+                "ci": [
+                  0.5348919752926742,
+                  0.6496088223184662
+                ],
+                "n": 278
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "watch",
+                "side": "high",
+                "edge": 0.55,
+                "p": 0.2341110615523896,
+                "pAdj": 0.2341110615523896
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstSeatResult",
+                "value": 0.4716666666666667,
+                "baseline": 0.5208333333333334,
+                "diff": -0.04916666666666669,
+                "ci": [
+                  -0.11217234728095155,
+                  0.013839013947618162
+                ],
+                "p": 0.12614263288666727,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lastSeatResult",
+                "value": 0.565,
+                "baseline": 0.5141666666666667,
+                "diff": 0.050833333333333286,
+                "ci": [
+                  -0.006399783007596409,
+                  0.10806644967426299
+                ],
+                "p": 0.08171266677797107,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.07333333333333333,
+                "baseline": 0.12,
+                "diff": -0.04666666666666666,
+                "ci": [
+                  -0.09388816219083654,
+                  0.0005548288575032076
+                ],
+                "p": 0.052748753753202315,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 36,
+                "baseline": 36,
+                "diff": 0,
+                "ci": [
+                  -1.600333298618343e-7,
+                  1.600333298618343e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 3.5,
+                "baseline": 2.4605555555555525,
+                "diff": 1.0394444444444475,
+                "ci": [
+                  1.010697688572975,
+                  1.06819120031592
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "decisionDensity",
+                "value": 0.833333333333337,
+                "baseline": 0.6155555555555553,
+                "diff": 0.21777777777778173,
+                "ci": [
+                  0.20868069262313094,
+                  0.22687486293243253
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "value": 0.564748201438849,
+                "baseline": 0.553030303030303,
+                "diff": 0.01171789840854598,
+                "ci": [
+                  -0.07206539213763107,
+                  0.09550118895472302
+                ],
+                "p": 0.7839888144761633,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "luckyWinRate",
+                "value": 0.5935251798561151,
+                "baseline": 0.6477272727272727,
+                "diff": -0.054202092871157626,
+                "ci": [
+                  -0.13592590092092527,
+                  0.02752171517861003
+                ],
+                "p": 0.193621439237043,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "firstSeatResult": {
+                  "value": 0.49166666666666664,
+                  "ci": [
+                    0.459349532768576,
+                    0.5239838005647572
+                  ],
+                  "n": 600
+                },
+                "lastSeatResult": {
+                  "value": 0.54875,
+                  "ci": [
+                    0.5208140878471272,
+                    0.5766859121528727
+                  ],
+                  "n": 600
+                },
+                "drawRate": {
+                  "value": 0.06833333333333333,
+                  "ci": [
+                    0.050767817082089134,
+                    0.09139131869126602
+                  ],
+                  "n": 600
+                },
+                "lengthMedian": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "lengthMean": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "branchingMean": {
+                  "value": 3.5,
+                  "ci": [
+                    3.5,
+                    3.5
+                  ],
+                  "n": 600
+                },
+                "leadChanges": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "decisionDensity": {
+                  "value": 0.833333333333326,
+                  "ci": [
+                    0.8333333333333255,
+                    0.8333333333333266
+                  ],
+                  "n": 600
+                },
+                "earlyLeaderWins": {
+                  "value": 0.5313059033989267,
+                  "ci": [
+                    0.4898648362294295,
+                    0.5723196220622107
+                  ],
+                  "n": 559
+                },
+                "luckyWinRate": {
+                  "value": 0.5742397137745975,
+                  "ci": [
+                    0.5328798482959785,
+                    0.6145861527956253
+                  ],
+                  "n": 559
+                }
+              }
+            }
+          },
+          {
+            "key": "ismcts200",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.5308333333333334,
+                "ci": [
+                  0.4885976718615056,
+                  0.5730689948051612
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.48333333333333334,
+                "ci": [
+                  0.4394738400988514,
+                  0.5271928265678153
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.22666666666666666,
+                "ci": [
+                  0.18291876819709538,
+                  0.2773263068683335
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 3.5,
+                "ci": [
+                  3.5,
+                  3.5
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.833333333333337,
+                "ci": [
+                  0.8333333333333366,
+                  0.8333333333333375
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.5474137931034483,
+                "ci": [
+                  0.4831103588201958,
+                  0.6101725904135272
+                ],
+                "n": 232
+              },
+              "luckyWinRate": {
+                "value": 0.5646551724137931,
+                "ci": [
+                  0.5003150330835157,
+                  0.6268889885988339
+                ],
+                "n": 232
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstSeatResult",
+                "value": 0.5308333333333334,
+                "baseline": 0.6075,
+                "diff": -0.07666666666666666,
+                "ci": [
+                  -0.13717812450046293,
+                  -0.016155208832870395
+                ],
+                "p": 0.013018031103719796,
+                "pAdj": 0.507703213045072,
+                "significant": false
+              },
+              {
+                "metric": "lastSeatResult",
+                "value": 0.48333333333333334,
+                "baseline": 0.46416666666666667,
+                "diff": 0.019166666666666665,
+                "ci": [
+                  -0.04142296219201053,
+                  0.07975629552534386
+                ],
+                "p": 0.5352457602234657,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.22666666666666666,
+                "baseline": 0.16666666666666666,
+                "diff": 0.06,
+                "ci": [
+                  -0.0035342940895327773,
+                  0.12353429408953277
+                ],
+                "p": 0.06417391187578181,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 36,
+                "baseline": 36,
+                "diff": 0,
+                "ci": [
+                  -1.600333298618343e-7,
+                  1.600333298618343e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 3.5,
+                "baseline": 2.5829629629629625,
+                "diff": 0.9170370370370375,
+                "ci": [
+                  0.8838326048321122,
+                  0.9502414692419628
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "decisionDensity",
+                "value": 0.833333333333337,
+                "baseline": 0.6114814814814818,
+                "diff": 0.2218518518518552,
+                "ci": [
+                  0.21275544479978475,
+                  0.23094825890392562
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "value": 0.5474137931034483,
+                "baseline": 0.636,
+                "diff": -0.08858620689655172,
+                "ci": [
+                  -0.17628945343736674,
+                  -0.0008829603557367199
+                ],
+                "p": 0.047733458702594156,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "luckyWinRate",
+                "value": 0.5646551724137931,
+                "baseline": 0.64,
+                "diff": -0.07534482758620686,
+                "ci": [
+                  -0.1627673267188976,
+                  0.012077671546483884
+                ],
+                "p": 0.09117716305501133,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "firstSeatResult": {
+                  "value": 0.5154166666666666,
+                  "ci": [
+                    0.4856006162747722,
+                    0.545232717058561
+                  ],
+                  "n": 600
+                },
+                "lastSeatResult": {
+                  "value": 0.4970833333333333,
+                  "ci": [
+                    0.46638194733065225,
+                    0.5277847193360143
+                  ],
+                  "n": 600
+                },
+                "drawRate": {
+                  "value": 0.215,
+                  "ci": [
+                    0.18399512525029846,
+                    0.24963117674678162
+                  ],
+                  "n": 600
+                },
+                "lengthMedian": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "lengthMean": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "branchingMean": {
+                  "value": 3.5,
+                  "ci": [
+                    3.5,
+                    3.5
+                  ],
+                  "n": 600
+                },
+                "leadChanges": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "decisionDensity": {
+                  "value": 0.833333333333326,
+                  "ci": [
+                    0.8333333333333255,
+                    0.8333333333333266
+                  ],
+                  "n": 600
+                },
+                "earlyLeaderWins": {
+                  "value": 0.5711252653927813,
+                  "ci": [
+                    0.5260304846912519,
+                    0.6150691999193635
+                  ],
+                  "n": 471
+                },
+                "luckyWinRate": {
+                  "value": 0.5902335456475584,
+                  "ci": [
+                    0.5452629351417526,
+                    0.6337441274239535
+                  ],
+                  "n": 471
+                }
+              }
+            }
+          },
+          {
+            "key": "ismcts200>random",
+            "kind": "skill",
+            "games": 300,
+            "estimates": {
+              "skill": {
+                "value": 0.8116666666666666,
+                "ci": [
+                  0.7773582136019943,
+                  0.845975119731339
+                ],
+                "n": 300
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.8116666666666666,
+                "baseline": 0.6975,
+                "diff": 0.11416666666666664,
+                "ci": [
+                  0.06126548919183429,
+                  0.167067844141499
+                ],
+                "p": 0.000023394808986942905,
+                "pAdj": 0.001005976786438545,
+                "significant": true
+              }
+            ],
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "skill": {
+                  "value": 0.8120833333333334,
+                  "ci": [
+                    0.7889363831733979,
+                    0.8352302834932689
+                  ],
+                  "n": 600
+                }
+              }
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "greedy",
+            "ismcts50",
+            "ismcts200",
+            "omni:ismcts200"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "greedy",
+              "elo": 90.30365146074567,
+              "ci": [
+                65.46115799407872,
+                120.51257549581993
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts50",
+              "elo": 163.0973533816787,
+              "ci": [
+                140.80604519650785,
+                185.81713184703761
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts200",
+              "elo": 174.41892844645022,
+              "ci": [
+                150.79158503308227,
+                200.79941547229916
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "omni:ismcts200",
+              "elo": 235.96612681388496,
+              "ci": [
+                214.37293188596772,
+                257.86165120112537
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "greedy",
+              "score": 0.5756746031746031,
+              "ci": [
+                0.48624710036095364,
+                0.6604072125832003
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "greedy",
+              "higher": "ismcts50",
+              "score": 0.5921428571428569,
+              "ci": [
+                0.5026827938681521,
+                0.6758863276086832
+              ],
+              "games": 120,
+              "distinct": true
+            },
+            {
+              "lower": "ismcts50",
+              "higher": "ismcts200",
+              "score": 0.4791269841269842,
+              "ci": [
+                0.3917859941927351,
+                0.5677629472815047
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts200",
+              "higher": "omni:ismcts200",
+              "score": 0.5732936507936508,
+              "ci": [
+                0.48387881252750636,
+                0.6581613112312
+              ],
+              "games": 120,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 2,
+          "eloRange": 235.96612681388496,
+          "table": {
+            "agents": [
+              "random",
+              "greedy",
+              "ismcts50",
+              "ismcts200",
+              "omni:ismcts200"
+            ],
+            "points": [
+              [
+                0,
+                50.91904761904763,
+                33.271428571428565,
+                26.36666666666665,
+                23.77142857142855
+              ],
+              [
+                69.08095238095237,
+                0,
+                48.94285714285716,
+                48.54761904761906,
+                37.97142857142859
+              ],
+              [
+                86.7285714285714,
+                71.05714285714282,
+                0,
+                62.50476190476191,
+                44.209523809523816
+              ],
+              [
+                93.63333333333328,
+                71.45238095238098,
+                57.4952380952381,
+                0,
+                51.20476190476191
+              ],
+              [
+                96.22857142857131,
+                82.0285714285714,
+                75.79047619047618,
+                68.79523809523809,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                120,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                0,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                0,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                0,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                120,
+                0
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=fixed",
+        "labels": {
+          "follow": "free",
+          "trump": "fixed"
+        },
+        "isBaseline": false,
+        "conditions": [
+          {
+            "key": "greedy",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.46416666666666667,
+                "ci": [
+                  0.41903871977688656,
+                  0.5092946135564468
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.5408333333333334,
+                "ci": [
+                  0.5011947909395136,
+                  0.5804718757271532
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.15666666666666668,
+                "ci": [
+                  0.11990622028482688,
+                  0.20210893498028493
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 3.5,
+                "ci": [
+                  3.5,
+                  3.5
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.833333333333337,
+                "ci": [
+                  0.8333333333333366,
+                  0.8333333333333375
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.6205533596837944,
+                "ci": [
+                  0.5593772767311628,
+                  0.678123190482871
+                ],
+                "n": 253
+              },
+              "luckyWinRate": {
+                "value": 0.6363636363636364,
+                "ci": [
+                  0.5754572178427687,
+                  0.6931908516288433
+                ],
+                "n": 253
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstSeatResult",
+                "value": 0.46416666666666667,
+                "baseline": 0.5208333333333334,
+                "diff": -0.0566666666666667,
+                "ci": [
+                  -0.1194316434563414,
+                  0.006098310123008002
+                ],
+                "p": 0.07679964612440116,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lastSeatResult",
+                "value": 0.5408333333333334,
+                "baseline": 0.5141666666666667,
+                "diff": 0.026666666666666727,
+                "ci": [
+                  -0.029938096885368956,
+                  0.08327143021870241
+                ],
+                "p": 0.3558187405229585,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.15666666666666668,
+                "baseline": 0.12,
+                "diff": 0.03666666666666668,
+                "ci": [
+                  -0.01859899422575255,
+                  0.09193232755908591
+                ],
+                "p": 0.19346899663608874,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 36,
+                "baseline": 36,
+                "diff": 0,
+                "ci": [
+                  -1.600333298618343e-7,
+                  1.600333298618343e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 3.5,
+                "baseline": 2.4605555555555525,
+                "diff": 1.0394444444444475,
+                "ci": [
+                  1.010697688572975,
+                  1.06819120031592
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "decisionDensity",
+                "value": 0.833333333333337,
+                "baseline": 0.6155555555555553,
+                "diff": 0.21777777777778173,
+                "ci": [
+                  0.20868069262313094,
+                  0.22687486293243253
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "value": 0.6205533596837944,
+                "baseline": 0.553030303030303,
+                "diff": 0.06752305665349145,
+                "ci": [
+                  -0.017330908213689045,
+                  0.15237702152067195
+                ],
+                "p": 0.11883510128309949,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "luckyWinRate",
+                "value": 0.6363636363636364,
+                "baseline": 0.6477272727272727,
+                "diff": -0.011363636363636354,
+                "ci": [
+                  -0.09419225964247219,
+                  0.07146498691519948
+                ],
+                "p": 0.7880057347113725,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "firstSeatResult": {
+                  "value": 0.435,
+                  "ci": [
+                    0.4039898528463892,
+                    0.4660101471536108
+                  ],
+                  "n": 600
+                },
+                "lastSeatResult": {
+                  "value": 0.5545833333333333,
+                  "ci": [
+                    0.5278422033057677,
+                    0.5813244633608989
+                  ],
+                  "n": 600
+                },
+                "drawRate": {
+                  "value": 0.175,
+                  "ci": [
+                    0.14669034716336243,
+                    0.20744490949997446
+                  ],
+                  "n": 600
+                },
+                "lengthMedian": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "lengthMean": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "branchingMean": {
+                  "value": 3.5,
+                  "ci": [
+                    3.5,
+                    3.5
+                  ],
+                  "n": 600
+                },
+                "leadChanges": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "decisionDensity": {
+                  "value": 0.833333333333326,
+                  "ci": [
+                    0.8333333333333255,
+                    0.8333333333333266
+                  ],
+                  "n": 600
+                },
+                "earlyLeaderWins": {
+                  "value": 0.5696969696969697,
+                  "ci": [
+                    0.5257075040234791,
+                    0.6126129568202037
+                  ],
+                  "n": 495
+                },
+                "luckyWinRate": {
+                  "value": 0.6080808080808081,
+                  "ci": [
+                    0.5643999749819786,
+                    0.6500969715437324
+                  ],
+                  "n": 495
+                }
+              }
+            }
+          },
+          {
+            "key": "ismcts200",
+            "kind": "self",
+            "games": 300,
+            "estimates": {
+              "firstPlayerShare": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "firstSeatResult": {
+                "value": 0.5108333333333334,
+                "ci": [
+                  0.4673486336744631,
+                  0.5543180329922036
+                ],
+                "n": 300
+              },
+              "lastSeatResult": {
+                "value": 0.5208333333333334,
+                "ci": [
+                  0.4796735457703984,
+                  0.5619931208962684
+                ],
+                "n": 300
+              },
+              "drawRate": {
+                "value": 0.20333333333333334,
+                "ci": [
+                  0.16167315823454487,
+                  0.25249527689744494
+                ],
+                "n": 300
+              },
+              "lengthMedian": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "lengthMean": {
+                "value": 36,
+                "ci": [
+                  36,
+                  36
+                ],
+                "n": 300
+              },
+              "branchingMean": {
+                "value": 3.5,
+                "ci": [
+                  3.5,
+                  3.5
+                ],
+                "n": 300
+              },
+              "leadChanges": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "comebackRate": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "mopUpFraction": {
+                "value": null,
+                "ci": [
+                  null,
+                  null
+                ],
+                "n": 0
+              },
+              "decisionDensity": {
+                "value": 0.833333333333337,
+                "ci": [
+                  0.8333333333333366,
+                  0.8333333333333375
+                ],
+                "n": 300
+              },
+              "earlyLeaderWins": {
+                "value": 0.5564853556485355,
+                "ci": [
+                  0.4931004609332195,
+                  0.6180831254045412
+                ],
+                "n": 239
+              },
+              "luckyWinRate": {
+                "value": 0.5815899581589958,
+                "ci": [
+                  0.5182412276233905,
+                  0.6423572859755975
+                ],
+                "n": 239
+              }
+            },
+            "checks": [
+              {
+                "metric": "firstSeatResult",
+                "flag": "SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "lastSeatResult",
+                "flag": "LAST-SEAT-BIAS",
+                "status": "in"
+              },
+              {
+                "metric": "drawRate",
+                "flag": "DRAWISH",
+                "status": "in"
+              },
+              {
+                "metric": "decisionDensity",
+                "flag": "FEW-CHOICES",
+                "status": "in"
+              },
+              {
+                "metric": "luckyWinRate",
+                "flag": "LUCK-DECIDES",
+                "status": "in"
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "flag": "RUNAWAY-LEADER",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "firstSeatResult",
+                "value": 0.5108333333333334,
+                "baseline": 0.6075,
+                "diff": -0.09666666666666668,
+                "ci": [
+                  -0.15805644214785425,
+                  -0.035276891185479116
+                ],
+                "p": 0.002026845482883788,
+                "pAdj": 0.08512751028111909,
+                "significant": false
+              },
+              {
+                "metric": "lastSeatResult",
+                "value": 0.5208333333333334,
+                "baseline": 0.46416666666666667,
+                "diff": 0.0566666666666667,
+                "ci": [
+                  -0.001998281050625411,
+                  0.11533161438395881
+                ],
+                "p": 0.05832618975509596,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "drawRate",
+                "value": 0.20333333333333334,
+                "baseline": 0.16666666666666666,
+                "diff": 0.03666666666666668,
+                "ci": [
+                  -0.025508296062217842,
+                  0.0988416293955512
+                ],
+                "p": 0.24773121041933832,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "lengthMean",
+                "value": 36,
+                "baseline": 36,
+                "diff": 0,
+                "ci": [
+                  -1.600333298618343e-7,
+                  1.600333298618343e-7
+                ],
+                "p": 0.9999999989999999,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "branchingMean",
+                "value": 3.5,
+                "baseline": 2.5829629629629625,
+                "diff": 0.9170370370370375,
+                "ci": [
+                  0.8838326048321122,
+                  0.9502414692419628
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "decisionDensity",
+                "value": 0.833333333333337,
+                "baseline": 0.6114814814814818,
+                "diff": 0.2218518518518552,
+                "ci": [
+                  0.21275544479978475,
+                  0.23094825890392562
+                ],
+                "p": 0,
+                "pAdj": 0,
+                "significant": true
+              },
+              {
+                "metric": "earlyLeaderWins",
+                "value": 0.5564853556485355,
+                "baseline": 0.636,
+                "diff": -0.07951464435146449,
+                "ci": [
+                  -0.16643681585438713,
+                  0.007407527151458149
+                ],
+                "p": 0.07297788209496114,
+                "pAdj": 1,
+                "significant": false
+              },
+              {
+                "metric": "luckyWinRate",
+                "value": 0.5815899581589958,
+                "baseline": 0.64,
+                "diff": -0.05841004184100418,
+                "ci": [
+                  -0.14491137527045123,
+                  0.028091291588442882
+                ],
+                "p": 0.1856724879283147,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "calibration": {
+              "signal": "none",
+              "a": 0,
+              "b": 1,
+              "points": 0,
+              "games": 0,
+              "brier": null,
+              "brierBase": null,
+              "bins": []
+            },
+            "reasons": {
+              "hands-played": 300
+            },
+            "confirmation": {
+              "games": 600,
+              "estimates": {
+                "firstPlayerShare": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "firstSeatResult": {
+                  "value": 0.495,
+                  "ci": [
+                    0.46503820016951913,
+                    0.5249617998304809
+                  ],
+                  "n": 600
+                },
+                "lastSeatResult": {
+                  "value": 0.5525,
+                  "ci": [
+                    0.5215750655735193,
+                    0.5834249344264807
+                  ],
+                  "n": 600
+                },
+                "drawRate": {
+                  "value": 0.17333333333333334,
+                  "ci": [
+                    0.14514750362346512,
+                    0.20567562615096585
+                  ],
+                  "n": 600
+                },
+                "lengthMedian": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "lengthMean": {
+                  "value": 36,
+                  "ci": [
+                    36,
+                    36
+                  ],
+                  "n": 600
+                },
+                "branchingMean": {
+                  "value": 3.5,
+                  "ci": [
+                    3.5,
+                    3.5
+                  ],
+                  "n": 600
+                },
+                "leadChanges": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "comebackRate": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "mopUpFraction": {
+                  "value": null,
+                  "ci": [
+                    null,
+                    null
+                  ],
+                  "n": 0
+                },
+                "decisionDensity": {
+                  "value": 0.833333333333326,
+                  "ci": [
+                    0.8333333333333255,
+                    0.8333333333333266
+                  ],
+                  "n": 600
+                },
+                "earlyLeaderWins": {
+                  "value": 0.5141129032258065,
+                  "ci": [
+                    0.4701878907766951,
+                    0.5578209824343382
+                  ],
+                  "n": 496
+                },
+                "luckyWinRate": {
+                  "value": 0.5463709677419355,
+                  "ci": [
+                    0.5023681623061048,
+                    0.5896609925301474
+                  ],
+                  "n": 496
+                }
+              }
+            }
+          },
+          {
+            "key": "ismcts200>random",
+            "kind": "skill",
+            "games": 300,
+            "estimates": {
+              "skill": {
+                "value": 0.7058333333333333,
+                "ci": [
+                  0.665770288859457,
+                  0.7458963778072096
+                ],
+                "n": 300
+              }
+            },
+            "checks": [
+              {
+                "metric": "skill",
+                "flag": "LOW-SKILL-GRADIENT",
+                "status": "in"
+              }
+            ],
+            "diffs": [
+              {
+                "metric": "skill",
+                "value": 0.7058333333333333,
+                "baseline": 0.6975,
+                "diff": 0.008333333333333304,
+                "ci": [
+                  -0.04846906238241694,
+                  0.06513572904908355
+                ],
+                "p": 0.7736939919555459,
+                "pAdj": 1,
+                "significant": false
+              }
+            ],
+            "reasons": {
+              "hands-played": 300
+            }
+          }
+        ],
+        "ladder": {
+          "agents": [
+            "random",
+            "greedy",
+            "ismcts50",
+            "ismcts200",
+            "omni:ismcts200"
+          ],
+          "elo": [
+            {
+              "agent": "random",
+              "elo": 0,
+              "ci": [
+                0,
+                0
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "greedy",
+              "elo": 80.9670027160715,
+              "ci": [
+                56.89385015045417,
+                107.08226916182846
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts50",
+              "elo": 66.87748652176779,
+              "ci": [
+                43.8070517825114,
+                88.92252162515106
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "ismcts200",
+              "elo": 74.76628483513569,
+              "ci": [
+                54.724748542476135,
+                97.74980908761006
+              ],
+              "lowerBound": false
+            },
+            {
+              "agent": "omni:ismcts200",
+              "elo": 126.73429198016521,
+              "ci": [
+                102.7276813018035,
+                153.72339902362006
+              ],
+              "lowerBound": false
+            }
+          ],
+          "steps": [
+            {
+              "lower": "random",
+              "higher": "greedy",
+              "score": 0.5764285714285714,
+              "ci": [
+                0.48699747516859637,
+                0.6611179976842829
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "greedy",
+              "higher": "ismcts50",
+              "score": 0.4591269841269841,
+              "ci": [
+                0.37261758556968944,
+                0.5481721667467875
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts50",
+              "higher": "ismcts200",
+              "score": 0.5292460317460317,
+              "ci": [
+                0.4404220431391878,
+                0.6162555806887311
+              ],
+              "games": 120,
+              "distinct": false
+            },
+            {
+              "lower": "ismcts200",
+              "higher": "omni:ismcts200",
+              "score": 0.5857142857142856,
+              "ci": [
+                0.4962554434913561,
+                0.6698553671847701
+              ],
+              "games": 120,
+              "distinct": false
+            }
+          ],
+          "monotonic": false,
+          "depth": 1,
+          "eloRange": 126.73429198016521,
+          "table": {
+            "agents": [
+              "random",
+              "greedy",
+              "ismcts50",
+              "ismcts200",
+              "omni:ismcts200"
+            ],
+            "points": [
+              [
+                0,
+                50.82857142857143,
+                48.70476190476192,
+                42.833333333333336,
+                38.31904761904762
+              ],
+              [
+                69.17142857142856,
+                0,
+                64.9047619047619,
+                66.25714285714285,
+                49.123809523809534
+              ],
+              [
+                71.29523809523809,
+                55.095238095238095,
+                0,
+                56.490476190476194,
+                54.47619047619048
+              ],
+              [
+                77.16666666666663,
+                53.74285714285715,
+                63.5095238095238,
+                0,
+                49.71428571428573
+              ],
+              [
+                81.68095238095233,
+                70.87619047619046,
+                65.52380952380952,
+                70.28571428571428,
+                0
+              ]
+            ],
+            "games": [
+              [
+                0,
+                120,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                0,
+                120,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                0,
+                120,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                0,
+                120
+              ],
+              [
+                120,
+                120,
+                120,
+                120,
+                0
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "variant": "follow=must | trump=none",
+        "condition": "ismcts200",
+        "kind": "brief",
+        "metric": "firstSeatResult",
+        "label": "SEAT-BIAS (high)",
+        "direction": "high",
+        "sweep": {
+          "value": 0.6075,
+          "reference": 0.55,
+          "pAdj": 0.00930171188302431
+        },
+        "confirmation": {
+          "value": 0.5979166666666667,
+          "reference": 0.55,
+          "p": 0.001404842039076093,
+          "pAdj": 0.001404842039076093,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "only ismcts200",
+        "byStrength": {
+          "greedy": {
+            "value": 0.5208333333333334,
+            "reference": 0.55,
+            "status": "in band"
+          },
+          "ismcts200": {
+            "value": 0.6075,
+            "reference": 0.55,
+            "status": "flag high"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=none",
+        "condition": "greedy",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 3.5,
+          "reference": 2.4605555555555525,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 3.5,
+          "reference": 2.4456481481481487,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 3.5,
+            "reference": 2.4605555555555525,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 3.5,
+            "reference": 2.5829629629629625,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=none",
+        "condition": "greedy",
+        "kind": "baseline",
+        "metric": "decisionDensity",
+        "label": "decisionDensity higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.833333333333337,
+          "reference": 0.6155555555555553,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.833333333333326,
+          "reference": 0.6077777777777764,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 0.833333333333337,
+            "reference": 0.6155555555555553,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 0.833333333333337,
+            "reference": 0.6114814814814818,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=none",
+        "condition": "ismcts200",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 3.5,
+          "reference": 2.5829629629629625,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 3.5,
+          "reference": 2.5712962962962975,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 3.5,
+            "reference": 2.4605555555555525,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 3.5,
+            "reference": 2.5829629629629625,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=none",
+        "condition": "ismcts200",
+        "kind": "baseline",
+        "metric": "decisionDensity",
+        "label": "decisionDensity higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.833333333333337,
+          "reference": 0.6114814814814818,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.833333333333326,
+          "reference": 0.6086111111111095,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 0.833333333333337,
+            "reference": 0.6155555555555553,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 0.833333333333337,
+            "reference": 0.6114814814814818,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=none",
+        "condition": "ismcts200>random",
+        "kind": "baseline",
+        "metric": "skill",
+        "label": "skill higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.8116666666666666,
+          "reference": 0.6975,
+          "pAdj": 0.001005976786438545
+        },
+        "confirmation": {
+          "value": 0.8120833333333334,
+          "reference": 0.68375,
+          "p": 4.837241718291807e-12,
+          "pAdj": 9.674483436583614e-12,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "n/a"
+      },
+      {
+        "variant": "follow=free | trump=fixed",
+        "condition": "greedy",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 3.5,
+          "reference": 2.4605555555555525,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 3.5,
+          "reference": 2.4456481481481487,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 3.5,
+            "reference": 2.4605555555555525,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 3.5,
+            "reference": 2.5829629629629625,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=fixed",
+        "condition": "greedy",
+        "kind": "baseline",
+        "metric": "decisionDensity",
+        "label": "decisionDensity higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.833333333333337,
+          "reference": 0.6155555555555553,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.833333333333326,
+          "reference": 0.6077777777777764,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 0.833333333333337,
+            "reference": 0.6155555555555553,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 0.833333333333337,
+            "reference": 0.6114814814814818,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=fixed",
+        "condition": "ismcts200",
+        "kind": "baseline",
+        "metric": "branchingMean",
+        "label": "branchingMean higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 3.5,
+          "reference": 2.5829629629629625,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 3.5,
+          "reference": 2.5712962962962975,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 3.5,
+            "reference": 2.4605555555555525,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 3.5,
+            "reference": 2.5829629629629625,
+            "status": "significant higher"
+          }
+        }
+      },
+      {
+        "variant": "follow=free | trump=fixed",
+        "condition": "ismcts200",
+        "kind": "baseline",
+        "metric": "decisionDensity",
+        "label": "decisionDensity higher than baseline",
+        "direction": "high",
+        "sweep": {
+          "value": 0.833333333333337,
+          "reference": 0.6114814814814818,
+          "pAdj": 0
+        },
+        "confirmation": {
+          "value": 0.833333333333326,
+          "reference": 0.6086111111111095,
+          "p": 0,
+          "pAdj": 0,
+          "games": 600
+        },
+        "status": "confirmed",
+        "scope": "all strengths",
+        "byStrength": {
+          "greedy": {
+            "value": 0.833333333333337,
+            "reference": 0.6155555555555553,
+            "status": "significant higher"
+          },
+          "ismcts200": {
+            "value": 0.833333333333337,
+            "reference": 0.6114814814814818,
+            "status": "significant higher"
+          }
+        }
+      }
+    ],
+    "pendingConfirmations": []
+  }
+}

@@ -7,7 +7,8 @@ import { MINI6, withRules } from "../../src/games/chesslike/rules.js";
 import { parseBetza } from "../../src/games/chesslike/betza.js";
 import { estimateValue } from "../../src/games/chesslike/chesslike.js";
 import { runJobs } from "../../src/node/pool.js";
-import { selfPlayMetrics, wilson } from "../../src/sim/metrics.js";
+import { selfPlayMetrics } from "../../src/analysis/metrics.js";
+import { wilson } from "../../src/analysis/stats.js";
 
 const est = (b: string) => estimateValue(parseBetza(b), 6, 6);
 const swap = (betza: string) =>

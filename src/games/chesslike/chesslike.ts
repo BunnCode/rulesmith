@@ -1,4 +1,4 @@
-import { drawOutcome, winOutcome, type Game, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
+import { drawOutcome, winOutcome, type Game, type GridView, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
 import { parseBetza, type MoveRule } from "./betza.js";
 import type { ChesslikeRules } from "./rules.js";
 
@@ -338,6 +338,19 @@ export class Chesslike implements Game<CState, CMove> {
     const cap = s.board[m.to] !== 0 ? "x" : "-";
     const promo = m.promo >= 0 ? "=" + this.types[m.promo].symbol : "";
     return `${t.symbol}${this.squareName(m.from)}${cap}${this.squareName(m.to)}${promo}`;
+  }
+
+  view(s: CState, lastMove?: CMove): GridView {
+    const cells = Array.from(s.board, (v) => {
+      if (v === 0) return null;
+      const t = this.types[Math.abs(v) - 1];
+      return { glyph: t.symbol, owner: this.owner(v), ...(t.royal ? { royal: true } : {}) };
+    });
+    return {
+      kind: "grid", width: this.w, height: this.h, cells,
+      marks: lastMove ? [{ cell: lastMove.from, kind: "from" }, { cell: lastMove.to, kind: "to" }] : undefined,
+      legend: Object.fromEntries(this.types.map((t) => [t.symbol, t.name])),
+    };
   }
 
   render(s: CState): string {

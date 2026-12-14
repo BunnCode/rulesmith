@@ -66,10 +66,85 @@ export interface Game<S, M, Obs = S> {
   /** Feature vector from p's point of view, for learned evaluators (e.g. piece values). */
   features?(s: S, p: PlayerId): number[];
   moveHints?(s: S, m: M): MoveHints;
+  /**
+   * Identifies a position for transposition tables and exact solving: two states with the
+   * same key must have the same future (legal moves, outcomes, values). Optional.
+   */
+  stateKey?(s: S): string;
 
+  /**
+   * Must be unique among the legal moves (or chance outcomes) of a state: saved games are
+   * replayed by matching these strings (see src/sim/replay.ts).
+   */
   moveToString(s: S, m: M): string;
   render?(s: S): string;
+  /** What to draw for this state, as plain data (the dashboard draws it with no family code). */
+  view?(s: S, lastMove?: M): GameView;
 }
+
+/** A piece (or token) on a board cell. */
+export interface ViewPiece {
+  /** One or two characters drawn on the piece. */
+  glyph: string;
+  owner: PlayerId;
+  /** Drawn with an emphasis ring (royal pieces). */
+  royal?: boolean;
+}
+
+/** A rectangular board. Cells are row-major from y = 0, the bottom row (player 0's side). */
+export interface GridView {
+  kind: "grid";
+  width: number;
+  height: number;
+  cells: (ViewPiece | null)[];
+  /** Highlighted cells, e.g. the last move. */
+  marks?: { cell: number; kind: "from" | "to" }[];
+  /** Column and row labels (defaults: a, b, c… and 1, 2, 3…). */
+  files?: string[];
+  ranks?: string[];
+  /** Glyph -> name, for tooltips. */
+  legend?: Record<string, string>;
+}
+
+/** Fallback for families without a structured view: their `render()` text. */
+export interface TextView {
+  kind: "text";
+  text: string;
+}
+
+/**
+ * A race track: cells 1..length in order, with each player's tokens waiting at the start
+ * and those already finished. Optional dice show the current roll.
+ */
+export interface TrackView {
+  kind: "track";
+  length: number;
+  /** Tokens per cell (index 0 = cell 1): [{ owner, count }], at most one entry per owner. */
+  cells: { owner: PlayerId; count: number }[][];
+  /** Per player: tokens not yet on the track, and tokens finished. */
+  start: number[];
+  finished: number[];
+  /** Cells (1-based) drawn as safe. */
+  safe?: number[];
+  /** Dice still to use this turn, and who rolled them. */
+  dice?: { values: number[]; player: PlayerId };
+  /** Highlighted cells (1-based; 0 = start, length + 1 = finish), e.g. the last move. */
+  marks?: { cell: number; kind: "from" | "to" }[];
+}
+
+/**
+ * Cards in named zones (hands, the table, tricks won…). Face-down cards are `null`.
+ * `owner` colours a zone; zones without one are shared.
+ */
+export interface ZonesView {
+  kind: "zones";
+  zones: { name: string; owner?: PlayerId; cards: (string | null)[]; marks?: number[] }[];
+  /** Short status lines (trump, scores, who leads). */
+  info?: string[];
+}
+
+/** Display data for one state. New families add kinds here. */
+export type GameView = GridView | TrackView | ZonesView | TextView;
 
 export type AnyGame = Game<any, any, any>;
 

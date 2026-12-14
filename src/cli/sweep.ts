@@ -1,122 +1,114 @@
 /**
- * Run an experiment: every variant gets self-play (balance/feel metrics)
- * and an optional strong-vs-weak skill test. Results go to results/.
+ * Run an experiment: self-play for every variant at every configured strength (adaptive
+ * if asked), skill test and agent ladder if configured, design-brief checks and
+ * baseline comparisons with Holm correction, then automatic confirmation runs on fresh
+ * seeds. Results go to results/, written live (watch with `npm run dashboard`):
+ *   <run>.json           header at start (status "running", stages so far); full report at the end
+ *   <run>.records.jsonl  one line per game, appended as each game finishes
+ *   <run>.csv            summary table, at the end
+ *   <run>.live.json      games in progress (dashboard "now playing"), rewritten a few times a
+ *                        second while the sweep runs and deleted at the end. --watch 0 turns
+ *                        this off (workers then skip per-ply reporting); results are identical.
  *
  *   npm run sweep -- --exp mini6-rules                 (experiments/mini6-rules.json)
  *   npm run sweep -- --exp path/to/my-exp.json --games 400 --seed 5000
+ *   npm run sweep -- --exp mini6-rules --brief my-brief --no-confirm 1
+ *   npm run sweep -- --exp mini6-rules --watch 0       (no live boards)
  */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { execSync } from "node:child_process";
-import { expandVariants } from "../experiments/experiment.js";
-import { listExperiments, loadExperiment } from "../node/experiments.js";
-import { runJobs, type Job } from "../node/pool.js";
-import { selfPlayMetrics, skillScore } from "../sim/metrics.js";
-import { diagnose } from "../sim/diagnose.js";
+import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { expandVariants, selfPlayAgents } from "../experiments/experiment.js";
+import { runExperiment } from "../experiments/driver.js";
+import type { SweepReport } from "../analysis/report.js";
+import { listExperiments, loadBrief, loadExperiment } from "../node/experiments.js";
+import { runJobs } from "../node/pool.js";
+import type { LiveGame } from "../node/live.js";
 import { parseArgs } from "./args.js";
+import { printFindings, printLadders, printReport, provenance, reportCsv } from "./report-print.js";
 
-const args = parseArgs(process.argv.slice(2), { exp: "", games: "", seed: "1000", threads: "" });
+const args = parseArgs(process.argv.slice(2), { exp: "", games: "", seed: "1000", threads: "", brief: "", "no-confirm": "", watch: "1" });
 if (!args.exp) {
   console.log("Experiments:\n" + listExperiments().map((n) => `  ${n}: ${loadExperiment(n).exp.description}`).join("\n"));
   process.exit(0);
 }
 const { exp, raw: rawExperiment } = loadExperiment(args.exp);
-const selfGames = Number(args.games || exp.selfPlay.games);
-const seed0 = Number(args.seed);
+if (args["no-confirm"]) exp.confirm.enabled = false;
+const brief = loadBrief(args.brief || (exp.brief as string | object));
+const seed = Number(args.seed);
 const variants = expandVariants(exp);
+const threads = args.threads ? Number(args.threads) : undefined;
+const watch = args.watch !== "0" && args.watch !== "false";
 
-// Build every game as an independent job so all cores stay busy.
-interface Tag { v: number; kind: "self" | "skill" }
-const jobs: Job[] = [];
-const tags: Tag[] = [];
-variants.forEach((v, vi) => {
-  for (let g = 0; g < selfGames; g++) {
-    jobs.push({ family: exp.family, rules: v.rules, agents: [exp.selfPlay.agent, exp.selfPlay.agent], seed: seed0 + g });
-    tags.push({ v: vi, kind: "self" });
-  }
-  if (exp.skill) {
-    for (let g = 0; g < exp.skill.games; g++) {
-      const pair = g % 2 === 0 ? [exp.skill.strong, exp.skill.weak] : [exp.skill.weak, exp.skill.strong];
-      jobs.push({ family: exp.family, rules: v.rules, agents: pair, seed: seed0 + 100000 + g });
-      tags.push({ v: vi, kind: "skill" });
-    }
-  }
-});
-
-console.log(`${exp.name}: ${exp.description}`);
-console.log(`${variants.length} variants, ${jobs.length} games`);
-const t0 = performance.now();
-const records = await runJobs(jobs, (d, t) => {
-  if (d % 50 === 0 || d === t) process.stdout.write(process.stdout.isTTY ? `\r  ${d}/${t} games` : (d === t ? `  ${t} games done` : ""));
-}, args.threads ? Number(args.threads) : undefined);
-console.log(`  (${((performance.now() - t0) / 1000).toFixed(1)}s)\n`);
-
-const rows = variants.map((v, vi) => {
-  const self = records.filter((_, i) => tags[i].v === vi && tags[i].kind === "self");
-  const skillRecs = records.filter((_, i) => tags[i].v === vi && tags[i].kind === "skill");
-  const m = selfPlayMetrics(self);
-  const skill = exp.skill ? skillScore(skillRecs, exp.skill.strong).score : undefined;
-  return { variant: v.name, labels: v.labels, metrics: m, skill, flags: diagnose(m, skill) };
-});
-
-// Console table
-const pct = (x: number) => (x * 100).toFixed(0).padStart(3) + "%";
-const nameW = Math.max(...rows.map((r) => r.variant.length), 7);
-console.log(
-  "variant".padEnd(nameW) + "   P1win  P2win  draw  1st-share  len(med)  branch  leadchg  mopup  skill  flags",
-);
-for (const r of rows) {
-  const m = r.metrics;
-  console.log(
-    r.variant.padEnd(nameW) +
-    `   ${pct(m.seat0WinRate)}   ${pct(m.seat1WinRate)}  ${pct(m.drawRate)}     ${pct(m.firstPlayerShare)}` +
-    `     ${String(Math.round(m.lengthMedian)).padStart(4)}    ${m.branchingMean.toFixed(1).padStart(5)}` +
-    `     ${m.leadChangesMean.toFixed(2)}   ${pct(m.mopUpFraction)}   ${r.skill === undefined ? "  -" : pct(r.skill)}` +
-    `  ${r.flags.map((f) => f.flag).join(" ")}`,
-  );
-}
-
-// Files
 mkdirSync("results", { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const base = `results/${exp.name}-${stamp}`;
-writeFileSync(`${base}.json`, JSON.stringify({
-  experiment: exp.name, description: exp.description, family: exp.family, selfPlayAgent: exp.selfPlay.agent,
-  selfPlayGames: selfGames, skill: exp.skill, seed: seed0,
+const stages: { label: string; games: number; startedAt: string }[] = [];
+const header = {
+  format: 2,
+  experiment: exp.name, description: exp.description, family: exp.family, seed,
+  gamesOverride: args.games ? Number(args.games) : undefined,
   /** The experiment exactly as written, so the run can be repeated or edited later. */
   definition: rawExperiment,
+  /** Effective settings that override the definition (CLI flags). */
+  overrides: { confirmEnabled: exp.confirm.enabled },
+  /** Whether games in progress are written to <run>.live.json (sweep --watch). */
+  watch,
+  brief,
   provenance: provenance(),
-  variants: rows.map((r, i) => ({ ...r, rules: variants[i].rules })),
-}, null, 2));
-// Raw games, one per line: enough to replay any game or recompute new metrics later.
-writeFileSync(`${base}.records.jsonl`, records.map((r, i) => JSON.stringify({
-  variant: tags[i].v, kind: tags[i].kind, ...r,
-  evalTrace: r.evalTrace.map((e) => e.map((v) => Math.round(v * 1000) / 1000)),
-  searchTrace: r.searchTrace.map((v) => (v === null ? null : Math.round(v * 1000) / 1000)),
-})).join("\n") + "\n");
-const csvHead = [...exp.axes.map((a) => a.name), "p1_win", "p2_win", "draw", "first_share", "len_mean",
-  "len_median", "branching", "lead_changes", "comeback_rate", "mopup", "skill", "flags"];
-const csv = [csvHead.join(",")].concat(rows.map((r) => {
-  const m = r.metrics;
-  return [...exp.axes.map((a) => JSON.stringify(r.labels[a.name])), m.seat0WinRate, m.seat1WinRate, m.drawRate,
-    m.firstPlayerShare, m.lengthMean, m.lengthMedian, m.branchingMean, m.leadChangesMean, m.comebackRate,
-    m.mopUpFraction, r.skill ?? "", JSON.stringify(r.flags.map((f) => f.flag).join(" "))].join(",");
-}));
-writeFileSync(`${base}.csv`, csv.join("\n"));
-console.log(`\nSaved ${base}.json, .csv and .records.jsonl`);
-for (const r of rows.filter((r) => r.flags.length)) {
-  console.log(`  ${r.variant}: ${r.flags.map((f) => `${f.flag} (${f.detail})`).join("; ")}`);
-}
+  rules: variants.map((v) => ({ variant: v.name, rules: v.rules })),
+};
+const writeJson = (status: "running" | "done", report?: SweepReport) =>
+  writeFileSync(`${base}.json`, JSON.stringify({ ...header, status, stages, finishedAt: status === "done" ? new Date().toISOString() : undefined, report }, null, 2));
+writeFileSync(`${base}.records.jsonl`, "");
+writeJson("running");
 
-/** Which code produced these results, so old runs stay interpretable after the engine changes. */
-function provenance() {
-  const git = (cmd: string) => {
-    try { return execSync(`git ${cmd}`, { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); }
-    catch { return null; }
-  };
-  return {
-    createdAt: new Date().toISOString(),
-    gitCommit: git("rev-parse HEAD"),
-    gitDirty: (git("status --porcelain") ?? "") !== "",
-    node: process.version,
-  };
-}
+console.log(`${exp.name}: ${exp.description}`);
+console.log(`${variants.length} variants × self-play [${selfPlayAgents(exp).join(", ")}]` +
+  `${exp.skill ? `, skill ${exp.skill.strong} vs ${exp.skill.weak}` : ""}${exp.ladder ? `, ladder [${exp.ladder.agents.join(", ")}]` : ""}`);
+console.log(`writing ${base}.* live (watch with: npm run dashboard)`);
+// Games in progress, one per worker slot, written to <run>.live.json at most 4 times a second.
+const livePath = `${base}.live.json`;
+const live = new Map<number, { job: { variant: string; kind: string; agents: string[]; seed: number }; stage: string; game: LiveGame }>();
+let liveDirty = false;
+const liveTimer = watch ? setInterval(() => {
+  if (!liveDirty) return;
+  liveDirty = false;
+  const games = [...live.entries()].sort((a, b) => a[0] - b[0]).map(([worker, g]) => ({ worker, ...g }));
+  try { writeFileSync(livePath, JSON.stringify({ updatedAt: Date.now(), games })); } catch { /* reader has it open: next tick */ }
+}, 250) : undefined;
+
+const t0 = performance.now();
+const { report } = await runExperiment(exp, variants, brief, async (jobs, label, onRecord) => {
+  const t = performance.now();
+  const out = await runJobs(jobs, (d, n, i, r) => {
+    onRecord?.(i, r);
+    if (process.stdout.isTTY && (d % 25 === 0 || d === n)) process.stdout.write(`\r  ${label}: ${d}/${n} games`);
+  }, threads, watch ? (worker, i, game) => {
+    const j = jobs[i];
+    live.set(worker, {
+      job: { variant: variants[j.meta?.variant ?? -1]?.name ?? "?", kind: j.meta?.kind ?? "?", agents: j.agents, seed: j.seed },
+      stage: label, game,
+    });
+    liveDirty = true;
+  } : undefined);
+  live.clear();
+  liveDirty = true;
+  if (process.stdout.isTTY) process.stdout.write("\r");
+  console.log(`  ${label}: ${jobs.length} games (${((performance.now() - t) / 1000).toFixed(1)}s)`);
+  return out;
+}, {
+  seed, games: args.games ? Number(args.games) : undefined, log: (m) => console.log("  " + m),
+  onStage: (label, games) => { stages.push({ label, games, startedAt: new Date().toISOString() }); writeJson("running"); },
+  // Raw games, one per line, as they finish: enough to replay any game or recompute metrics later.
+  onGame: (r) => appendFileSync(`${base}.records.jsonl`, JSON.stringify(r) + "\n"),
+});
+console.log(`  total ${((performance.now() - t0) / 1000).toFixed(1)}s\n`);
+if (liveTimer) clearInterval(liveTimer);
+try { if (existsSync(livePath)) unlinkSync(livePath); } catch { /* the dashboard ignores stale files */ }
+
+printReport(report);
+printLadders(report);
+printFindings(report);
+
+writeJson("done", report);
+writeFileSync(`${base}.csv`, reportCsv(report, exp.axes.map((a) => a.name)));
+console.log(`\nSaved ${base}.json, .csv and .records.jsonl`);

@@ -19,6 +19,9 @@
       ]
     }
   ],
-  "selfPlay": { "agent": "ab2", "games": 200 },
+  "selfPlay": {
+    "agent": "ab2", "games": 200,
+    "adaptive": { "metric": "firstPlayerShare", "halfWidth": 0.04, "maxGames": 1000, "batch": 200 }
+  },
   "skill": { "strong": "ab3", "weak": "ab2", "games": 60 }
 }

@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "tricks-rules",
+  "description": "Three-player trick-taking with a 24-card deck: how do follow-suit and a trump suit change seat fairness, choice, luck and how much skill matters?",
+  "family": "tricks",
+  "base": "three",
+  "axes": [
+    {
+      "name": "follow",
+      "values": [
+        { "label": "must", "set": { "mustFollow": true } },
+        { "label": "free", "set": { "mustFollow": false } }
+      ]
+    },
+    {
+      "name": "trump",
+      "values": [
+        { "label": "none", "set": { "trump": "none" } },
+        { "label": "fixed", "set": { "trump": "fixed" } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["greedy", "ismcts200"], "games": 300 },
+  "skill": { "strong": "ismcts200", "weak": "random", "games": 300 },
+  "ladder": { "agents": ["random", "greedy", "ismcts50", "ismcts200", "omni:ismcts200"], "games": 120 },
+  "brief": "card-game"
+}

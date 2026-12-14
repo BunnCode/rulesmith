@@ -2,6 +2,7 @@ import {
   chanceDistribution, results, sampleChance, type AnyGame, type Game, type PlayerId,
 } from "../core/game.js";
 import { pick, shuffle, type Rng } from "../core/rng.js";
+import { perfectAgent } from "./solver.js";
 
 /**
  * Agents are ruleset-agnostic: they only use the Game interface. Graded strength
@@ -72,10 +73,27 @@ export const greedyAgent: Agent = simpleAgent("greedy", (game, s, seat, rng) => 
 });
 
 /** Heuristic leaves are scaled into ±0.91 so proven results (≈ ±1) always rank above them. */
+/** Alpha-beta expands at most this many consecutive chance plies on a path (dice: 1 per roll). */
+const MAX_CHANCE_CHAIN = 2;
 const HEURISTIC_SHRINK = 0.9;
 
 /**
- * Two-player alpha-beta (expectimax at chance nodes) to a fixed depth of player decisions.
+ * The two sides of a game for two-sided search: player p's side index (two players, or
+ * two teams). Throws for free-for-all games with three or more sides.
+ */
+function twoSides(game: AnyGame): (p: PlayerId) => number {
+  if (game.numPlayers === 2 && !game.teams) return (p) => p;
+  if (game.teams?.length === 2) {
+    const side = new Map<PlayerId, number>();
+    game.teams.forEach((t, i) => t.forEach((p) => side.set(p, i)));
+    return (p) => side.get(p)!;
+  }
+  throw new Error(`${game.name}: alpha-beta needs two sides (2 players or 2 teams); use mcts or ismcts`);
+}
+
+/**
+ * Two-sided alpha-beta (expectimax at chance nodes) to a fixed depth of player decisions.
+ * Two players, or two teams (a player maximises for their whole team).
  * Values are from the root player's view in [-1, 1]: proven results are ±(1 - ply/10⁴)
  * (faster wins score higher) and heuristic leaves are shrunk into ±0.91, so a proven
  * result always outranks a heuristic one and expectations over chance stay meaningful.
@@ -84,7 +102,7 @@ const HEURISTIC_SHRINK = 0.9;
  */
 export function alphaBetaAgent(depth: number, noise = 0.02): Agent {
   return simpleAgent(`ab${depth}`, (game, state, me, rng) => {
-    if (game.numPlayers !== 2) throw new Error("alphaBetaAgent supports 2-player games only");
+    const side = twoSides(game);
     const hints = game.moveHints?.bind(game);
     const ordered = (s: any): any[] => {
       const moves = game.legalMoves(s);
@@ -94,21 +112,25 @@ export function alphaBetaAgent(depth: number, noise = 0.02): Agent {
     };
     const leaf = (s: any, n: number) => HEURISTIC_SHRINK * (2 * stateValue(game, s, me) - 1 + n);
 
-    const search = (s: any, d: number, alpha: number, beta: number, ply: number): number => {
+    // `chain` = consecutive chance plies just above this node on the search path.
+    const search = (s: any, d: number, alpha: number, beta: number, ply: number, chain = 0): number => {
       const actor = game.actor(s);
       if (actor === null) return (2 * results(game.outcome(s)!, game.teams)[me] - 1) * (1 - ply * 1e-4);
       if (actor === "chance") {
-        // Plain expectimax: chance nodes don't consume depth (even at the horizon) and aren't pruned.
+        // Plain expectimax: chance nodes don't consume depth (even at the horizon) and aren't
+        // pruned. A long run of chance plies (dealing a new hand card by card) is cut off
+        // and evaluated: expanding it would multiply the tree by every possible deal.
+        if (chain >= MAX_CHANCE_CHAIN) return leaf(s, 0);
         let v = 0;
         for (const { move, p } of chanceDistribution(game, s)) {
-          v += p * search(game.applyMove(s, move), d, -Infinity, Infinity, ply + 1);
+          v += p * search(game.applyMove(s, move), d, -Infinity, Infinity, ply + 1, chain + 1);
         }
         return v;
       }
       if (d === 0) return leaf(s, (rng() - 0.5) * noise);
       const moves = ordered(s);
       if (moves.length === 0) return leaf(s, 0);
-      const maximizing = actor === me;
+      const maximizing = side(actor) === side(me);
       let best = maximizing ? -Infinity : Infinity;
       for (const m of moves) {
         const v = search(game.applyMove(s, m), d - 1, alpha, beta, ply + 1);
@@ -135,7 +157,7 @@ export function alphaBetaAgent(depth: number, noise = 0.02): Agent {
  * UCT Monte-Carlo Tree Search for any number of players. Chance nodes are sampled by
  * their weights (not chosen by UCT). Rollouts run `rolloutDepth` random plies and the
  * leaf is scored with game.evaluate when available (rolloutDepth 0 = evaluate directly).
- * Hidden information: one determinization per decision (ISMCTS comes in M1c).
+ * Hidden information: one determinization per decision (ISMCTS comes in M1d).
  */
 export function mctsAgent(iterations: number, rolloutDepth = 20, c = 1.2): Agent {
   interface Node {
@@ -217,6 +239,106 @@ export function mctsAgent(iterations: number, rolloutDepth = 20, c = 1.2): Agent
   });
 }
 
+/**
+ * Single-observer Information Set MCTS (Cowling, Powley & Whitehouse 2012), any number of
+ * players. Every iteration samples a fresh determinization of what the player has seen,
+ * then descends one shared tree whose edges are moves *by text*, considering only the
+ * moves legal in that determinization; selection uses UCB with availability counts (how
+ * often a child was legal when its parent was visited), not parent visits. Chance
+ * outcomes are sampled by weight and get their own child edges. This avoids the
+ * "strategy fusion" of searching each determinization as if hidden cards were known.
+ * In perfect-information games it is plain UCT keyed by move text.
+ */
+export function ismctsAgent(iterations: number, rolloutDepth = 20, c = 0.7): Agent {
+  interface Node {
+    mover: number;
+    kids: Map<string, Node>;
+    visits: number;
+    /** Times this node was available for selection at its parent. */
+    avail: number;
+    reward: number;
+  }
+  const newNode = (mover: number): Node => ({ mover, kids: new Map(), visits: 0, avail: 1, reward: 0 });
+  return {
+    name: `ismcts${iterations}`,
+    createPlayer(game, seat, rng) {
+      const n = game.numPlayers;
+      const rewardsOf = (s: any): number[] => {
+        const o = game.outcome(s);
+        if (o) return results(o, game.teams);
+        return game.evaluate ? game.evaluate(s) : new Array(n).fill(1 / n);
+      };
+      const sample = (view: any) => fullState(game, view, seat, rng);
+      return {
+        decide(view) {
+          const first = sample(view);
+          const rootMoves = game.legalMoves(first);
+          if (rootMoves.length === 1) return { move: rootMoves[0] };
+          const root = newNode(-1);
+          for (let it = 0; it < iterations; it++) {
+            let s: any = it === 0 ? first : sample(view);
+            let node = root;
+            const path: Node[] = [root];
+            for (;;) {
+              const actor = game.actor(s);
+              if (actor === null) break;
+              if (actor === "chance") {
+                const m = sampleChance(game, s, rng);
+                const k = game.moveToString(s, m);
+                let child = node.kids.get(k);
+                if (!child) node.kids.set(k, (child = newNode(-1)));
+                s = game.applyMove(s, m);
+                node = child;
+                path.push(node);
+                continue;
+              }
+              const legal = game.legalMoves(s);
+              const keys = legal.map((m: any) => game.moveToString(s, m));
+              const untried: number[] = [];
+              keys.forEach((k: string, i: number) => { if (!node.kids.has(k)) untried.push(i); });
+              if (untried.length) {
+                const i = untried[Math.floor(rng() * untried.length)];
+                const child = newNode(actor);
+                node.kids.set(keys[i], child);
+                // Siblings already in the tree were available for this visit too.
+                for (const k of keys) { const sib = node.kids.get(k); if (sib && sib !== child) sib.avail++; }
+                s = game.applyMove(s, legal[i]);
+                path.push(child);
+                break;
+              }
+              let best = -1, bestScore = -Infinity;
+              for (let i = 0; i < keys.length; i++) {
+                const ch = node.kids.get(keys[i])!;
+                const score = ch.reward / ch.visits + c * Math.sqrt(Math.log(ch.avail) / ch.visits);
+                if (score > bestScore) { bestScore = score; best = i; }
+              }
+              for (const k of keys) node.kids.get(k)!.avail++;
+              node = node.kids.get(keys[best])!;
+              s = game.applyMove(s, legal[best]);
+              path.push(node);
+            }
+            for (let d = 0; d < rolloutDepth && game.actor(s) !== null; d++) {
+              s = game.applyMove(s, game.actor(s) === "chance" ? sampleChance(game, s, rng) : pick(rng, game.legalMoves(s)));
+            }
+            const r = rewardsOf(s);
+            for (const p of path) {
+              p.visits++;
+              if (p.mover >= 0) p.reward += r[p.mover];
+            }
+          }
+          // The decision: the most visited of this player's actual legal moves.
+          let bestMove = rootMoves[0], bestVisits = -1, value: number | undefined;
+          for (const m of rootMoves) {
+            const ch = root.kids.get(game.moveToString(first, m));
+            if (ch && ch.visits > bestVisits) { bestVisits = ch.visits; bestMove = m; value = ch.reward / ch.visits; }
+          }
+          return { move: bestMove, value };
+        },
+      };
+    },
+  };
+}
+
 /** Wraps an agent so it is handed the true state even in hidden-information games. */
 export function omniscientAgent(inner: Agent): Agent {
   return {
@@ -231,7 +353,8 @@ export function omniscientAgent(inner: Agent): Agent {
 }
 
 /**
- * Parse agent specs: "random", "greedy", "ab2", "mcts500", "mcts500r0", "omni:<spec>".
+ * Parse agent specs: "random", "greedy", "ab2", "mcts500", "mcts500r0", "ismcts500", "perfect", "omni:<spec>".
+ * "perfect" solves the game exactly (small perfect-information games only, see solver.ts).
  * For MCTS, rN sets the random-rollout depth before the leaf is scored with
  * game.evaluate (r0 = evaluate the new node directly; default r20).
  */
@@ -239,12 +362,18 @@ export function agentFromSpec(spec: string): Agent {
   if (spec.startsWith("omni:")) return omniscientAgent(agentFromSpec(spec.slice(5)));
   if (spec === "random") return randomAgent;
   if (spec === "greedy") return greedyAgent;
+  if (spec === "perfect") return perfectAgent;
   let m = /^ab(\d+)$/.exec(spec);
   if (m) return alphaBetaAgent(Number(m[1]));
+  m = /^ismcts(\d+)(?:r(\d+))?$/.exec(spec);
+  if (m) {
+    const agent = ismctsAgent(Number(m[1]), m[2] === undefined ? 20 : Number(m[2]));
+    return { ...agent, name: spec };
+  }
   m = /^mcts(\d+)(?:r(\d+))?$/.exec(spec);
   if (m) {
     const agent = mctsAgent(Number(m[1]), m[2] === undefined ? 20 : Number(m[2]));
     return { ...agent, name: spec };
   }
-  throw new Error(`Unknown agent spec "${spec}" (use random | greedy | abN | mctsN | mctsNrD | omni:<spec>)`);
+  throw new Error(`Unknown agent spec "${spec}" (use random | greedy | abN | mctsN | mctsNrD | ismctsN | ismctsNrD | perfect | omni:<spec>)`);
 }

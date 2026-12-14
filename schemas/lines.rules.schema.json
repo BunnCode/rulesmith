@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ruleset name"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 19,
+      "description": "Board width in cells"
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 19,
+      "description": "Board height in cells"
+    },
+    "k": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 9,
+      "description": "Stones in a row needed to win"
+    },
+    "gravity": {
+      "default": false,
+      "description": "true: a stone drops to the lowest empty cell of its column, so a move is a column choice",
+      "type": "boolean"
+    },
+    "firstTurnStones": {
+      "default": 1,
+      "description": "Stones the first player places on the very first turn",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "stonesPerTurn": {
+      "default": 1,
+      "description": "Stones placed on every later turn (one ply each; the turn passes after the last)",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "pie": {
+      "default": false,
+      "description": "Pie rule: on the second turn the second player may 'swap', taking over the opening stones as their own instead of placing",
+      "type": "boolean"
+    },
+    "overline": {
+      "default": "wins",
+      "description": "Whether a line longer than k counts (doesNotWin = exactly k, as some traditional rules require)",
+      "type": "string",
+      "enum": [
+        "wins",
+        "doesNotWin"
+      ]
+    },
+    "misere": {
+      "default": false,
+      "description": "Misère: completing a line loses instead of winning",
+      "type": "boolean"
+    },
+    "fullBoard": {
+      "default": "draw",
+      "description": "Result when the board fills up with no line",
+      "type": "string",
+      "enum": [
+        "draw",
+        "firstLoses",
+        "secondLoses"
+      ]
+    }
+  },
+  "required": [
+    "name",
+    "width",
+    "height",
+    "k"
+  ]
+}

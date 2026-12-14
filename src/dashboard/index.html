@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruleset Explorer · sweeps</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="viz-root">
+  <header class="topbar">
+    <div class="brand">Ruleset Explorer <span class="muted">· sweeps</span></div>
+    <label class="ctl">Run
+      <select id="runSelect" aria-label="Run"></select>
+    </label>
+    <label class="ctl check"><input type="checkbox" id="follow" checked> Follow newest run</label>
+    <span id="conn" class="conn muted">connecting…</span>
+  </header>
+
+  <main>
+    <section class="card" id="runCard">
+      <div class="run-head">
+        <div>
+          <h1 id="expName">No run selected</h1>
+          <p id="expDesc" class="muted">Start a sweep in a terminal: <code>npm run sweep -- --exp mini6-rules</code></p>
+        </div>
+        <div id="statusPill" class="pill"></div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div id="stages" class="stages"></div>
+    </section>
+
+    <section class="card" id="gamesCard">
+      <div class="card-head">
+        <h2>Games <span class="muted small" id="gamesNote"></span></h2>
+        <label class="ctl check" title="Turn off to stop all replay and live-board requests (e.g. when the dashboard shares cores with a sweep)">
+          <input type="checkbox" id="watchToggle" checked> Show games</label>
+      </div>
+      <div id="gamesBody">
+        <div id="liveWrap">
+          <h3 class="sub-h">Now playing <span class="muted small" id="liveNote"></span></h3>
+          <div id="liveStrip" class="live-strip"></div>
+        </div>
+        <div class="viewer">
+          <div class="viewer-main">
+            <div id="board" class="board"></div>
+            <div class="controls" id="controls">
+              <button data-act="first" title="First position (Home)" aria-label="First position">⏮</button>
+              <button data-act="prev" title="Previous ply (←)" aria-label="Previous ply">◀</button>
+              <button data-act="play" title="Play / pause (space)" aria-label="Play or pause" id="playBtn">▶</button>
+              <button data-act="next" title="Next ply (→)" aria-label="Next ply">▶|</button>
+              <button data-act="last" title="Final position (End)" aria-label="Final position">⏭</button>
+              <label class="ctl">Speed <select id="speed" aria-label="Plies per second">
+                <option value="1">1 ply/s</option><option value="2">2 ply/s</option><option value="4">4 ply/s</option>
+                <option value="8" selected>8 ply/s</option><option value="16">16 ply/s</option><option value="40">40 ply/s</option>
+              </select></label>
+              <span id="plyLabel" class="muted small"></span>
+            </div>
+            <figure>
+              <figcaption>P(first player wins) <span class="muted small">(calibrated; click to jump · ▲ lead change · ● winner's low point · ┆ decided)</span></figcaption>
+              <div id="wpStrip" class="chart"></div>
+            </figure>
+          </div>
+          <div class="viewer-side">
+            <div id="gameInfo" class="game-info"></div>
+            <div id="plyInfo" class="ply-info small"></div>
+            <ol id="moveList" class="moves" aria-label="Moves"></ol>
+          </div>
+        </div>
+        <div class="picker">
+          <div class="filters" id="filters">
+            <label class="ctl">Variant <select data-f="variant"></select></label>
+            <label class="ctl">Stage <select data-f="kind"></select></label>
+            <label class="ctl">Agent <select data-f="agent"></select></label>
+            <label class="ctl">Ending <select data-f="reason"></select></label>
+            <label class="ctl">Result <select data-f="result"><option value="">any</option><option value="decisive">decisive</option><option value="draw">draw</option></select></label>
+            <label class="ctl">Order <select data-f="order"></select></label>
+            <label class="ctl check" title="Play the games in this list one after another; with “Newest first” this follows the sweep">
+              <input type="checkbox" id="autoPlay" checked> Auto-play list</label>
+          </div>
+          <p class="muted small" id="listNote"></p>
+          <div class="table-wrap list-wrap"><table id="gameList" class="data compact"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Variants <span class="muted small">one row per variant and self-play strength · click a row to inspect it</span></h2>
+        <div id="legendTop" class="legend"></div>
+      </div>
+      <div class="table-wrap"><table id="variantTable" class="data"></table></div>
+      <p class="muted small" id="tableNote"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Compare variants</h2>
+        <div class="seg" id="metricPicker" role="tablist" aria-label="Metric"></div>
+      </div>
+      <p class="muted small" id="forestNote"></p>
+      <div id="forest" class="chart"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 id="selTitle">Selected variant</h2>
+        <div id="legendSel" class="legend"></div>
+      </div>
+      <div class="grid2">
+        <figure>
+          <figcaption>First-player share as games arrive <span class="muted small">(95% CI narrows; shaded = brief band)</span></figcaption>
+          <div id="convergence" class="chart"></div>
+        </figure>
+        <figure>
+          <figcaption>Win-probability calibration <span class="muted small">(predicted vs observed P(first player wins); on the diagonal = well calibrated)</span></figcaption>
+          <div id="calibration" class="chart"></div>
+        </figure>
+        <figure>
+          <figcaption>Game length distribution <span class="muted small">(plies; share of games per bin)</span></figcaption>
+          <div id="lengths" class="chart"></div>
+        </figure>
+        <figure>
+          <figcaption>Agent ladder <span class="muted small">(Bradley–Terry Elo, 95% bootstrap CI)</span></figcaption>
+          <div id="ladder" class="chart"></div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Flags &amp; findings <span class="muted small">only “confirmed” results (re-tested on fresh seeds, Holm-corrected) are findings</span></h2></div>
+      <div id="findings"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Latest games <span class="muted small">click a game to replay it</span></h2></div>
+      <div class="table-wrap"><table id="feed" class="data compact"></table></div>
+    </section>
+  </main>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

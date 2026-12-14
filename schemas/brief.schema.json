@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[\\w.-]+$"
+    },
+    "description": {
+      "default": "",
+      "type": "string"
+    },
+    "metrics": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "description": "Lowest acceptable value",
+            "type": "number"
+          },
+          "max": {
+            "description": "Highest acceptable value",
+            "type": "number"
+          },
+          "flag": {
+            "description": "Flag name shown when the metric is outside the band",
+            "type": "string",
+            "pattern": "^[A-Z0-9-]+$"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "name",
+    "metrics"
+  ],
+  "additionalProperties": false
+}

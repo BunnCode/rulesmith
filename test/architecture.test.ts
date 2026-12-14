@@ -6,7 +6,7 @@ import { join } from "node:path";
  * The engine must run unchanged in the browser (playable prototype, in-browser sweeps).
  * Only src/node (worker pool) and src/cli may use Node APIs.
  */
-const BROWSER_SAFE = ["src/core", "src/agents", "src/sim", "src/games", "src/experiments"];
+const BROWSER_SAFE = ["src/core", "src/agents", "src/sim", "src/games", "src/experiments", "src/analysis"];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {

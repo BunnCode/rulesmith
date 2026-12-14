@@ -1,0 +1,14 @@
+{
+  "$schema": "../schemas/brief.schema.json",
+  "name": "card-game",
+  "description": "A brief for card and dice games with any number of players: fair seats, real choices, skill that shows, and luck that doesn't pick every winner.",
+  "metrics": {
+    "firstSeatResult": { "min": 0.45, "max": 0.55, "flag": "SEAT-BIAS", "note": "0.5 = fair for any number of players" },
+    "lastSeatResult": { "min": 0.45, "max": 0.55, "flag": "LAST-SEAT-BIAS" },
+    "drawRate": { "max": 0.3, "flag": "DRAWISH", "note": "ties for first place count as draws" },
+    "decisionDensity": { "min": 0.5, "flag": "FEW-CHOICES", "note": "share of turns with more than one legal move" },
+    "luckyWinRate": { "max": 0.8, "flag": "LUCK-DECIDES" },
+    "earlyLeaderWins": { "max": 0.8, "flag": "RUNAWAY-LEADER" },
+    "skill": { "min": 0.6, "flag": "LOW-SKILL-GRADIENT", "note": "strong agent's mean result against weak opponents in the other seats" }
+  }
+}

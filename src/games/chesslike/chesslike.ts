@@ -1,4 +1,4 @@
-import type { Game, Outcome, PlayerId } from "../../core/game.js";
+import { drawOutcome, winOutcome, type Game, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
 import { parseBetza, type MoveRule } from "./betza.js";
 import type { ChesslikeRules } from "./rules.js";
 
@@ -62,6 +62,7 @@ export function estimateValue(rules: MoveRule[], width: number, height: number):
 }
 
 export class Chesslike implements Game<CState, CMove> {
+  readonly family = "chesslike";
   readonly numPlayers = 2;
   readonly name: string;
   readonly types: PieceType[];
@@ -129,8 +130,8 @@ export class Chesslike implements Game<CState, CMove> {
     };
   }
 
-  currentPlayer(s: CState): PlayerId {
-    return s.toMove;
+  actor(s: CState): PlayerId | null {
+    return this.outcome(s) ? null : s.toMove;
   }
 
   private owner(v: number): PlayerId {
@@ -246,17 +247,17 @@ export class Chesslike implements Game<CState, CMove> {
 
     // Immediate wins caused by this move.
     if (captured !== 0 && this.types[Math.abs(captured) - 1].royal && !this.hasPiece(board, 1 - mover, true)) {
-      next.terminal = { winner: mover, reason: "royal-captured" };
+      next.terminal = winOutcome(2, mover, "royal-captured");
     } else if (this.rules.eliminationLoses && !this.hasPiece(board, 1 - mover, false)) {
-      next.terminal = { winner: mover, reason: "elimination" };
+      next.terminal = winOutcome(2, mover, "elimination");
     } else if (this.types[Math.abs(board[m.to]) - 1].goal &&
                ((mover === 0 && ((m.to / this.w) | 0) === this.h - 1) ||
                 (mover === 1 && ((m.to / this.w) | 0) === 0))) {
-      next.terminal = { winner: mover, reason: "reached-goal" };
+      next.terminal = winOutcome(2, mover, "reached-goal");
     } else if (next.ply >= this.rules.maxPlies) {
-      next.terminal = { winner: null, reason: "move-limit" };
+      next.terminal = drawOutcome(2, "move-limit");
     } else if (this.rules.noProgressPlies > 0 && next.sinceProgress >= this.rules.noProgressPlies) {
-      next.terminal = { winner: null, reason: "no-progress" };
+      next.terminal = drawOutcome(2, "no-progress");
     }
     return next;
   }
@@ -277,17 +278,20 @@ export class Chesslike implements Game<CState, CMove> {
     if (legal.length > 0) return (s._outcome = null);
     const me = s.toMove;
     if (this.rules.checkRule && this.hasRoyal && this.royalAttacked(s.board, me)) {
-      return (s._outcome = { winner: 1 - me, reason: "checkmate" });
+      return (s._outcome = winOutcome(2, 1 - me, "checkmate"));
     }
     const r = this.rules.stalemate;
-    return (s._outcome = {
-      winner: r === "draw" ? null : r === "win" ? me : 1 - me,
-      reason: "stalemate",
-    });
+    return (s._outcome = r === "draw" ? drawOutcome(2, "stalemate") : winOutcome(2, r === "win" ? me : 1 - me, "stalemate"));
   }
 
-  /** Material balance (+ a little pawn/goal advancement) squashed into [-1, 1]. */
-  evaluate(s: CState, player: PlayerId): number {
+  /** Material balance (+ a little pawn/goal advancement), squashed to an expected result per player. */
+  evaluate(s: CState): number[] {
+    const v0 = (1 + Math.tanh(this.materialBalance(s) / this.materialScale)) / 2;
+    return [v0, 1 - v0];
+  }
+
+  /** Player 0's material minus player 1's, plus advancement bonuses. */
+  private materialBalance(s: CState): number {
     const { w, h } = this;
     let score = 0;
     for (let sq = 0; sq < s.board.length; sq++) {
@@ -301,9 +305,28 @@ export class Chesslike implements Game<CState, CMove> {
         const progress = owner === 0 ? y / (h - 1) : (h - 1 - y) / (h - 1);
         val += (t.goal ? 2 : 0.3) * progress * progress;
       }
-      score += owner === player ? val : -val;
+      score += owner === 0 ? val : -val;
     }
-    return Math.tanh(score / this.materialScale);
+    return score;
+  }
+
+  /** Piece-count difference (own minus opponent's) per piece type, for learning piece values. */
+  features(s: CState, p: PlayerId): number[] {
+    const f = new Array<number>(this.types.length).fill(0);
+    for (const v of s.board) if (v !== 0) f[Math.abs(v) - 1] += this.owner(v) === p ? 1 : -1;
+    return f;
+  }
+
+  /** Captures (most valuable victim, least valuable attacker first) and promotions are noisy. */
+  moveHints(s: CState, m: CMove): MoveHints {
+    const victim = s.board[m.to];
+    if (victim === 0 && m.promo < 0) return {};
+    let priority = m.promo >= 0 ? 50 + this.types[m.promo].value : 0;
+    if (victim !== 0) {
+      const v = this.types[Math.abs(victim) - 1];
+      priority += 100 + (v.royal ? 1000 : 10 * v.value) - this.types[Math.abs(s.board[m.from]) - 1].value;
+    }
+    return { noisy: true, priority };
   }
 
   squareName(sq: number): string {

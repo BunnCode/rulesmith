@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "mini6-knight-swap",
+  "description": "Replace the knight with fairy pieces of similar mobility and see what changes.",
+  "family": "chesslike",
+  "base": "mini6",
+  "axes": [
+    {
+      "name": "N",
+      "values": [
+        { "label": "knight N" },
+        { "label": "wazir+dabbaba WD", "transform": "replacePiece", "args": { "symbol": "N", "name": "Woody Rook", "betza": "WD" } },
+        { "label": "ferz+alfil FA", "transform": "replacePiece", "args": { "symbol": "N", "name": "Modern Elephant", "betza": "FA" } },
+        { "label": "ferz+dabbaba FD", "transform": "replacePiece", "args": { "symbol": "N", "name": "Fad", "betza": "FD" } },
+        { "label": "camel C", "transform": "replacePiece", "args": { "symbol": "N", "name": "Camel", "betza": "C" } },
+        { "label": "nightrider NN", "transform": "replacePiece", "args": { "symbol": "N", "name": "Nightrider", "betza": "NN" } },
+        { "label": "mann K", "transform": "replacePiece", "args": { "symbol": "N", "name": "Mann", "betza": "K" } },
+        { "label": "knight+wazir NW", "transform": "replacePiece", "args": { "symbol": "N", "name": "Knight-Wazir", "betza": "NW" } }
+      ]
+    }
+  ],
+  "selfPlay": { "agent": "ab2", "games": 200 },
+  "skill": { "strong": "ab3", "weak": "ab2", "games": 60 }
+}

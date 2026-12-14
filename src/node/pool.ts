@@ -1,12 +1,13 @@
 import { Worker } from "node:worker_threads";
 import { cpus } from "node:os";
-import type { ChesslikeRules } from "../games/chesslike/rules.js";
 import type { GameRecord } from "../sim/runner.js";
 
 /** One unit of work sent to a worker thread. Plain data only (rules are JSON). */
 export interface Job {
-  rules: ChesslikeRules;
-  agents: [string, string];
+  family: string;
+  rules: unknown;
+  /** Agent spec per seat. */
+  agents: string[];
   seed: number;
 }
 

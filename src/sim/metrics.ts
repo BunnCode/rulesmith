@@ -40,12 +40,20 @@ export function leadChanges(trace: number[], threshold = 0.15): number {
   return changes;
 }
 
-/** Largest disadvantage (in eval units, 0..2) the eventual winner recovered from. */
+/**
+ * Two-player advantage trace in [-1, 1] (player 0's evaluation mapped from [0, 1]),
+ * the scale the drama thresholds below were tuned on.
+ */
+export function advantageTrace(r: GameRecord): number[] {
+  return r.evalTrace.map((e) => 2 * e[0] - 1);
+}
+
+/** Largest disadvantage (in advantage units, 0..2) the eventual winner recovered from. */
 export function comebackDepth(r: GameRecord): number {
   if (r.winner === null || r.evalTrace.length === 0) return 0;
   const sign = r.winner === 0 ? 1 : -1;
   let worst = 0;
-  for (const v of r.evalTrace) worst = Math.min(worst, v * sign);
+  for (const v of advantageTrace(r)) worst = Math.min(worst, v * sign);
   return -worst;
 }
 
@@ -57,8 +65,9 @@ export function comebackDepth(r: GameRecord): number {
 export function decisionPly(r: GameRecord, threshold = 0.5): number {
   if (r.winner === null || r.evalTrace.length === 0) return r.plies;
   const sign = r.winner === 0 ? 1 : -1;
-  for (let i = r.evalTrace.length - 1; i >= 0; i--) {
-    if (r.evalTrace[i] * sign < threshold) return i + 1;
+  const adv = advantageTrace(r);
+  for (let i = adv.length - 1; i >= 0; i--) {
+    if (adv[i] * sign < threshold) return i + 1;
   }
   return 0;
 }
@@ -85,7 +94,10 @@ export interface SelfPlayMetrics {
   reasons: Record<string, number>;
 }
 
-/** Metrics for games where the same agent plays both seats (measures the *rules*, not the agents). */
+/**
+ * Metrics for 2-player games where the same agent plays both seats (measures the
+ * *rules*, not the agents). N-player metrics arrive with the M1c probe families.
+ */
 export function selfPlayMetrics(records: GameRecord[]): SelfPlayMetrics {
   const n = records.length;
   const w0 = records.filter((r) => r.winner === 0).length;
@@ -107,7 +119,7 @@ export function selfPlayMetrics(records: GameRecord[]): SelfPlayMetrics {
     lengthMedian: quantile(lengths, 0.5),
     lengthP90: quantile(lengths, 0.9),
     branchingMean: mean(records.flatMap((r) => r.branching)),
-    leadChangesMean: mean(records.map((r) => leadChanges(r.evalTrace))),
+    leadChangesMean: mean(records.map((r) => leadChanges(advantageTrace(r)))),
     comebackRate: decisive.length
       ? decisive.filter((r) => comebackDepth(r) > 0.3).length / decisive.length : 0,
     mopUpFraction: decisive.length

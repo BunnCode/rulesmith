@@ -37,6 +37,15 @@ A tool for **exploring the design space of game rulesets**: chess-likes, card ga
 2. **Search depth confounds rule comparisons.** "Capture-the-king is drawish" (41% vs 13% at depth 2) disappeared at depth 3 (25% vs 27%). Also, draws under checkmate rules doubled from depth 2 to depth 3. Metrics change with skill, so they must be reported against skill.
 3. **MCTS is weak in tactical chess-likes** (~15% vs depth-2 alpha-beta). Use alpha-beta there, and MCTS/ISMCTS for chance and hidden-info games.
 
+**M1a (done 2026-12-13).** Core v2 and declarative rules:
+- **Game v2** (`src/core/game.ts`): `actor()` (player / `"chance"` / null), explicit chance nodes with `chanceWeights`, `Outcome.scores` + `results()` (normalised, team-aware), `observe`/`determinize`, per-player `evaluate` in 0..1, `features`, `moveHints`.
+- **Agent API v2**: `createPlayer(game, seat, rng)` → `decide(view)` → `{ move, value }`. Alpha-beta does expectimax at chance nodes and orders moves by `moveHints`; MCTS samples chance nodes by weight; search agents determinize hidden-info views; `omni:<spec>` sees everything.
+- **Records** now hold `scores`, `results`, `actors` (-1 = chance), `evalTrace` as per-player vectors, and `searchTrace` (each decision's own search value, the better drama signal for M1b).
+- **Zod 4 schema** for chesslike rulesets (validation with paths, defaults, ranges, descriptions); `npm run schemas` exports JSON Schema to `schemas/`.
+- **Declarative experiments**: JSON in `experiments/` with `set` (merge-patch) and named `transform` ops; the experiment as written is saved with results.
+- **Family registry** (`src/games/registry.ts`): workers and CLIs build any game from `{family, rules}`.
+- **Port check**: `npm run compare` against `baselines/m0/`: 0 of 48 proportion tests differ (Holm). Two agent bugs found by the new chance tests and fixed: alpha-beta scored chance nodes at the horizon with the static eval instead of expanding them, and its ±10 "proven result" scale made values averaged over chance meaningless (now everything is in [-1, 1], with heuristics shrunk to ±0.91 so proven results still dominate).
+
 Consequence for the roadmap: measurement quality (M1b) is not polish. Without confirmation runs and the agent ladder, the tool produces confident-looking wrong answers.
 
 ## Architecture direction
@@ -79,7 +88,9 @@ Principles (the enforceable ones are in [CLAUDE.md](CLAUDE.md)):
 
 The order is chosen so the cheap "shape" changes happen while only one family exists, and so results become trustworthy before we multiply game families.
 
-### M1a: Core v2 and declarative rules (shape changes while there's one family)
+### M1a: Core v2 and declarative rules (shape changes while there's one family) (done)
+
+Implemented as sketched below, with these differences: `Game` keeps a `name` for display; `outcome()` returns raw `scores` and `results()` normalises them (rank-based, team-aware); experiment axis values may write a single op inline (`set` or `transform`/`args`) or a list (`ops`). Not done yet: transposition tables / tree reuse (the API allows them), ISMCTS (M1c).
 
 1. **Game v2 interface.** Sketch:
    ```ts
@@ -198,9 +209,10 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 | Randomness | made | Seeded streams per purpose (`deriveSeed`); no `Math.random` |
 | Piece notation | made | Betza subset |
 | Agent budgets | made | Iterations/depth, never wall-clock |
-| Chance representation | **to decide in M1a** | Recommend explicit chance nodes |
-| Config schema library | **to decide in M1a** | Recommend Zod 4 (JSON Schema export) |
-| `evaluate` signature | **to decide in M1a** | Recommend per-player vector in 0..1 |
+| Chance representation | made (M1a) | Explicit chance nodes (`actor === "chance"`, `chanceWeights`) |
+| Config schema library | made (M1a) | Zod 4 (`z.toJSONSchema` → `schemas/`) |
+| `evaluate` signature | made (M1a) | Per-player vector in 0..1 (expected result) |
+| Experiment format | made (M1a) | JSON files in `experiments/`; ops = JSON merge patch or named family transform |
 | UI framework | decide in M2 | Vite + TS; framework choice open |
 
 ## Warnings

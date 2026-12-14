@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ruleset name"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 16,
+      "description": "Board width in squares"
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 16,
+      "description": "Board height in squares"
+    },
+    "pieces": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Z]$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Display name"
+          },
+          "betza": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Movement in Betza notation (see betza.ts), e.g. N, R, mfWcfF"
+          },
+          "value": {
+            "description": "Material value in pawn-ish units for the AI's evaluation. Omit to auto-estimate from mobility",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "royal": {
+            "description": "Losing all of your royal pieces loses the game",
+            "type": "boolean"
+          },
+          "promotesTo": {
+            "description": "Piece symbols this piece may promote to on reaching the promotion zone",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]$"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "betza"
+        ]
+      },
+      "description": "Piece types, keyed by the letter used in setup and move notation"
+    },
+    "setup": {
+      "minItems": 1,
+      "maxItems": 7,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Player 0's starting rows from their back rank; '.' = empty. Player 1 gets the mirror image"
+    },
+    "mirror": {
+      "default": "flip",
+      "description": "flip = chess-style (same files); rotate = 180° turn (point symmetric)",
+      "type": "string",
+      "enum": [
+        "flip",
+        "rotate"
+      ]
+    },
+    "checkRule": {
+      "default": true,
+      "description": "true: royals may not be left attacked, no moves while attacked = checkmate. false: capture the royal to win",
+      "type": "boolean"
+    },
+    "stalemate": {
+      "default": "draw",
+      "description": "Result for the side to move when it has no legal moves and is not in check",
+      "type": "string",
+      "enum": [
+        "draw",
+        "win",
+        "loss"
+      ]
+    },
+    "promotionZone": {
+      "default": 1,
+      "description": "How many ranks deep the promotion zone is at the far end",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8
+    },
+    "goalPieces": {
+      "description": "Pieces that win the game by reaching the far rank",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]$"
+      }
+    },
+    "eliminationLoses": {
+      "default": true,
+      "description": "A player left with no pieces at all loses (the main win if no piece is royal)",
+      "type": "boolean"
+    },
+    "maxPlies": {
+      "default": 200,
+      "description": "Draw after this many plies in total",
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 2000
+    },
+    "noProgressPlies": {
+      "default": 60,
+      "description": "Draw after this many consecutive plies without a capture or promotion (0 = off)",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    }
+  },
+  "required": [
+    "name",
+    "width",
+    "height",
+    "pieces",
+    "setup"
+  ]
+}

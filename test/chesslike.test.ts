@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { parseBetza } from "../src/games/chesslike/betza.js";
 import { Chesslike, averageMobility } from "../src/games/chesslike/chesslike.js";
 import { CHESS, MINI6, withRules } from "../src/games/chesslike/rules.js";
-import { makeRng } from "../src/core/rng.js";
 import { agentFromSpec, alphaBetaAgent, greedyAgent, randomAgent } from "../src/agents/agents.js";
 import { playGame, playMatch } from "../src/sim/runner.js";
 import { leadChanges, selfPlayMetrics, wilson } from "../src/sim/metrics.js";
@@ -65,14 +64,15 @@ describe("chesslike engine", () => {
     const g = new Chesslike(CHESS);
     let s = g.initialState();
     for (const mv of ["Pf2-f3", "Pe7-e5", "Pg2-g4", "Qd8-h4"]) s = g.applyMove(s, find(g, s, mv));
-    expect(g.outcome(s)).toEqual({ winner: 1, reason: "checkmate" });
+    expect(g.outcome(s)).toEqual({ scores: [0, 1], reason: "checkmate" });
+    expect(g.actor(s)).toBeNull();
   });
 
   it("capture-the-king mode ends on royal capture", () => {
     const g = new Chesslike(withRules(CHESS, { checkRule: false }));
     let s = g.initialState();
     for (const mv of ["Pf2-f3", "Pe7-e5", "Pg2-g4", "Qd8-h4", "Pa2-a3", "Qh4-e1"]) s = g.applyMove(s, find(g, s, mv));
-    expect(g.outcome(s)).toEqual({ winner: 1, reason: "royal-captured" });
+    expect(g.outcome(s)).toEqual({ scores: [0, 1], reason: "royal-captured" });
   });
 
   it("promotes on the last rank", () => {
@@ -85,6 +85,22 @@ describe("chesslike engine", () => {
     s.board[5 * 6 + 5] = -(Object.keys(MINI6.pieces).indexOf("K") + 1);
     const promos = g.legalMoves(s).filter((m) => m.promo >= 0);
     expect(promos).toHaveLength(4);
+  });
+
+  it("evaluates per player, gives features and flags captures as noisy", () => {
+    const g = new Chesslike(CHESS);
+    let s = g.initialState();
+    expect(g.evaluate(s)[0]).toBeCloseTo(0.5);
+    expect(g.features(s, 0).every((f) => f === 0)).toBe(true);
+    for (const mv of ["Pe2-e4", "Pd7-d5"]) s = g.applyMove(s, find(g, s, mv));
+    const capture = find(g, s, "Pe4-d5");
+    expect(g.moveHints(s, capture).noisy).toBe(true);
+    expect(g.moveHints(s, find(g, s, "Pa2-a3"))).toEqual({});
+    s = g.applyMove(s, capture);
+    const [v0, v1] = g.evaluate(s);
+    expect(v0).toBeGreaterThan(0.5);
+    expect(v0 + v1).toBeCloseTo(1);
+    expect(g.features(s, 0)[Object.keys(CHESS.pieces).indexOf("P")]).toBe(1);
   });
 
   it("random games always terminate with a valid outcome", () => {

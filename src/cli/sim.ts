@@ -3,20 +3,21 @@
  *
  *   npm run sim -- --rules mini6 --a ab2 --b ab2 --games 40
  *   npm run sim -- --rules chess --a ab1 --b random --games 10 --show 1
+ *   npm run sim -- --family chesslike --rules my-variant.json
  */
+import { readFileSync } from "node:fs";
 import { agentFromSpec } from "../agents/agents.js";
-import { Chesslike } from "../games/chesslike/chesslike.js";
-import { PRESETS } from "../games/chesslike/rules.js";
+import { getFamily, resolveRules } from "../games/registry.js";
 import { playGame, playMatch } from "../sim/runner.js";
 import { selfPlayMetrics, skillScore } from "../sim/metrics.js";
 import { parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), {
-  rules: "mini6", a: "ab2", b: "ab2", games: "20", seed: "1", show: "0",
+  family: "chesslike", rules: "mini6", a: "ab2", b: "ab2", games: "20", seed: "1", show: "0",
 });
-const rules = PRESETS[args.rules];
-if (!rules) throw new Error(`Unknown preset ${args.rules}; have ${Object.keys(PRESETS)}`);
-const game = new Chesslike(rules);
+const rules = resolveRules(args.family,
+  args.rules.endsWith(".json") ? JSON.parse(readFileSync(args.rules, "utf8")) : args.rules);
+const game = getFamily(args.family).create(rules);
 const a = agentFromSpec(args.a), b = agentFromSpec(args.b);
 
 const t0 = performance.now();

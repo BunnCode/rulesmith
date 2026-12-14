@@ -11,7 +11,7 @@ const N = Number(process.argv[2] ?? 150);
 for (const [rule, checkRule] of [["checkmate", true], ["capture", false]] as const) {
   for (const agent of ["ab2", "ab3"]) {
     const rules = withRules(MINI6, { checkRule });
-    const jobs = Array.from({ length: N }, (_, g) => ({ rules, agents: [agent, agent] as [string, string], seed: 70000 + g }));
+    const jobs = Array.from({ length: N }, (_, g) => ({ family: "chesslike", rules, agents: [agent, agent] as [string, string], seed: 70000 + g }));
     const m = selfPlayMetrics(await runJobs(jobs));
     const ci = wilson(Math.round(m.drawRate * N), N).map((x) => (x * 100).toFixed(0));
     console.log(`${rule.padEnd(9)} ${agent}: draws ${(m.drawRate * 100).toFixed(0)}% [${ci}]  median len ${m.lengthMedian}  endings ${JSON.stringify(m.reasons)}`);

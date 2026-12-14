@@ -20,7 +20,7 @@ const variants: [string, typeof MINI6][] = [
 ];
 const N = Number(process.argv[2] ?? 1000);
 for (const [label, rules] of variants) {
-  const jobs = Array.from({ length: N }, (_, g) => ({ rules, agents: ["ab2", "ab2"] as [string, string], seed: 90000 + g }));
+  const jobs = Array.from({ length: N }, (_, g) => ({ family: "chesslike", rules, agents: ["ab2", "ab2"] as [string, string], seed: 90000 + g }));
   const m = selfPlayMetrics(await runJobs(jobs));
   const dec = Math.round((1 - m.drawRate) * N), w0 = Math.round(m.seat0WinRate * N);
   const ci = wilson(w0, dec).map((x) => (x * 100).toFixed(1));

@@ -8,6 +8,8 @@
     "sim": "tsx src/cli/sim.ts",
     "sweep": "tsx src/cli/sweep.ts",
     "pieces": "tsx src/cli/pieces.ts",
+    "schemas": "tsx src/cli/schemas.ts",
+    "compare": "tsx src/cli/compare.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -16,5 +18,8 @@
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

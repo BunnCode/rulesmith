@@ -2,25 +2,25 @@
  * Run an experiment: every variant gets self-play (balance/feel metrics)
  * and an optional strong-vs-weak skill test. Results go to results/.
  *
- *   npm run sweep -- --exp mini6-rules
- *   npm run sweep -- --exp mini6-knight-swap --games 400
+ *   npm run sweep -- --exp mini6-rules                 (experiments/mini6-rules.json)
+ *   npm run sweep -- --exp path/to/my-exp.json --games 400 --seed 5000
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { EXPERIMENTS } from "../experiments/index.js";
-import { expandVariants } from "../sim/experiment.js";
+import { expandVariants } from "../experiments/experiment.js";
+import { listExperiments, loadExperiment } from "../node/experiments.js";
 import { runJobs, type Job } from "../node/pool.js";
 import { selfPlayMetrics, skillScore } from "../sim/metrics.js";
 import { diagnose } from "../sim/diagnose.js";
 import { parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), { exp: "", games: "", seed: "1000", threads: "" });
-const exp = EXPERIMENTS[args.exp];
-if (!exp) {
-  console.log("Experiments:\n" + Object.values(EXPERIMENTS).map((e) => `  ${e.name}: ${e.description}`).join("\n"));
-  process.exit(args.exp ? 1 : 0);
+if (!args.exp) {
+  console.log("Experiments:\n" + listExperiments().map((n) => `  ${n}: ${loadExperiment(n).exp.description}`).join("\n"));
+  process.exit(0);
 }
-const selfGames = Number(args.games || exp.selfPlayGames);
+const { exp, raw: rawExperiment } = loadExperiment(args.exp);
+const selfGames = Number(args.games || exp.selfPlay.games);
 const seed0 = Number(args.seed);
 const variants = expandVariants(exp);
 
@@ -30,14 +30,13 @@ const jobs: Job[] = [];
 const tags: Tag[] = [];
 variants.forEach((v, vi) => {
   for (let g = 0; g < selfGames; g++) {
-    jobs.push({ rules: v.rules, agents: [exp.selfPlayAgent, exp.selfPlayAgent], seed: seed0 + g });
+    jobs.push({ family: exp.family, rules: v.rules, agents: [exp.selfPlay.agent, exp.selfPlay.agent], seed: seed0 + g });
     tags.push({ v: vi, kind: "self" });
   }
   if (exp.skill) {
     for (let g = 0; g < exp.skill.games; g++) {
-      const pair: [string, string] = g % 2 === 0
-        ? [exp.skill.strong, exp.skill.weak] : [exp.skill.weak, exp.skill.strong];
-      jobs.push({ rules: v.rules, agents: pair, seed: seed0 + 100000 + g });
+      const pair = g % 2 === 0 ? [exp.skill.strong, exp.skill.weak] : [exp.skill.weak, exp.skill.strong];
+      jobs.push({ family: exp.family, rules: v.rules, agents: pair, seed: seed0 + 100000 + g });
       tags.push({ v: vi, kind: "skill" });
     }
   }
@@ -81,15 +80,18 @@ mkdirSync("results", { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const base = `results/${exp.name}-${stamp}`;
 writeFileSync(`${base}.json`, JSON.stringify({
-  experiment: exp.name, description: exp.description, selfPlayAgent: exp.selfPlayAgent,
+  experiment: exp.name, description: exp.description, family: exp.family, selfPlayAgent: exp.selfPlay.agent,
   selfPlayGames: selfGames, skill: exp.skill, seed: seed0,
+  /** The experiment exactly as written, so the run can be repeated or edited later. */
+  definition: rawExperiment,
   provenance: provenance(),
   variants: rows.map((r, i) => ({ ...r, rules: variants[i].rules })),
 }, null, 2));
 // Raw games, one per line: enough to replay any game or recompute new metrics later.
 writeFileSync(`${base}.records.jsonl`, records.map((r, i) => JSON.stringify({
   variant: tags[i].v, kind: tags[i].kind, ...r,
-  evalTrace: r.evalTrace.map((v) => Math.round(v * 1000) / 1000),
+  evalTrace: r.evalTrace.map((e) => e.map((v) => Math.round(v * 1000) / 1000)),
+  searchTrace: r.searchTrace.map((v) => (v === null ? null : Math.round(v * 1000) / 1000)),
 })).join("\n") + "\n");
 const csvHead = [...exp.axes.map((a) => a.name), "p1_win", "p2_win", "draw", "first_share", "len_mean",
   "len_median", "branching", "lead_changes", "comeback_rate", "mopup", "skill", "flags"];

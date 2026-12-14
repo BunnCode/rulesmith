@@ -13,17 +13,25 @@
     "analyze": "tsx src/cli/analyze.ts",
     "ladder": "tsx src/cli/ladder.ts",
     "bench": "tsx src/cli/bench.ts",
-    "dashboard": "tsx src/cli/dashboard.ts",
+    "app": "tsx src/cli/app.ts",
+    "dashboard": "tsx src/cli/app.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:app": "vite build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   }
 }

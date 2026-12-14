@@ -1,4 +1,4 @@
-import type { Game, Outcome, PlayerId, ZonesView } from "../../core/game.js";
+import type { Game, MoveAnchors, Outcome, PlayerId, ZonesView } from "../../core/game.js";
 import { shuffle, type Rng } from "../../core/rng.js";
 import type { TricksRules } from "./rules.js";
 
@@ -285,7 +285,8 @@ export class Tricks implements Game<TState, number, TState> {
     return this.cardName(m);
   }
 
-  view(s: TState): ZonesView {
+  view(s: TState, _lastMove?: number, viewer?: PlayerId): ZonesView {
+    if (viewer !== undefined && s.observer === undefined) s = this.observe(s, viewer);
     const n = this.numPlayers;
     const zones: ZonesView["zones"] = [];
     for (let p = 0; p < n; p++) {
@@ -310,6 +311,16 @@ export class Tricks implements Game<TState, number, TState> {
     ];
     if (this.rules.hands > 1) info.push(`totals ${s.total.join(" / ")}`);
     return { kind: "zones", zones, info };
+  }
+
+  /** Playing a card is a click on it in the player's hand (zone p lists p's cards in card order). */
+  moveAnchors(s: TState, m: number): MoveAnchors {
+    if (m >= DEAL) return {};
+    const p = s.owner[m];
+    if (p < 0) return {};
+    let index = 0;
+    for (let c = 0; c < m; c++) if (s.owner[c] === p) index++;
+    return { card: { zone: p, index } };
   }
 
   render(s: TState): string {

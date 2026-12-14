@@ -2,7 +2,7 @@
 
 A tool for **exploring the design space of board-game rulesets**: define rules as data, let AI agents play thousands of games, and compare variants on balance, decisiveness, depth and drama. The goal is to help *design* a board game's gameplay. This repo is not a game itself.
 
-Four ruleset families share one generic `Game` interface (agents, sweeps, metrics and the dashboard work with all of them):
+Four ruleset families share one generic `Game` interface (agents, sweeps, metrics and the browser app work with all of them):
 - **`chesslike`**: chess-like games. Board, setup, win conditions and pieces are configurable, and pieces are written in Betza notation.
 - **`lines`**: k-in-a-row placement games, with board size, gravity, stones per turn, the pie rule and misère as knobs. Small boards are solved exactly, which gives ground truth for seat bias.
 - **`race`**: dice races on a shared track, with hitting, safe cells, blockades, split or summed dice and bonus turns as knobs. Dice are explicit chance nodes, and every roll is luck-scored.
@@ -12,6 +12,7 @@ Four ruleset families share one generic `Game` interface (agents, sweeps, metric
 
 ```sh
 npm install
+npm run app                                  # the browser app: http://localhost:5178 (see "The app" below)
 npm test                                     # rules (incl. chess perft), agents, metrics, architecture guards
 npm run sim   -- --rules mini6 --a ab2 --b ab2 --games 40
 npm run sim   -- --rules chess --a ab2 --b ab1 --games 10 --show 1
@@ -20,7 +21,6 @@ npm run sweep -- --exp lines-solved         # bots vs the exact solution on tiny
 npm run sweep                                # list experiments
 npm run sweep -- --exp mini6-rules           # run one (uses all CPU cores), with automatic confirmation runs
 npm run analyze -- --run results/<file>.json # re-judge a saved run (new metrics, another --brief) without playing
-npm run dashboard                            # live analytics in the browser: http://localhost:5178
 npm run ladder -- --rules mini6 --agents random,greedy,ab1,ab2,ab3 --games 40
 npm run bench                                # games/s per agent, to catch performance regressions
 npm run pieces -- --rules mini6 --betza "NN,FD,C" --size 6
@@ -34,23 +34,29 @@ A sweep measures every variant at every self-play strength in the experiment (e.
 
 Drama metrics (lead changes, comebacks, mop-up) use win probability calibrated from each variant's own self-play, so their thresholds mean the same in every game family. They need two sides (two players or two teams). For any number of players there are seat results (0.5 = fair), decision density (share of turns with a real choice), the runaway-leader rate, and luck (how often the player the dice or deals favoured wins).
 
-**Watching sweeps live.** Run `npm run dashboard` in one terminal and open http://localhost:5178. Then start sweeps in another terminal. The page follows the newest run, and any finished run can be opened from the run menu. It updates about once a second:
-- progress per stage and games/s;
-- every variant × strength with CIs and brief flags;
-- a forest plot to compare variants on any metric;
-- for the selected variant: CI convergence, win-probability calibration, the game-length distribution and the agent ladder;
-- flags and findings with their confirmation status;
-- the latest games;
-- **the games themselves**: a board for each worker's game in progress (click one to follow it), and a replay viewer for any finished game, with a move list, controls and a calibrated win-probability strip that marks lead changes, the winner's low point and where the game was decided. Auto-play steps through the newest games; filters and orderings (variant, stage, agent, ending, result; longest, biggest comeback, most lead changes, longest mop-up) find games worth watching, e.g. "ab3, no-progress draws". Click a row in "Latest games" to replay it.
+## The app
 
-The numbers come from the same analysis code as the CLI.
+`npm run app` (or `npm run dashboard`, the old name) serves http://localhost:5178. It is a local tool: it reads and writes plain JSON files in the repo (the same files the CLI uses), and sweeps started from it are ordinary `npm run sweep` runs. Pages:
 
-If visualisation ever slows a sweep down: `npm run sweep -- ... --watch 0` stops workers reporting games in progress (results are identical either way), `npm run dashboard -- --watch 0` serves statistics only, and the page's "Show games" switch stops all replay and live requests. `npm run bench -- --watch 1` measures the cost (within noise at the time of writing).
+- **Rulesets.** The library of presets and your rulesets (`rulesets/<family>/<name>.json`). The editor is a form generated from the family's schema, with every knob's description, range and default, plus a JSON tab. It validates as you type and shows the start position, a random-playout sanity check (do games end? are move texts unique?) and, for chess-likes, each piece's reach next to its Betza string. **Quick check** runs a one-click sweep of the ruleset (two self-play strengths, a skill test, the design brief, confirmation runs) and opens it in Runs.
+- **Play.** Play any ruleset (saved, preset, or unsaved edits) against bots or hot-seat. Every seat is a person or any agent spec. Move by clicking the board, or pick from the move list. Undo is available, chance comes from a seed (undo never rerolls), and hidden cards stay hidden from whoever is not holding them. When a game ends, a 10-second rating (fun, tension, agency) is saved with the game to `playtests/<family>.jsonl`.
+- **Experiments.** Build a sweep: choose a base ruleset, then add axes by picking a knob and listing values (or a family transform). Choose which bots measure it, a design brief and the baseline. The page expands and validates every variant as you type, shows what each variant changes and how many games the sweep will play, saves to `experiments/<name>.json` and runs it in the background (one sweep at a time; stoppable).
+- **Runs.** Live and finished sweeps (it follows the newest run). It shows:
+  - progress per stage;
+  - every variant × strength with CIs and brief flags;
+  - a forest plot, or a two-axis heatmap, of any metric;
+  - CI convergence, calibration, game lengths and the agent ladder for the selected variant;
+  - flags and findings with their confirmation status, each linked to its games.
+
+  The game viewer shows boards in progress and replays any finished game, with a calibrated win-probability strip (lead changes, the winner's low point, where it was decided). Filters and orderings find games worth watching. **Compare runs** tests two runs (or a run against a baseline) metric by metric, Holm-corrected.
+- **Playtests.** The games people played, with their ratings per ruleset (small samples: notes, not findings) and a replay of each.
+
+The page computes no statistics of its own: the numbers come from the same analysis code as the CLI. If watching ever slows a sweep down: `npm run sweep -- ... --watch 0` stops workers reporting games in progress (results are identical either way), `npm run app -- --watch 0` serves statistics only, and the Runs page's "Show games" switch stops all replay and live requests.
 
 Sweep output goes to `results/<experiment>-<timestamp>` (written live, as games finish):
 - `.json`: the full report (estimates with CIs, brief checks, baseline differences, confirmations, findings, ladders), the exact rules, the brief and provenance (git commit, Node version);
 - `.csv`: one row per variant and strength, with CIs;
-- `.records.jsonl`: every game, with moves, eval and search traces. `npm run analyze` recomputes everything from it, and the dashboard replays games from it;
+- `.records.jsonl`: every game, with moves, eval and search traces. `npm run analyze` recomputes everything from it, and the app replays games from it;
 - `.live.json`: games in progress while the sweep runs (deleted at the end; not written with `--watch 0`).
 
 ## Layout
@@ -62,7 +68,8 @@ src/sim/           game runner and records                             (browser-
 src/analysis/      stats, win-prob calibration, metric registry, design brief,
                    agent ladder, sweep report (flags, baseline diffs, confirmation)   (browser-safe)
 src/experiments/   experiment schema + expansion, sweep driver (adaptive, confirm)   (browser-safe)
-src/node/          worker-thread pool for parallel sweeps               (Node only)
+src/node/          worker-thread pool for parallel sweeps; server/ = the app's API server   (Node only)
+src/app/           the browser app (React + Vite): runs, rulesets, play, experiments, playtests
 src/games/chesslike/
   betza.ts         Betza piece-notation parser
   rules.ts         ChesslikeRules data type + presets (chess, mini6)
@@ -72,8 +79,9 @@ src/games/race/    dice races (track view)
 src/games/tricks/  trick-taking card games, hidden hands (zones view)
 experiments/       design questions as JSON: base ruleset + axes of variation
 briefs/            design briefs (target bands per metric)
-src/cli/           sim, sweep, analyze, ladder, bench, compare, pieces, schemas, dashboard server   (Node only)
-src/dashboard/     dashboard page (plain JS + SVG until M2)
+src/cli/           app, sim, sweep, analyze, ladder, bench, compare, pieces, schemas   (Node only)
+rulesets/          your rulesets, saved by the app (rulesets/<family>/<name>.json)
+playtests/         games played in the app, with ratings (playtests/<family>.jsonl)
 test/              vitest suites, incl. chess perft and architecture guards
 baselines/         reference sweep results for checking refactors (m0, m1b)
 scripts/           one-off analyses behind documented findings (re-runnable)
@@ -89,7 +97,7 @@ CLAUDE.md          working rules for AI-assisted development
 - **A metric**: add it to `METRICS` in [src/analysis/metrics.ts](src/analysis/metrics.ts) as per-game values; it gets CIs, brief checks, baseline tests and confirmation automatically.
 - **Your own targets**: write a brief in `briefs/` (see [briefs/example.json](briefs/example.json)) and set `"brief"` in the experiment, or pass `--brief`.
 - **A new piece**: give it a Betza string (`"NN"`, `"mfWcfF"`, `"FD"` …). Check it with `npm run pieces`.
-- **A new ruleset family**: implement `Game<S, M>` from [src/core/game.ts](src/core/game.ts) and register it in [src/games/registry.ts](src/games/registry.ts). Agents, sweeps and metrics work unchanged.
+- **A new ruleset family**: implement `Game<S, M>` from [src/core/game.ts](src/core/game.ts) and register it in [src/games/registry.ts](src/games/registry.ts). Agents, sweeps and metrics work unchanged. For the app, add `view` (what to draw, as plain data) and `moveAnchors` (where each move touches the board, for click-to-move), and give the family `quickCheck` defaults. The ruleset editor and experiment builder come from the family's Zod schema.
 
 ## Caveats
 

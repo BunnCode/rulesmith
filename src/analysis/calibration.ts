@@ -189,6 +189,8 @@ export interface DramaEvents {
   lowPoint: { ply: number; p: number; comeback: boolean } | null;
   /** Ply after which the winner stays above the "decided" threshold (mopUpFraction). null for draws. */
   decidedPly: number | null;
+  /** The ply whose move changed the win probability most, and by how much (signed, first player's view). */
+  biggestSwing: { ply: number; delta: number } | null;
 }
 
 export function dramaEvents(r: GameRecord, wp: number[]): DramaEvents {
@@ -199,5 +201,10 @@ export function dramaEvents(r: GameRecord, wp: number[]): DramaEvents {
     for (let i = 1; i < w.length; i++) if (w[i] < w[k]) k = i;
     lowPoint = { ply: k + 1, p: w[k], comeback: w[k] < DRAMA.comebackBelow };
   }
-  return { leadChanges: leadChangePlies(wp), lowPoint, decidedPly: decidedPly(r, wp) };
+  let biggestSwing: DramaEvents["biggestSwing"] = null;
+  for (let i = 1; i < wp.length; i++) {
+    const delta = wp[i] - wp[i - 1];
+    if (!biggestSwing || Math.abs(delta) > Math.abs(biggestSwing.delta)) biggestSwing = { ply: i + 1, delta };
+  }
+  return { leadChanges: leadChangePlies(wp), lowPoint, decidedPly: decidedPly(r, wp), biggestSwing };
 }

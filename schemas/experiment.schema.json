@@ -7,13 +7,16 @@
     },
     "name": {
       "type": "string",
-      "pattern": "^[\\w.-]+$"
+      "pattern": "^[\\w.-]+$",
+      "description": "Experiment name (file name and results prefix)"
     },
     "description": {
-      "type": "string"
+      "type": "string",
+      "description": "The question this experiment answers"
     },
     "family": {
       "default": "chesslike",
+      "description": "Game family of the base ruleset",
       "type": "string"
     },
     "base": {
@@ -28,7 +31,8 @@
           },
           "additionalProperties": {}
         }
-      ]
+      ],
+      "description": "The ruleset every variant starts from: a preset name or an inline ruleset"
     },
     "axes": {
       "type": "array",
@@ -121,7 +125,8 @@
           "values"
         ],
         "additionalProperties": false
-      }
+      },
+      "description": "Axes of variation: the sweep plays every combination of one value per axis"
     },
     "selfPlay": {
       "type": "object",
@@ -184,18 +189,22 @@
       "additionalProperties": false
     },
     "skill": {
+      "description": "Skill test: does the stronger agent win more? (no skill gradient = luck or a shallow game)",
       "type": "object",
       "properties": {
         "strong": {
-          "type": "string"
+          "type": "string",
+          "description": "The stronger agent"
         },
         "weak": {
-          "type": "string"
+          "type": "string",
+          "description": "The weaker agent"
         },
         "games": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 50000
+          "maximum": 50000,
+          "description": "Games per variant (the strong agent rotates through every seat)"
         }
       },
       "required": [
@@ -206,6 +215,7 @@
       "additionalProperties": false
     },
     "ladder": {
+      "description": "Agent ladder per variant: round robin, Bradley–Terry Elo and skill-chain depth",
       "type": "object",
       "properties": {
         "agents": {
@@ -230,6 +240,7 @@
       "additionalProperties": false
     },
     "baseline": {
+      "description": "The variant others are compared with: axis name -> value label (default: each axis's first value)",
       "type": "object",
       "propertyNames": {
         "type": "string"
@@ -240,6 +251,7 @@
     },
     "brief": {
       "default": "default",
+      "description": "Design brief (target band per metric): \"default\", a name in briefs/, or inline",
       "anyOf": [
         {
           "type": "string"
@@ -255,6 +267,7 @@
     },
     "alpha": {
       "default": 0.05,
+      "description": "Family-wise error rate for flags and differences (Holm-corrected)",
       "type": "number",
       "exclusiveMinimum": 0,
       "exclusiveMaximum": 1
@@ -263,10 +276,12 @@
       "default": {
         "enabled": true
       },
+      "description": "Automatic confirmation runs",
       "type": "object",
       "properties": {
         "enabled": {
           "default": true,
+          "description": "Re-test every flag and baseline difference on fresh seeds (only confirmed results are findings)",
           "type": "boolean"
         },
         "games": {

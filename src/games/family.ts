@@ -15,6 +15,18 @@ export interface Family<R = any> {
   create(rules: R): AnyGame;
   /** Named, parameterised rule edits usable from declarative experiments. */
   transforms: Record<string, Transform<R>>;
+  /**
+   * Sensible bots for a first look at a ruleset of this family (the app's "Quick check"
+   * and new experiments): self-play strengths (two or more, since metrics depend on
+   * strength), games per strength, and a strong-vs-weak skill test.
+   */
+  quickCheck: QuickCheck;
+}
+
+export interface QuickCheck {
+  selfPlay: string[];
+  games: number;
+  skill?: { strong: string; weak: string; games: number };
 }
 
 export interface Transform<R, A = any> {

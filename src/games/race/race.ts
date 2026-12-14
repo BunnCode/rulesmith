@@ -1,4 +1,4 @@
-import { drawOutcome, winOutcome, type Game, type MoveHints, type Outcome, type PlayerId, type TrackView } from "../../core/game.js";
+import { drawOutcome, winOutcome, type Game, type MoveAnchors, type MoveHints, type Outcome, type PlayerId, type TrackView } from "../../core/game.js";
 import type { RaceRules } from "./rules.js";
 
 /**
@@ -236,6 +236,12 @@ export class Race implements Game<RState, RMove> {
       dice: s.rolled && s.dice.length ? { values: [...s.dice], player: s.toMove } : undefined,
       marks: s.last ? [{ cell: s.last.from, kind: "from" }, { cell: s.last.to, kind: "to" }] : undefined,
     };
+  }
+
+  /** A token move goes from its cell to its target (0 = start, length + 1 = finish), as in the view's marks. */
+  moveAnchors(s: RState, m: RMove): MoveAnchors {
+    if (m.kind === "roll") return {};
+    return { from: m.from, to: this.target(s.pos, s.toMove, m.from, m.die, s.rolled!) };
   }
 
   render(s: RState): string {

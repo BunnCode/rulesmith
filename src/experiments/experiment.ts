@@ -42,15 +42,15 @@ const MetricId = z.string().refine((id) => !!METRIC_BY_ID[id], {
 
 export const ExperimentSchema = z.strictObject({
   $schema: z.string().optional(),
-  name: z.string().regex(/^[\w.-]+$/, "letters, digits, _ . - only (used in file names)"),
-  description: z.string(),
-  family: z.string().default("chesslike"),
+  name: z.string().regex(/^[\w.-]+$/, "letters, digits, _ . - only (used in file names)").describe("Experiment name (file name and results prefix)"),
+  description: z.string().describe("The question this experiment answers"),
+  family: z.string().default("chesslike").describe("Game family of the base ruleset"),
   /** Preset name or an inline ruleset. */
-  base: z.union([z.string(), JsonObject]),
+  base: z.union([z.string(), JsonObject]).describe("The ruleset every variant starts from: a preset name or an inline ruleset"),
   axes: z.array(z.strictObject({
     name: z.string().min(1),
     values: z.array(AxisValueSchema).min(1),
-  })),
+  })).describe("Axes of variation: the sweep plays every combination of one value per axis"),
   /** Same agent in every seat: measures the rules, not the agents. */
   selfPlay: z.strictObject({
     agent: AgentSpec.optional().describe("One self-play agent (shorthand for agents: [agent])"),
@@ -65,24 +65,28 @@ export const ExperimentSchema = z.strictObject({
     }).optional().describe("Keep playing until the key CI is narrow enough or maxGames is reached"),
   }).refine((s) => (s.agent === undefined) !== (s.agents === undefined), "give exactly one of agent or agents"),
   /** Optional skill-gradient test: strong vs weak with alternating seats. */
-  skill: z.strictObject({ strong: AgentSpec, weak: AgentSpec, games: z.number().int().min(1).max(50000) }).optional(),
+  skill: z.strictObject({
+    strong: AgentSpec.describe("The stronger agent"),
+    weak: AgentSpec.describe("The weaker agent"),
+    games: z.number().int().min(1).max(50000).describe("Games per variant (the strong agent rotates through every seat)"),
+  }).optional().describe("Skill test: does the stronger agent win more? (no skill gradient = luck or a shallow game)"),
   /** Optional per-variant agent ladder (round robin, Bradley–Terry Elo, skill-chain depth). */
   ladder: z.strictObject({
     agents: z.array(AgentSpec).min(2).describe("Rungs, weakest first, e.g. [\"random\", \"greedy\", \"ab1\", \"ab2\", \"ab3\"]"),
     games: z.number().int().min(2).max(1000).describe("Games per pair of rungs (seats alternate)"),
-  }).optional(),
+  }).optional().describe("Agent ladder per variant: round robin, Bradley–Terry Elo and skill-chain depth"),
   /** Variant every other is compared with: axis name -> value label. Default: each axis's first value. */
-  baseline: z.record(z.string(), z.string()).optional(),
+  baseline: z.record(z.string(), z.string()).optional().describe("The variant others are compared with: axis name -> value label (default: each axis's first value)"),
   /** Design brief: "default", a name in briefs/, or an inline brief. */
-  brief: z.union([z.string(), JsonObject]).default("default"),
+  brief: z.union([z.string(), JsonObject]).default("default").describe("Design brief (target band per metric): \"default\", a name in briefs/, or inline"),
   /** Family-wise error rate for flags and differences (Holm-corrected). */
-  alpha: z.number().gt(0).lt(1).default(0.05),
+  alpha: z.number().gt(0).lt(1).default(0.05).describe("Family-wise error rate for flags and differences (Holm-corrected)"),
   /** Automatic confirmation runs on fresh seeds for every flag and baseline difference. */
   confirm: z.strictObject({
-    enabled: z.boolean().default(true),
+    enabled: z.boolean().default(true).describe("Re-test every flag and baseline difference on fresh seeds (only confirmed results are findings)"),
     games: z.number().int().min(1).max(50000).optional().describe("Self-play games per confirmation (default: the larger of 2 × selfPlay.games and adaptive.maxGames)"),
     skillGames: z.number().int().min(1).max(50000).optional().describe("Skill games per confirmation (default 2 × skill.games)"),
-  }).default({ enabled: true }),
+  }).default({ enabled: true }).describe("Automatic confirmation runs"),
 });
 export type Experiment = z.output<typeof ExperimentSchema>;
 
@@ -103,6 +107,22 @@ export function parseExperiment(json: unknown): Experiment {
 
 /** The self-play strengths, weakest first as written. */
 export const selfPlayAgents = (exp: Experiment): string[] => exp.selfPlay.agents ?? [exp.selfPlay.agent!];
+
+/**
+ * Games a sweep plays before any confirmation runs: self-play (with `adaptive`, between the
+ * first batch and the cap), the skill test and the ladder. For planning in the app.
+ */
+export function plannedGames(exp: Experiment, variants: number, gamesOverride?: number) {
+  const strengths = selfPlayAgents(exp).length;
+  const first = gamesOverride ?? exp.selfPlay.games;
+  const selfPlay = variants * strengths * first;
+  const ad = exp.selfPlay.adaptive;
+  const selfPlayMax = ad && gamesOverride === undefined ? variants * strengths * Math.max(first, ad.maxGames) : selfPlay;
+  const skill = exp.skill ? variants * exp.skill.games : 0;
+  const rungs = exp.ladder?.agents.length ?? 0;
+  const ladder = exp.ladder ? variants * ((rungs * (rungs - 1)) / 2) * exp.ladder.games : 0;
+  return { selfPlay, selfPlayMax, skill, ladder, total: selfPlay + skill + ladder, totalMax: selfPlayMax + skill + ladder };
+}
 
 /** Index of the baseline variant in expandVariants' order. */
 export function baselineIndex(exp: Experiment, variants: Variant[]): number {

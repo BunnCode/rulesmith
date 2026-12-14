@@ -14,6 +14,10 @@
  *   npm run sweep -- --exp path/to/my-exp.json --games 400 --seed 5000
  *   npm run sweep -- --exp mini6-rules --brief my-brief --no-confirm 1
  *   npm run sweep -- --exp mini6-rules --watch 0       (no live boards)
+ *   npm run sweep -- --exp mini6-rules --out my-run --dir results   (run name and folder; the app uses these)
+ *
+ * Started from the app (src/node/server/sweeps.ts), the sweep has an IPC channel: the
+ * message "stop" marks the run as stopped (every game finished so far is kept) and exits.
  */
 import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { expandVariants, selfPlayAgents } from "../experiments/experiment.js";
@@ -25,7 +29,9 @@ import type { LiveGame } from "../node/live.js";
 import { parseArgs } from "./args.js";
 import { printFindings, printLadders, printReport, provenance, reportCsv } from "./report-print.js";
 
-const args = parseArgs(process.argv.slice(2), { exp: "", games: "", seed: "1000", threads: "", brief: "", "no-confirm": "", watch: "1" });
+const args = parseArgs(process.argv.slice(2), {
+  exp: "", games: "", seed: "1000", threads: "", brief: "", "no-confirm": "", watch: "1", out: "", dir: "results",
+});
 if (!args.exp) {
   console.log("Experiments:\n" + listExperiments().map((n) => `  ${n}: ${loadExperiment(n).exp.description}`).join("\n"));
   process.exit(0);
@@ -38,9 +44,10 @@ const variants = expandVariants(exp);
 const threads = args.threads ? Number(args.threads) : undefined;
 const watch = args.watch !== "0" && args.watch !== "false";
 
-mkdirSync("results", { recursive: true });
+mkdirSync(args.dir, { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-const base = `results/${exp.name}-${stamp}`;
+if (args.out && !/^[\w.-]+$/.test(args.out)) throw new Error(`--out must be a plain name (letters, digits, _ . -), not ${args.out}`);
+const base = `${args.dir}/${args.out || `${exp.name}-${stamp}`}`;
 const stages: { label: string; games: number; startedAt: string }[] = [];
 const header = {
   format: 2,
@@ -56,8 +63,8 @@ const header = {
   provenance: provenance(),
   rules: variants.map((v) => ({ variant: v.name, rules: v.rules })),
 };
-const writeJson = (status: "running" | "done", report?: SweepReport) =>
-  writeFileSync(`${base}.json`, JSON.stringify({ ...header, status, stages, finishedAt: status === "done" ? new Date().toISOString() : undefined, report }, null, 2));
+const writeJson = (status: "running" | "done" | "stopped", report?: SweepReport) =>
+  writeFileSync(`${base}.json`, JSON.stringify({ ...header, status, stages, finishedAt: status !== "running" ? new Date().toISOString() : undefined, report }, null, 2));
 writeFileSync(`${base}.records.jsonl`, "");
 writeJson("running");
 
@@ -75,6 +82,16 @@ const liveTimer = watch ? setInterval(() => {
   const games = [...live.entries()].sort((a, b) => a[0] - b[0]).map(([worker, g]) => ({ worker, ...g }));
   try { writeFileSync(livePath, JSON.stringify({ updatedAt: Date.now(), games })); } catch { /* reader has it open: next tick */ }
 }, 250) : undefined;
+
+// Stop request from the app: keep what has been played, mark the run, and exit.
+process.on("message", (m) => {
+  if (m !== "stop") return;
+  console.log("\nstopped from the app; the games finished so far are kept");
+  writeJson("stopped");
+  try { if (existsSync(livePath)) unlinkSync(livePath); } catch { /* the dashboard ignores stale files */ }
+  if (process.send) process.send("stopped", () => process.exit(0));
+  else process.exit(0);
+});
 
 const t0 = performance.now();
 const { report } = await runExperiment(exp, variants, brief, async (jobs, label, onRecord) => {
@@ -112,3 +129,5 @@ printFindings(report);
 writeJson("done", report);
 writeFileSync(`${base}.csv`, reportCsv(report, exp.axes.map((a) => a.name)));
 console.log(`\nSaved ${base}.json, .csv and .records.jsonl`);
+// Started by the app: close the IPC channel, or this process would stay alive.
+if (process.connected) process.disconnect?.();

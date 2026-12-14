@@ -9,6 +9,7 @@ export const tricksFamily: Family<TricksRules> = {
   schema: TricksRulesSchema,
   presets: PRESETS,
   create: (rules) => new Tricks(rules),
+  quickCheck: { selfPlay: ["ismcts100", "ismcts300"], games: 120, skill: { strong: "ismcts300", weak: "random", games: 60 } },
   transforms: {
     fullDeal: {
       description: "Deal the whole deck (hand size = cards / players, rounded down).",

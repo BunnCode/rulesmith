@@ -35,8 +35,8 @@ export function replayMoves<S, M>(game: Game<S, M, any>, moves: string[]): { sta
 }
 
 /** What to draw for a state: the family's `view`, else its text `render`, else a placeholder. */
-export function viewOf<S, M>(game: Game<S, M, any>, s: S, lastMove?: M | null): GameView {
-  if (game.view) return game.view(s, lastMove ?? undefined);
+export function viewOf<S, M>(game: Game<S, M, any>, s: S, lastMove?: M | null, viewer?: number): GameView {
+  if (game.view) return game.view(s, lastMove ?? undefined, viewer);
   return { kind: "text", text: game.render ? game.render(s) : "(this family has no view or render)" };
 }
 

@@ -1,4 +1,4 @@
-import { drawOutcome, winOutcome, type Game, type GridView, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
+import { drawOutcome, winOutcome, type Game, type GridView, type MoveAnchors, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
 import type { LinesRules } from "./rules.js";
 
 /**
@@ -210,6 +210,11 @@ export class Lines implements Game<LState, LMove> {
       cells: Array.from(s.board, (v) => (v === 0 ? null : { glyph: "", owner: v - 1 })),
       marks: s.last >= 0 ? [{ cell: s.last, kind: "to" }] : undefined,
     };
+  }
+
+  /** A placement is a click on its cell; the pie-rule swap has no cell (move list only). */
+  moveAnchors(_s: LState, m: LMove): MoveAnchors {
+    return m === SWAP ? {} : { to: m };
   }
 
   render(s: LState): string {

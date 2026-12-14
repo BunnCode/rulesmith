@@ -26,6 +26,8 @@ export const chesslikeFamily: Family<ChesslikeRules> = {
   schema: ChesslikeRulesSchema,
   presets: PRESETS,
   create: (rules) => new Chesslike(rules),
+  // ab2 and ab3: several mini6 effects reverse between depth 2 and 3 (plan.md, M1b).
+  quickCheck: { selfPlay: ["ab2", "ab3"], games: 120, skill: { strong: "ab3", weak: "ab1", games: 40 } },
   transforms: {
     replacePiece: {
       description: "Give a piece new movement, rescaling its value by estimated mobility.",

@@ -1,0 +1,417 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { agentFromSpec } from "../../agents/agents.js";
+import { results as resultsOf, winnerOf, type AnyGame, type Outcome } from "../../core/game.js";
+import { getFamily } from "../../games/registry.js";
+import { HUMAN, type Playtest, type Rating } from "../../sim/playtest.js";
+import { viewOf } from "../../sim/replay.js";
+import { libraryApi, type RulesetEntry } from "../lib/api.js";
+import { validateRules } from "../lib/engine.js";
+import { pct } from "../lib/format.js";
+import { href, type Route } from "../lib/router.js";
+import { BoardView } from "../ui/BoardView.js";
+import { Card, ErrorBox, Seg, SeatDot, useLoad, useTicker } from "../ui/common.js";
+import { MoveList } from "../runs/GameViewer.js";
+import type { BotReply, BotRequest } from "./bot.worker.js";
+import {
+  choicesAt, clickCard, clickCell, clickModel, current, moveByText, playMove, startLine, undoLine,
+  type Choice, type Line,
+} from "./session.js";
+
+/**
+ * Play any ruleset: each seat is a person (hot-seat) or a bot. Bots think in a Web Worker.
+ * Chance comes from the seed (one stream per ply, so undo never rerolls). People move by
+ * clicking the board (`Game.moveAnchors`) or from the move list. Hidden cards stay hidden
+ * from whoever is not holding them. After a game, a quick rating is saved with the game
+ * record to playtests/<family>.jsonl: over time this shows which metrics track what
+ * players enjoy.
+ *
+ * Route: #/play?family=…&ruleset=…[&draft=1] (draft = unsaved edits handed over by the
+ * ruleset editor through sessionStorage "rx.playDraft").
+ */
+
+export function PlayPage({ route }: { route: Route }) {
+  const family = route.query.get("family") ?? "";
+  const name = route.query.get("ruleset") ?? "";
+  const draft = route.query.get("draft") === "1";
+  if (!family || !name) return <Chooser />;
+  return <Loader key={`${family}/${name}/${draft}`} family={family} name={name} draft={draft} />;
+}
+
+function Chooser() {
+  const [lib, error] = useLoad(() => libraryApi.list(), []);
+  const byFamily = useMemo(() => {
+    const m = new Map<string, RulesetEntry[]>();
+    for (const r of lib?.rulesets ?? []) if (!r.error) m.set(r.family, [...(m.get(r.family) ?? []), r]);
+    return m;
+  }, [lib]);
+  return (
+    <Card title="Play" note="pick a ruleset; seats, bots and the seed are set on the next screen">
+      {error ? <ErrorBox error={error} /> : !lib ? <p className="muted">Loading…</p> : (
+        <div className="preview-grid">
+          {[...byFamily].map(([f, list]) => (
+            <div key={f}>
+              <h3 className="sub-h">{f}</h3>
+              <div className="side-list">
+                {list.map((r) => <a key={r.name} href={href("play", { family: f, ruleset: r.name })}>{r.name}<span className="tag">{r.preset ? "preset" : ""}</span></a>)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Loader({ family, name, draft }: { family: string; name: string; draft: boolean }) {
+  const [data, error] = useLoad(async () => {
+    if (draft) {
+      const raw = sessionStorage.getItem("rx.playDraft");
+      const d = raw ? JSON.parse(raw) as { family: string; name: string; rules: Record<string, unknown> } : null;
+      if (d && d.family === family && d.name === name) return { rules: d.rules, draft: true };
+    }
+    const r = await libraryApi.ruleset(family, name);
+    return { rules: r.rules, draft: false };
+  }, [family, name, draft]);
+  const v = useMemo(() => (data ? validateRules(family, data.rules) : null), [data, family]);
+  if (error) return <Card title="Play"><ErrorBox error={error} /></Card>;
+  if (!data || !v) return <Card title="Play"><p className="muted">Loading…</p></Card>;
+  if (!v.game) {
+    return (
+      <Card title={`Play · ${name}`}>
+        <ErrorBox error={v.engineError ?? v.issues.map((i) => `${i.path.join(".") || "(ruleset)"}: ${i.message}`).join("\n")} />
+        <p><a href={href("rulesets", family, name)}>Open it in the editor</a></p>
+      </Card>
+    );
+  }
+  return <Session family={family} name={name} rules={data.rules} draft={data.draft} game={v.game} />;
+}
+
+/** Bot choices offered in the seat menus (any agent spec can be typed under "other"). */
+const BOTS = ["random", "greedy", "ab1", "ab2", "ab3", "ab4", "mcts300", "mcts1000", "ismcts100", "ismcts300", "ismcts1000", "perfect"];
+const SPEED = { fast: 0, normal: 600, slow: 1500 } as const;
+type Speed = keyof typeof SPEED;
+
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
+const seatLabel = (p: number) => `P${p + 1}`;
+
+function defaultSeats(family: string, n: number): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(`rx.play.seats.${family}`) ?? "null") as string[] | null;
+    if (Array.isArray(saved) && saved.length === n) return saved;
+  } catch { /* ignore */ }
+  const bot = getFamily(family).quickCheck.selfPlay[0] ?? "random";
+  return Array.from({ length: n }, (_, i) => (i === 0 ? HUMAN : bot));
+}
+
+function outcomeText(o: Outcome, game: AnyGame): string {
+  const r = resultsOf(o, game.teams);
+  const top = r.flatMap((v, i) => (v === 1 ? [seatLabel(i)] : []));
+  if (top.length) return `${top.join(" + ")} win${top.length === 1 ? "s" : ""}`;
+  if (r.every((v) => v === r[0])) return "Draw";
+  return `Shared result: ${r.map((v, i) => `${seatLabel(i)} ${pct(v)}`).join(", ")}`;
+}
+
+function specError(spec: string): string | null {
+  if (spec === HUMAN) return null;
+  try { agentFromSpec(spec); return null; } catch (e) { return (e as Error).message; }
+}
+
+interface SessionProps { family: string; name: string; rules: Record<string, unknown>; draft: boolean; game: AnyGame }
+
+function Session({ family, name, rules, draft, game }: SessionProps) {
+  const [seats, setSeats] = useState(() => defaultSeats(family, game.numPlayers));
+  const [seed, setSeed] = useState(newSeed);
+  const [seedText, setSeedText] = useState(String(seed));
+  const [line, setLine] = useState<Line>(() => startLine(game, seed));
+  const [selected, setSelected] = useState<number | null>(null);
+  const [pending, setPending] = useState<Choice[] | null>(null);
+  const [undos, setUndos] = useState(0);
+  const [startedAt, setStartedAt] = useState(Date.now);
+  const [endedAt, setEndedAt] = useState<number | null>(null);
+  const [thinking, setThinking] = useState<{ seat: number; spec: string; since: number } | null>(null);
+  const [botError, setBotError] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState<Speed>("normal");
+  const [showAll, setShowAll] = useState(false);
+  const [showEval, setShowEval] = useState(false);
+  const [revealed, setRevealed] = useState<number | null>(null);
+  const [filter, setFilter] = useState("");
+  const [saveState, setSaveState] = useState<{ kind: "saved"; index: number } | { kind: "discarded" } | null>(null);
+
+  const s = current(line);
+  const actor = game.actor(s);
+  const outcome = game.outcome(s);
+  const humans = seats.flatMap((x, i) => (x === HUMAN ? [i] : []));
+  const humanSet = useMemo(() => new Set(humans), [humans.join(",")]);
+  const humanToAct = typeof actor === "number" && seats[actor] === HUMAN;
+  const seatErrors = seats.map(specError);
+
+  useEffect(() => { localStorage.setItem(`rx.play.seats.${family}`, JSON.stringify(seats)); }, [family, seats]);
+  useEffect(() => { if (outcome && endedAt === null) setEndedAt(Date.now()); }, [outcome !== null]);
+
+  // ---- bots ---------------------------------------------------------------------------
+  const workerRef = useRef<Worker | null>(null);
+  const reqId = useRef(0);
+  const getWorker = () => (workerRef.current ??= new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" }));
+  useEffect(() => () => workerRef.current?.terminate(), []);
+
+  useEffect(() => {
+    if (typeof actor !== "number" || seats[actor] === HUMAN || paused || seatErrors[actor]) return;
+    const spec = seats[actor], seat = actor, id = ++reqId.current, since = performance.now();
+    const w = getWorker();
+    let answered = false, timer: number | undefined;
+    setThinking({ seat, spec, since });
+    const onMessage = (e: MessageEvent<BotReply>) => {
+      const r = e.data;
+      if (r.id !== id) return;
+      answered = true;
+      if ("error" in r) { setThinking(null); setBotError(`${seatLabel(seat)} (${spec}): ${r.error}`); setPaused(true); return; }
+      timer = window.setTimeout(() => {
+        setThinking(null);
+        setLine((l) => (l === line ? playMove(l, game, moveByText(game, current(l), r.move), seed) : l));
+      }, Math.max(0, SPEED[speed] - (performance.now() - since)));
+    };
+    w.addEventListener("message", onMessage);
+    w.postMessage({ id, family, rules, moves: line.texts, spec, seat, seed } satisfies BotRequest);
+    return () => {
+      w.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+      setThinking(null);
+      // A bot still thinking about a position that is gone: stop it rather than wait for it.
+      if (!answered) { w.terminate(); workerRef.current = null; }
+    };
+  }, [line, seats.join(","), paused, speed]);
+
+  // ---- people -------------------------------------------------------------------------
+  const hidden = !!game.observe && !showAll && humans.length > 0 && !outcome;
+  const lastHuman = [...line.actors].reverse().find((a) => humanSet.has(a));
+  const viewer = hidden ? (humanToAct ? (actor as number) : (lastHuman ?? humans[0])) : undefined;
+  const cover = hidden && humans.length > 1 && humanToAct && revealed !== actor;
+  const choices = useMemo(() => (humanToAct ? choicesAt(game, s) : []), [line, humanToAct]);
+  const model = clickModel(choices, selected);
+  const view = useMemo(() => viewOf(game, s, line.played[line.played.length - 1], viewer), [line, viewer]);
+
+  const play = (c: Choice) => {
+    setLine((l) => playMove(l, game, c.move, seed));
+    setSelected(null);
+    setPending(null);
+  };
+  const resolve = (moves: Choice[]) => (moves.length === 1 ? play(moves[0]) : moves.length ? setPending(moves) : undefined);
+  const onCell = (cell: number) => {
+    const r = clickCell(choices, selected, cell);
+    if (r.kind === "moves") resolve(r.moves);
+    else if (r.kind === "select") { setSelected(r.cell); setPending(null); }
+    else { setSelected(null); setPending(null); }
+  };
+  const onCard = (zone: number, index: number) => resolve(clickCard(choices, zone, index));
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setSelected(null); setPending(null); } };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+
+  const restart = (sd: number) => {
+    setSeed(sd);
+    setSeedText(String(sd));
+    setLine(startLine(game, sd));
+    setSelected(null); setPending(null); setUndos(0); setStartedAt(Date.now()); setEndedAt(null);
+    setBotError(null); setPaused(false); setRevealed(null); setSaveState(null);
+  };
+  const undo = () => {
+    const back = undoLine(line, humanSet);
+    if (!back) return;
+    setLine(back);
+    setUndos((u) => u + 1);
+    setSelected(null); setPending(null); setEndedAt(null); setSaveState(null); setBotError(null);
+  };
+  const setSeat = (i: number, spec: string) => setSeats((xs) => xs.map((x, j) => (j === i ? spec : x)));
+
+  const save = async (rating: Rating | null, note: string) => {
+    const o = outcome!;
+    const p: Playtest = {
+      format: 1, family, ruleset: draft ? `${name} (draft)` : name, rules, seats, seed,
+      playedAt: new Date(startedAt).toISOString(),
+      durationSec: Math.round(((endedAt ?? Date.now()) - startedAt) / 100) / 10,
+      undos,
+      record: {
+        moves: line.texts, actors: line.actors, plies: line.texts.length,
+        scores: o.scores, results: resultsOf(o, game.teams), winner: winnerOf(o, game.teams), reason: o.reason,
+      },
+      rating,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    };
+    const r = await libraryApi.addPlaytest(p);
+    setSaveState({ kind: "saved", index: r.index });
+  };
+
+  useTicker(200, thinking !== null);
+  const evalNow = showEval && game.evaluate && (!game.observe || showAll) && !outcome ? game.evaluate(s) : null;
+  // Chance outcomes in hidden-information games are deals and draws: they would show
+  // everyone's cards, so the log hides them while cards are hidden.
+  const logTexts = useMemo(() => (hidden ? line.texts.map((t, i) => (line.actors[i] < 0 ? "(hidden)" : t)) : line.texts), [line, hidden]);
+  const shown = filter ? choices.filter((c) => c.text.toLowerCase().includes(filter.toLowerCase())) : choices;
+
+  let status: string;
+  if (outcome) status = `Game over · ${outcomeText(outcome, game)} (${outcome.reason})`;
+  else if (botError) status = "Stopped: a bot failed";
+  else if (thinking) status = `${seatLabel(thinking.seat)} (${thinking.spec}) is thinking… ${((performance.now() - thinking.since) / 1000).toFixed(1)} s`;
+  else if (humanToAct) status = `${seatLabel(actor as number)} to move${humans.length === 1 ? " (you)" : ""}`;
+  else if (paused) status = "Paused";
+  else status = typeof actor === "number" && seatErrors[actor] ? `${seatLabel(actor)}: fix the bot spec` : "…";
+
+  return (
+    <>
+      <Card
+        title={<>Play · {name} <span className="muted small">· {family}{draft ? " · unsaved edits from the editor" : ""}</span></>}
+        right={<a className="btn" href={href("rulesets", family, name)}>Edit ruleset</a>}
+      >
+        <div className="row-gap" style={{ alignItems: "flex-start", gap: 24 }}>
+          <div className="seats">
+            {seats.map((spec, i) => (
+              <SeatRow key={i} seat={i} spec={spec} error={seatErrors[i]} onChange={(v) => setSeat(i, v)} team={game.teams?.findIndex((t) => t.includes(i))} />
+            ))}
+          </div>
+          <div className="seats">
+            <span>Seed</span>
+            <span className="row-gap">
+              <input className="in num" value={seedText} onChange={(e) => setSeedText(e.target.value)} aria-label="Seed" />
+              <button className="btn" disabled={!/^\d+$/.test(seedText)} onClick={() => restart(Number(seedText))} title="Start again with this seed (same deals and dice)">Restart</button>
+              <button className="btn primary" onClick={() => restart(newSeed())}>New game</button>
+            </span>
+            <span>Bot speed</span>
+            <Seg label="Bot speed" value={speed} onChange={setSpeed} options={[{ id: "fast", label: "fast" }, { id: "normal", label: "normal" }, { id: "slow", label: "slow" }]} />
+            <span>Show</span>
+            <span className="row-gap">
+              {game.observe && <label className="ctl"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> all cards</label>}
+              {game.evaluate && <label className="ctl"><input type="checkbox" checked={showEval} onChange={(e) => setShowEval(e.target.checked)} /> bot evaluation</label>}
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <div className="play">
+          <div className="board" style={view.kind === "grid" ? { maxWidth: Math.round((view.width + 0.4) * 84) } : undefined}>
+            {cover
+              ? (
+                <div className="notice" style={{ display: "grid", placeItems: "center", minHeight: 240, gap: 10 }}>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>{seatLabel(actor as number)}'s turn</div>
+                  <div className="muted small">Hand the device to {seatLabel(actor as number)}; the others look away.</div>
+                  <button className="btn primary" onClick={() => setRevealed(actor as number)}>Show {seatLabel(actor as number)}'s cards</button>
+                </div>
+              )
+              : (
+                <BoardView view={view} players={game.numPlayers} cell={56}
+                  interact={humanToAct ? { selected, targets: model.targets, clickable: model.clickable, onCell, cardTargets: model.cardTargets, onCard } : undefined} />
+              )}
+          </div>
+          <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
+            <div className={`status-line${outcome ? " over" : ""}`}>
+              {typeof actor === "number" && !outcome && <><SeatDot p={actor} /> </>}{status}
+              {outcome && <div className="muted small" style={{ fontWeight: 400 }}>scores {outcome.scores.join(" · ")} · {line.texts.length} plies · {undos} undo{undos === 1 ? "" : "s"}</div>}
+            </div>
+            {botError && <div className="errors">{botError} <button className="link" onClick={() => { setBotError(null); setPaused(false); }}>retry</button></div>}
+            {evalNow && <div className="small">Bot evaluation: {evalNow.map((v, i) => <span key={i} style={{ marginRight: 10 }}><SeatDot p={i} /> {pct(v)}</span>)}</div>}
+            <div className="row-gap">
+              <button className="btn" disabled={!undoLine(line, humanSet)} onClick={undo} title="Take back your last move (and the replies after it)">Undo</button>
+              {seats.some((x) => x !== HUMAN) && !outcome && (
+                <button className="btn" onClick={() => { setPaused((p) => !p); setBotError(null); }}>{paused ? "Resume bots" : "Pause bots"}</button>
+              )}
+              {selected !== null && <span className="muted small">piece picked up: click a target, or Esc</span>}
+            </div>
+            {pending && (
+              <div className="notice">
+                <div className="small" style={{ marginBottom: 6 }}>Which move?</div>
+                <div className="movebuttons">{pending.map((c) => <button key={c.text} className="hl" onClick={() => play(c)}>{c.text}</button>)}</div>
+              </div>
+            )}
+            {humanToAct && !cover && (
+              <div>
+                <div className="row-gap" style={{ marginBottom: 4 }}>
+                  <span className="small muted">{choices.length} legal move{choices.length === 1 ? "" : "s"}{model.unanchored.length ? ` (${model.unanchored.map((c) => c.text).join(", ")} only from this list)` : ""}</span>
+                  {choices.length > 30 && <input className="in" style={{ width: 120 }} placeholder="filter" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter moves" />}
+                </div>
+                <div className="movebuttons">{shown.map((c) => <button key={c.text} onClick={() => play(c)}>{c.text}</button>)}</div>
+              </div>
+            )}
+            {outcome && humans.length > 0 && (
+              saveState?.kind === "saved"
+                ? <div className="errors ok">Saved to <code>playtests/{family}.jsonl</code> (game {saveState.index + 1}). <a href={href("playtests", { family })}>See playtests</a></div>
+                : saveState?.kind === "discarded"
+                  ? <div className="muted small">Not saved. <button className="link" onClick={() => setSaveState(null)}>rate it after all</button></div>
+                  : <RatePanel onSave={save} onDiscard={() => setSaveState({ kind: "discarded" })} />
+            )}
+            <div>
+              <h3 className="sub-h">Moves</h3>
+              <MoveList moves={logTexts} actors={line.actors} cur={line.texts.length} />
+            </div>
+          </div>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function SeatRow({ seat, spec, error, onChange, team }: { seat: number; spec: string; error: string | null; onChange: (v: string) => void; team?: number }) {
+  const known = spec === HUMAN || BOTS.includes(spec);
+  const [other, setOther] = useState(!known);
+  return (
+    <>
+      <span><SeatDot p={seat} /> {seatLabel(seat)}{team !== undefined && team >= 0 ? <span className="muted small"> · team {team + 1}</span> : null}</span>
+      <span className="row-gap">
+        <select className="in" value={other ? "other" : spec} aria-label={`Seat ${seat + 1}`}
+          onChange={(e) => {
+            if (e.target.value === "other") { setOther(true); return; }
+            setOther(false);
+            onChange(e.target.value);
+          }}>
+          <option value={HUMAN}>person</option>
+          {BOTS.map((b) => <option key={b} value={b}>bot: {b}</option>)}
+          <option value="other">bot: other spec…</option>
+        </select>
+        {other && <input className={`in${error ? " bad" : ""}`} style={{ width: 130 }} value={spec} onChange={(e) => onChange(e.target.value.trim())} placeholder="e.g. mcts500r0" aria-label="Agent spec" />}
+        {error && <span className="ferr small" title={error}>unknown spec</span>}
+      </span>
+    </>
+  );
+}
+
+const RATE_HINTS = {
+  fun: "Would you play it again?",
+  tension: "Was the outcome in doubt until late?",
+  agency: "Did your decisions decide the game (vs luck or the obvious move)?",
+} as const;
+
+function RatePanel({ onSave, onDiscard }: { onSave: (r: Rating | null, note: string) => Promise<void>; onDiscard: () => void }) {
+  const [r, setR] = useState<Partial<Rating>>({});
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const complete = r.fun && r.tension && r.agency;
+  const go = async (rating: Rating | null) => {
+    setBusy(true); setError(null);
+    try { await onSave(rating, note); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="notice" style={{ background: "var(--surface-1)" }}>
+      <div style={{ fontWeight: 650 }}>Rate this game <span className="muted small" style={{ fontWeight: 400 }}>(10 seconds; saved with the game for later comparison with the metrics)</span></div>
+      {(Object.keys(RATE_HINTS) as (keyof Rating)[]).map((k) => (
+        <div className="rate-row" key={k}>
+          <span style={{ fontWeight: 600 }}>{k[0].toUpperCase() + k.slice(1)}</span>
+          <span className="opts">
+            {[1, 2, 3, 4, 5].map((v) => <button key={v} className={r[k] === v ? "on" : ""} onClick={() => setR((x) => ({ ...x, [k]: v }))} aria-label={`${k} ${v}`}>{v}</button>)}
+          </span>
+          <span className="hint">{RATE_HINTS[k]}</span>
+        </div>
+      ))}
+      <textarea className="in" style={{ width: "100%", minHeight: 48 }} placeholder="Note (optional): what stood out?" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
+      <div className="row-gap" style={{ marginTop: 8 }}>
+        <button className="btn primary" disabled={!complete || busy} onClick={() => go(r as Rating)}>Save</button>
+        <button className="btn" disabled={busy} onClick={() => go(null)} title="Keep the game record without a rating">Save without rating</button>
+        <button className="btn" disabled={busy} onClick={onDiscard}>Don't save</button>
+      </div>
+      <ErrorBox error={error} />
+    </div>
+  );
+}

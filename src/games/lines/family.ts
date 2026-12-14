@@ -9,6 +9,8 @@ export const linesFamily: Family<LinesRules> = {
   schema: LinesRulesSchema,
   presets: PRESETS,
   create: (rules) => new Lines(rules),
+  // Two adjacent depths: even and odd depths can disagree about seat bias (plan.md warning 13).
+  quickCheck: { selfPlay: ["ab2", "ab3"], games: 120, skill: { strong: "ab3", weak: "ab1", games: 40 } },
   transforms: {
     resize: {
       description: "Change the board size (and optionally k) in one step.",

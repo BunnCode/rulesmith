@@ -16,7 +16,8 @@ export interface SavedRun {
   variants: Variant[];
   brief: Brief;
   seed: number;
-  status: "running" | "done";
+  /** "stopped": ended early from the app (the records so far are kept and can be analysed). */
+  status: "running" | "done" | "stopped";
 }
 
 export const recordsPathOf = (jsonPath: string) => jsonPath.replace(/\.json$/, ".records.jsonl");
@@ -34,7 +35,7 @@ export function loadRun(jsonPath: string, opts: { brief?: string; alpha?: number
     brief: loadBrief(opts.brief || saved.brief || exp.brief),
     seed: saved.seed ?? 0,
     // Files from before live writing have no status: they were written when the run ended.
-    status: saved.status === "running" ? "running" : "done",
+    status: saved.status === "running" || saved.status === "stopped" ? saved.status : "done",
   };
 }
 
@@ -62,7 +63,7 @@ export function listRuns(dir = RESULTS_DIR): { name: string; path: string; mtime
       try {
         const head = JSON.parse(readFileSync(path, "utf8"));
         experiment = head.experiment ?? "?";
-        status = head.status === "running" ? "running" : "done";
+        status = head.status === "running" || head.status === "stopped" ? head.status : "done";
         if (!head.definition) return null;
       } catch { return null; }
       const mtime = Math.max(statSync(path).mtimeMs, statSync(recordsPathOf(path)).mtimeMs);

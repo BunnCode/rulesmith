@@ -9,6 +9,7 @@ export const raceFamily: Family<RaceRules> = {
   schema: RaceRulesSchema,
   presets: PRESETS,
   create: (rules) => new Race(rules),
+  quickCheck: { selfPlay: ["ab1", "ab2"], games: 200, skill: { strong: "ab2", weak: "random", games: 100 } },
   transforms: {
     evenSafeCells: {
       description: "Put a safe cell every `every` cells along the track (0 = none).",

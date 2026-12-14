@@ -1,4 +1,4 @@
-import { drawOutcome, winOutcome, type Game, type GridView, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
+import { drawOutcome, winOutcome, type Game, type GridView, type MoveAnchors, type MoveHints, type Outcome, type PlayerId } from "../../core/game.js";
 import { parseBetza, type MoveRule } from "./betza.js";
 import type { ChesslikeRules } from "./rules.js";
 
@@ -54,6 +54,30 @@ export function averageMobility(rules: MoveRule[], width: number, height: number
     }
   }
   return total / (width * height);
+}
+
+/**
+ * Squares a piece reaches from the centre of an empty size × size board, seen from player
+ * 0 (forward = up): for the editor's piece preview. A square reached by several rules
+ * merges their flags; `initialOnly` means only first-move rules reach it.
+ */
+export function pieceReach(rules: MoveRule[], size: number): { from: number; squares: Map<number, { move: boolean; capture: boolean; initialOnly: boolean }> } {
+  const c = Math.floor(size / 2);
+  const squares = new Map<number, { move: boolean; capture: boolean; initialOnly: boolean }>();
+  for (const r of rules) {
+    for (let k = 1; k <= r.maxSteps; k++) {
+      const x = c + r.dx * k, y = c + r.dy * k;
+      if (x < 0 || y < 0 || x >= size || y >= size) break;
+      const i = y * size + x;
+      const prev = squares.get(i);
+      squares.set(i, {
+        move: (prev?.move ?? false) || r.canMove,
+        capture: (prev?.capture ?? false) || r.canCapture,
+        initialOnly: (prev ? prev.initialOnly : true) && r.initialOnly,
+      });
+    }
+  }
+  return { from: c * size + c, squares };
 }
 
 /** Rough auto value: 0.4 × average mobility reproduces N≈2.1, B≈3.5, R≈5.6, Q≈9.1 on 8x8. */
@@ -351,6 +375,10 @@ export class Chesslike implements Game<CState, CMove> {
       marks: lastMove ? [{ cell: lastMove.from, kind: "from" }, { cell: lastMove.to, kind: "to" }] : undefined,
       legend: Object.fromEntries(this.types.map((t) => [t.symbol, t.name])),
     };
+  }
+
+  moveAnchors(_s: CState, m: CMove): MoveAnchors {
+    return { from: m.from, to: m.to };
   }
 
   render(s: CState): string {

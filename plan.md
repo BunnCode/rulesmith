@@ -99,7 +99,7 @@ Consequence for the roadmap: measurement quality (M1b) is not polish. Without co
 - **Agents.** New `ismctsN`: single-observer ISMCTS with availability counts, keyed by move text. Alpha-beta now plays two-team games. It also stops expanding after two consecutive chance plies on a search path; without that cap, a search reaching the next hand's deal hung on 32 nested deal plies.
 - **N players.** Records carry `teams`. Calibration and drama use two sides (two players or two teams). `firstPlayerShare` is two-sided only. New metrics: `firstSeatResult` and `lastSeatResult` (0.5 = fair for any N), `decisionDensity`, `earlyLeaderWins` (runaway leader) and `luckyWinRate`. The ladder scores two rungs by the mean result of their seats.
 - **Seating.** Self-play fills every seat. Skill games rotate the strong agent (or team) through every seat on one seed, so in games with chance every seating gets the same dice and deals (**duplicate deals**). This also changed chesslike skill seeds: pairs now share a seed.
-- **Views.** New `track` and `zones` kinds, drawn by `src/dashboard/games.js`. The page names seats P1…Pn for 3+ players and picks its columns from the metrics that have data. The CLI report table does the same.
+- **Views.** New `track` and `zones` kinds, drawn by `src/dashboard/games.js` (since M2: `src/app/ui/BoardView.tsx`). The page names seats P1…Pn for 3+ players and picks its columns from the metrics that have data. The CLI report table does the same.
 - **Briefs and experiments.** Brief `briefs/card-game.json` (seat results, choice, luck, runaway leader). Experiments: `lines-solved`, `lines-balance`, `race-rules`, `tricks-rules`.
 - 88 tests. Typecheck is clean.
 - **Port check.** `mini6-rules` self-play reproduces `baselines/m1b/` exactly at ab2 and ab3: 0 of 24 proportion tests differ at each. Reference runs are in `baselines/m1d/`.
@@ -111,10 +111,38 @@ Consequence for the roadmap: measurement quality (M1b) is not polish. Without co
 4. **Race: hitting is what makes skill matter** (`race-rules`). Without hitting, ab2 scores 48–52% against random, the luckier player wins 87–91% of games, and the first mover wins 63%. With hitting, ab2 beats random 91% (split dice) or 74% (summed), luck picks the winner only 59–73% of the time, and seats are balanced.
 5. **Tricks** (`tricks-rules`, three players, 24 cards). Dropping follow-suit raises decision density from 62% to 83% and ISMCTS's score against random from 70% to 81%. With ISMCTS (not greedy), the first seat scores 61% with no trump and follow-suit. Even with 120 games per pair, the ladder doesn't separate neighbouring rungs: skill-chain depth is 1–2 of 5. The ordering is right end to end (omni:ismcts200 is 91–236 Elo above random), but 6-card hands leave little room for skill. Use bigger hands before reading depth from this family.
 
+**M2: Browser app (done 2026-12-14).** `npm run app` (alias `npm run dashboard`) serves a React app and a JSON API on http://localhost:5178, one Node process with Vite in middleware mode. The user can edit a variant, play it against a bot, sweep it and inspect a flagged game without touching code (the M2 "done when"). Pages:
+- **Runs.** The M1b–M1c dashboard, ported, plus:
+  - a two-axis **heatmap** of any metric (colour = position relative to the brief band, outline = flag);
+  - **"games" links** from every variant row and finding to the matching games in the viewer;
+  - **jump buttons** in the viewer for where the game was decided, the winner's low point and the biggest swing (new `biggestSwing` in `dramaEvents`);
+  - **Compare runs**: any two runs or baselines, metric by metric, condition by condition, Holm-corrected (`src/analysis/compare.ts`).
+- **Rulesets.** A library of presets plus `rulesets/<family>/<name>.json`. The editor is a form generated from the family's Zod schema (`z.toJSONSchema` → `SchemaForm`: descriptions, ranges, defaults, "reset to default"), with a JSON tab and validation with paths as you type. Previews: the start position, random playouts (do games end? are move texts unique?), and for chesslike each piece's reach beside its Betza string. **Quick check**: a one-click sweep with the family's `quickCheck` defaults (two self-play strengths, skill test, brief, confirmation).
+- **Play.** Any seat is a person or any agent spec. Bots run in a Web Worker. Click-to-move works through the new optional `Game.moveAnchors`, with the move list as a fallback. Chance comes from one seeded stream per ply, so undo never rerolls. Hidden cards are hidden per viewer (`view(s, last, viewer)`), with a hand-over screen for hot-seat and no chance texts in the log. After a game, a rating (fun / tension / agency 1–5 + note) is saved with the record to `playtests/<family>.jsonl`. The server replays it before accepting it.
+- **Experiments.** A builder:
+  - axes from schema knobs: pick a knob, list values, get `set` patches; transforms get a form for their arguments;
+  - the measurement fields as a generated form; brief and baseline pickers;
+  - live validation with `ExperimentSchema` + `expandVariants`, a table of what each variant changes, and the planned game count (`plannedGames`);
+  - Save; **Run** forks the `sweep` CLI (one sweep at a time) and opens the run. Stop keeps the games played so far and marks the run `stopped`.
+- **Playtests.** Per-ruleset summaries (`src/analysis/playtests.ts`): ratings with CIs, people's score vs the bots, endings. Every game is listed and replayable, with "Play these rules" to play them again.
+
+Server: `src/node/server/` (`app-server.ts` routes, `library.ts` files with validation, `runs-live.ts` the run tailing from the old `src/cli/dashboard.ts`, `sweeps.ts` child sweeps). The old plain-JS page `src/dashboard/` and `src/cli/dashboard.ts` are removed. 105 tests (new: `test/app.test.ts` play logic, click-to-move and no-leak conformance for every preset, knobs, plans, summaries, comparison; `test/server.test.ts` the API on a temp folder, including a real sweep run and stop). Typecheck is clean, and `npm run build:app` bundles.
+
+Deviations from the original M2 bullets (decided with the user, see the M2 section): files on disk through a local server instead of IndexedDB; sweeps run as the Node CLI, not in browser Web Workers; hex boards deferred until a family needs them. `npm run compare` keeps its own three proportion tests: it also reads M0/M1a files and is the documented refactor check. The app's comparison uses `compare.ts`.
+
 **Pick up here (handoff, 2026-12-14).**
-- **Repo state.** M1b, M1c and M1d are committed together as `7130222` on branch `m1a-core-v2` (not pushed, not merged into `master`). Typecheck is clean and all tests pass. See warning 11 if vitest fails on every suite.
-- **Reference runs.** `baselines/m1d/` holds the four M1d experiments. `baselines/m1b/` holds `mini6-rules` (2026-12-14T02-57-45) and `mini6-knight-swap` (2026-12-14T03-05-29). The full records (`.records.jsonl`) are only in the gitignored `results/`.
-- **Next milestone: M2 (browser app)**, unless the open questions reorder it. M1d proved the core is general: four families, chance, hidden information, N players and teams through one sweep. Check open questions 1–3 with the user first. If the target game is a card game, M3 (`duel`) can come before M2.
+- **Repo state.** Branch `m1a-core-v2` (not pushed, not merged into `master`). M1b–M1d are committed (`7130222`), and M2 is committed on top ("M2: browser app …"). Typecheck is clean and all 105 tests pass. See warning 11 if vitest fails on every suite.
+- **Running it.** `npm run app`, then open http://localhost:5178. The server doesn't hot-reload server code (`src/node`, and engine code the server uses for analysis): restart it after changing those. Page code (`src/app`) reloads live. See warning 14 about stopping it on Windows.
+- **Next milestone: M3 (`duel`, TCG-style card family).** The user's target game is a card game / TCG-style duel (open questions 1–3). M3 needs from M2's work:
+  - a `zones` view rich enough for a board of creatures (card faces with stats, not just short strings): extend `ZonesView` or add a kind;
+  - `moveAnchors` for "play card X" / "attack A→B" (card to card): `MoveAnchors` has only one `card` today, so add a target;
+  - per-viewer move texts if any player move is secret (the Play log hides only chance texts);
+  - `quickCheck` defaults using ISMCTS.
+- **M2 follow-ups (small):**
+  1. Correlate playtest ratings with metrics once there are enough rated games (the point of human telemetry; needs data first).
+  2. Play: a per-move "what would the bot do" hint, resign, and saving abandoned games (rating null).
+  3. Hex boards when a family needs them.
+  4. Switch `npm run compare` to `compare.ts` for format-2 files (keep the old path for M0/M1a files).
 - **Small follow-ups from M1d:**
   1. Kingmaking metric (N players). Not done: it needs re-search at decision points, not just records.
   2. Choose the default MCTS rollout depth per game (`r0` when the evaluator is good). Not done; specs still default to r20.
@@ -127,8 +155,6 @@ Consequence for the roadmap: measurement quality (M1b) is not polish. Without co
   3. Report no-progress draws as their own metric, separate from other draws (a new `METRICS` entry: it gets CIs, brief checks and confirmation automatically).
   4. "Unconverted wins": the share of draws in which one side's calibrated win probability was above 90% at some point (a `METRICS` entry using `winProbTrace`). Tests the M1c observation that ab3 fails to convert won positions.
   5. Side-to-move bias in the drama signal: add a side-to-move term to the calibration (or average consecutive plies), then check that drama metrics agree with `baselines/m1b/` within CIs.
-- **Watching games.** In the dashboard, filter the game list to any condition and press play. That is the quickest check of whether a metric's effect comes from the rules or from the bots.
-- **Dashboard.** `npm run dashboard` follows the newest run in `results/`. The client is interim plain JS. M2 should keep the server protocol (`/api/runs`, `/api/stream` SSE snapshots built by `src/cli/dashboard.ts`) and replace the page.
 
 ## Architecture direction
 
@@ -303,7 +329,7 @@ Implemented as sketched below, with these differences:
 
 *Done when* all four families run through the same `sweep`, ISMCTS plays `tricks` without seeing hidden cards, and `lines` bot-measured seat bias matches the exact solution on small boards.
 
-### M2: Browser app (first usable UI)
+### M2: Browser app (first usable UI) (done 2026-12-14; what was built: "Where we are")
 
 - Vite + TS app sharing the engine; sweeps run in Web Workers.
 - Generic renderers: grid/hex boards, card zones, tracks. (Grid boards and the `GameView` data come from M1c; add hex, zones and tracks.)
@@ -315,6 +341,21 @@ Implemented as sketched below, with these differences:
 - Local storage (IndexedDB) with JSON export/import.
 
 *Done when* you can edit a variant, play it against a bot, sweep it, and inspect a flagged game, all without touching code.
+
+**Decisions taken at the start of M2 (2026-12-13, with the user).**
+- **Who it is for.** The user, a programmer and game designer, authors rulesets and experiments *without needing Claude*. The tool must be usable on its own: editors with validation, clear errors, and fast "is this balanced?" checks that flag problems before human playtesting.
+- **Local server + files, not IndexedDB/Web Workers for sweeps.** `npm run app` starts one local server (port 5178) that serves the app and an API. Sweeps started in the app run as the same `sweep` CLI in a child process (Node worker pool, all cores), so the CLI and the app work on the same `results/` runs. Rulesets, experiments, briefs and playtests are plain JSON files in the repo (`rulesets/`, `experiments/`, `briefs/`, `playtests/`), so they can be diffed and versioned. Only bot moves during play run in the browser (a Web Worker). Consequence: the app cannot be hosted as a static site for now.
+- **React** (+ Vite, TypeScript). Vite runs inside the Node server in middleware mode: one process, one port, hot reload, no build step.
+
+**Sub-tasks** (in order; each one is usable on its own):
+1. **App shell + server.** `src/app/` (React, browser-only) and `src/node/server/` (API, Vite middleware). `npm run app` (`npm run dashboard` is an alias). Pages: Runs, Rulesets, Play, Experiments, Playtests. The old `src/dashboard/` page is removed once ported.
+2. **Runs page.** Port every dashboard panel and the game viewer (live boards, replays, filters). Add: a two-axis heatmap of any metric; "show games" links from findings and table rows; run comparison (a pure `src/analysis/compare.ts` that `npm run compare` also uses).
+3. **Ruleset library + editor.** `rulesets/<family>/<name>.json`. A form generated from the family's JSON Schema (`z.toJSONSchema`), a JSON tab, validation with paths on every change, a start-position preview, and a piece-move preview for chesslike Betza pieces.
+4. **Play.** Hot-seat or any agent per seat, undo, click-to-move through a new optional `Game.moveAnchors` (cells or cards a move touches) with a legal-move list as the fallback, hidden information through `view(s, last, viewer)`, chance from a seeded stream. After a game, a 10-second rating (fun, tension, agency, 1–5) saved with the game record to `playtests/<family>.jsonl`.
+5. **Experiments.** A builder (form + JSON) with axes made from schema knobs, the variant and game count, validation through `ExperimentSchema` + `expandVariants`; save to `experiments/`; **Run** starts the sweep on the server, with progress, log and stop. **Quick check** in the ruleset editor sweeps one ruleset against the brief.
+6. **Housekeeping.** Tests for the server's file API, sweep control, move anchors and viewer hiding; CLAUDE.md, README and this plan.
+
+Hex boards are left until a family needs them.
 
 ### M3: Card game / TCG family (`duel`)
 
@@ -387,7 +428,11 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 | Deals | made (M1d) | One chance ply per card; duplicate deals via shared seeds across seat rotations |
 | Luck | made (M1d) | Recorded per chance ply at play time: evaluated value minus expectation over outcomes |
 | N-player seat balance | made (M1d) | Mean normalised result per seat (0.5 = fair for any N); first-player share only for two sides |
-| UI framework | decide in M2 | Vite + TS; framework choice open |
+| UI framework | made (M2) | React + TypeScript; Vite in middleware mode inside the Node server (one port, no build step) |
+| App storage | made (M2) | Plain JSON files in the repo through a local API server (rulesets/, experiments/, briefs/, playtests/); no IndexedDB |
+| Sweeps from the app | made (M2) | The `sweep` CLI as a child process with an IPC "stop"; one at a time; same `results/` files as the CLI |
+| Click-to-move | made (M2) | Optional `Game.moveAnchors(s, m)` (from/to cells or a card), conformance-tested over every preset; move list as fallback |
+| Hidden info in Play | made (M2) | `view(s, last, viewer)` hides what the viewer can't see (tested across determinizations); chance texts hidden from the log |
 
 ## Warnings
 
@@ -405,12 +450,14 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 
 12. **Search depth counts plies, not turns (seen 2026-12-14).** With multi-stone turns (`lines` stonesPerTurn 2) or split dice (`race`), abN's N levels can all be one player's own sub-moves. ab2 then never sees a reply and plays worse than ab1. Use odd and even depths, compare with ISMCTS, or add turn-based depth (M1d follow-up 3).
 13. **Depth parity.** In `lines`, even- and odd-depth alpha-beta disagree about which seat is favoured (drop 6x5: 29% at ab2, 98% at ab3). Measure seat bias at two adjacent depths, and against the solver where a board is small enough.
+14. **Stopping the app server on Windows (seen 2026-12-14).** Killing the `npm run app` wrapper (e.g. a background task) can leave its child, `node … src/cli/app.ts`, running and holding port 5178. A new server then fails with EADDRINUSE. Find the process with `netstat -ano | findstr :5178` and stop that PID. Stopping with Ctrl+C in the terminal closes it cleanly.
+15. **vitest needs `vitest.config.ts`.** Without it vitest uses `vite.config.ts`, whose root is `src/app`, and finds no tests.
 
 ## Open questions (answers change the order of work)
 
-1. **Which family matters most after chess-likes?** TCG-style card games (M3) or euro/area-control board games (M5)? Currently M3 first.
-2. **What is the target game's likely shape?** Still a modified chess-like, or open? If chess-like, the "chesslike depth" track and M2 move up.
-3. **Who authors rulesets?** If a non-programmer designer, the schema-driven editor (M2) and a safe effect vocabulary are essential early.
+1. **Which family matters most after chess-likes?** *Answered (2026-12-13): TCG-style card games.* M3 (`duel`) comes right after M2.
+2. **What is the target game's likely shape?** *Answered (2026-12-13): a card game / TCG-style duel.* The user still chose M2 (the app) first.
+3. **Who authors rulesets?** *Answered (2026-12-13): the user, a programmer and game designer, ideally without needing Claude.* The goal is a robust system that tests rule systems quickly and flags balance problems early, so human playtesting is spent on what matters. So: editors with validation, readable errors, and a data-only card-effect vocabulary in M3.
 4. **Final game's play mode** (hot-seat, online, solo vs AI)? It affects which metrics matter (e.g. bot difficulty curves for solo).
 5. **Compute budget:** local only (24 cores), or are cloud CPU runs acceptable for large sweeps?
 6. **Results sharing:** local files only, or shareable with collaborators/playtesters?

@@ -78,8 +78,28 @@ export interface Game<S, M, Obs = S> {
    */
   moveToString(s: S, m: M): string;
   render?(s: S): string;
-  /** What to draw for this state, as plain data (the dashboard draws it with no family code). */
-  view?(s: S, lastMove?: M): GameView;
+  /**
+   * What to draw for this state, as plain data (the app draws it with no family code).
+   * With `viewer`, draw it as that player sees it: hidden cards face down (`null`). Without
+   * it, draw everything (replays and sweeps are omniscient).
+   */
+  view?(s: S, lastMove?: M, viewer?: PlayerId): GameView;
+  /**
+   * Where a move touches the drawn view, so people can play by clicking (app "Play").
+   * Moves without anchors are still playable from the move list.
+   */
+  moveAnchors?(s: S, m: M): MoveAnchors;
+}
+
+/**
+ * The parts of a view a move touches. `from` / `to` are cells as in the view's `marks`
+ * (grid: row-major index; track: 0 = start, 1..length, length + 1 = finish). `card` is a
+ * card in a zones view: the zone's index and the card's index within that zone.
+ */
+export interface MoveAnchors {
+  from?: number;
+  to?: number;
+  card?: { zone: number; index: number };
 }
 
 /** A piece (or token) on a board cell. */

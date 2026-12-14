@@ -108,6 +108,8 @@ describe("game analysis", () => {
     expect(ev.lowPoint).toEqual({ ply: 6, p: 0.2, comeback: true });
     expect(ev.lowPoint!.p).toBe(winnerLowPoint(r, wp));
     expect(ev.decidedPly).toBe(decidedPly(r, wp));
+    expect(ev.biggestSwing!.ply).toBe(7); // 0.2 -> 0.55
+    expect(ev.biggestSwing!.delta).toBeCloseTo(0.35);
     expect(dramaEvents(rec(0, ["a", "a"], null, wp), wp).lowPoint).toBeNull();
   });
 

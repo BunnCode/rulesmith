@@ -1,0 +1,720 @@
+{
+  "experiment": "mini6-knight-swap",
+  "description": "Replace the knight with fairy pieces of similar mobility and see what changes.",
+  "selfPlayAgent": "ab2",
+  "selfPlayGames": 200,
+  "skill": {
+    "strong": "ab3",
+    "weak": "ab2",
+    "games": 60
+  },
+  "seed": 1000,
+  "provenance": {
+    "createdAt": "2026-12-14T01:30:05.660Z",
+    "gitCommit": null,
+    "gitDirty": true,
+    "node": "v22.13.1"
+  },
+  "variants": [
+    {
+      "variant": "N=knight N",
+      "labels": {
+        "N": "knight N"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.46,
+        "seat0WinCI": [
+          0.39232931140961247,
+          0.5291783690638533
+        ],
+        "seat1WinRate": 0.42,
+        "drawRate": 0.12,
+        "firstPlayerShare": 0.5227272727272727,
+        "lengthMean": 72.45,
+        "lengthP10": 34,
+        "lengthMedian": 63,
+        "lengthP90": 127.49999999999997,
+        "branchingMean": 13.29648033126294,
+        "leadChangesMean": 0.405,
+        "comebackRate": 0.2159090909090909,
+        "mopUpFraction": 0.252329380397787,
+        "reasons": {
+          "checkmate": 176,
+          "no-progress": 21,
+          "move-limit": 2,
+          "stalemate": 1
+        }
+      },
+      "skill": 0.95,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=knight N]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=wazir+dabbaba WD",
+      "labels": {
+        "N": "wazir+dabbaba WD"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.36,
+        "seat0WinCI": [
+          0.29669087731339805,
+          0.42858600434373184
+        ],
+        "seat1WinRate": 0.49,
+        "drawRate": 0.15,
+        "firstPlayerShare": 0.4235294117647059,
+        "lengthMean": 81.995,
+        "lengthP10": 41.900000000000006,
+        "lengthMedian": 71,
+        "lengthP90": 136.49999999999997,
+        "branchingMean": 13.504055125312519,
+        "leadChangesMean": 0.575,
+        "comebackRate": 0.3235294117647059,
+        "mopUpFraction": 0.19159281984445295,
+        "reasons": {
+          "checkmate": 170,
+          "no-progress": 23,
+          "stalemate": 4,
+          "move-limit": 3
+        }
+      },
+      "skill": 0.8916666666666667,
+      "flags": [
+        {
+          "flag": "SEAT-BIAS",
+          "detail": "second player wins 42% of decisive games"
+        }
+      ],
+      "rules": {
+        "name": "mini-6x6 [N=wazir+dabbaba WD]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Woody Rook",
+            "betza": "WD",
+            "value": 4
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=ferz+alfil FA",
+      "labels": {
+        "N": "ferz+alfil FA"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.46,
+        "seat0WinCI": [
+          0.39232931140961247,
+          0.5291783690638533
+        ],
+        "seat1WinRate": 0.36,
+        "drawRate": 0.18,
+        "firstPlayerShare": 0.5609756097560976,
+        "lengthMean": 80.51,
+        "lengthP10": 39,
+        "lengthMedian": 73,
+        "lengthP90": 142,
+        "branchingMean": 13.46975530989939,
+        "leadChangesMean": 0.6,
+        "comebackRate": 0.3170731707317073,
+        "mopUpFraction": 0.2200627081733804,
+        "reasons": {
+          "checkmate": 164,
+          "move-limit": 4,
+          "no-progress": 29,
+          "stalemate": 3
+        }
+      },
+      "skill": 0.8916666666666667,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=ferz+alfil FA]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Modern Elephant",
+            "betza": "FA",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=ferz+dabbaba FD",
+      "labels": {
+        "N": "ferz+dabbaba FD"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.43,
+        "seat0WinCI": [
+          0.36334204488394795,
+          0.49929639594461706
+        ],
+        "seat1WinRate": 0.405,
+        "drawRate": 0.165,
+        "firstPlayerShare": 0.5149700598802395,
+        "lengthMean": 85.005,
+        "lengthP10": 38,
+        "lengthMedian": 74,
+        "lengthP90": 150.29999999999998,
+        "branchingMean": 13.930886418445974,
+        "leadChangesMean": 0.71,
+        "comebackRate": 0.41916167664670656,
+        "mopUpFraction": 0.2266847025258057,
+        "reasons": {
+          "checkmate": 167,
+          "no-progress": 30,
+          "move-limit": 3
+        }
+      },
+      "skill": 0.9333333333333333,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=ferz+dabbaba FD]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Fad",
+            "betza": "FD",
+            "value": 3.67
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=camel C",
+      "labels": {
+        "N": "camel C"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.455,
+        "seat0WinCI": [
+          0.38748099090226035,
+          0.5242151496303886
+        ],
+        "seat1WinRate": 0.47,
+        "drawRate": 0.075,
+        "firstPlayerShare": 0.4918918918918919,
+        "lengthMean": 68.65,
+        "lengthP10": 31.900000000000002,
+        "lengthMedian": 60.5,
+        "lengthP90": 120.19999999999999,
+        "branchingMean": 14.378805535324108,
+        "leadChangesMean": 0.675,
+        "comebackRate": 0.2918918918918919,
+        "mopUpFraction": 0.2636570685175507,
+        "reasons": {
+          "checkmate": 185,
+          "no-progress": 10,
+          "stalemate": 2,
+          "move-limit": 3
+        }
+      },
+      "skill": 0.9,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=camel C]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Camel",
+            "betza": "C",
+            "value": 2.17
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=nightrider NN",
+      "labels": {
+        "N": "nightrider NN"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.505,
+        "seat0WinCI": [
+          0.4362687594824017,
+          0.5735427804584151
+        ],
+        "seat1WinRate": 0.39,
+        "drawRate": 0.105,
+        "firstPlayerShare": 0.5642458100558659,
+        "lengthMean": 60.155,
+        "lengthP10": 22,
+        "lengthMedian": 51,
+        "lengthP90": 110.39999999999998,
+        "branchingMean": 14.739672512675588,
+        "leadChangesMean": 0.535,
+        "comebackRate": 0.2681564245810056,
+        "mopUpFraction": 0.2661625545779994,
+        "reasons": {
+          "checkmate": 179,
+          "no-progress": 16,
+          "stalemate": 2,
+          "move-limit": 3
+        }
+      },
+      "skill": 0.8916666666666667,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=nightrider NN]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Nightrider",
+            "betza": "NN",
+            "value": 4.17
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=mann K",
+      "labels": {
+        "N": "mann K"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.355,
+        "seat0WinCI": [
+          0.29198518653239286,
+          0.4234801551839203
+        ],
+        "seat1WinRate": 0.42,
+        "drawRate": 0.225,
+        "firstPlayerShare": 0.45806451612903226,
+        "lengthMean": 91.045,
+        "lengthP10": 44,
+        "lengthMedian": 83,
+        "lengthP90": 152,
+        "branchingMean": 13.862650337745071,
+        "leadChangesMean": 0.635,
+        "comebackRate": 0.2838709677419355,
+        "mopUpFraction": 0.20577738747945898,
+        "reasons": {
+          "checkmate": 155,
+          "no-progress": 34,
+          "move-limit": 10,
+          "stalemate": 1
+        }
+      },
+      "skill": 0.9416666666666667,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=mann K]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Mann",
+            "betza": "K",
+            "value": 4
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "N=knight+wazir NW",
+      "labels": {
+        "N": "knight+wazir NW"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.485,
+        "seat0WinCI": [
+          0.4166726249238525,
+          0.5538927552536972
+        ],
+        "seat1WinRate": 0.395,
+        "drawRate": 0.12,
+        "firstPlayerShare": 0.5511363636363636,
+        "lengthMean": 81.17,
+        "lengthP10": 35,
+        "lengthMedian": 74.5,
+        "lengthP90": 137,
+        "branchingMean": 13.916410003695947,
+        "leadChangesMean": 0.59,
+        "comebackRate": 0.3465909090909091,
+        "mopUpFraction": 0.24036069966626214,
+        "reasons": {
+          "checkmate": 176,
+          "no-progress": 21,
+          "move-limit": 2,
+          "stalemate": 1
+        }
+      },
+      "skill": 0.925,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [N=knight+wazir NW]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight-Wazir",
+            "betza": "NW",
+            "value": 5.17
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    }
+  ]
+}

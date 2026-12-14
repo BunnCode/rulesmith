@@ -1,0 +1,742 @@
+{
+  "experiment": "mini6-rules",
+  "description": "How do the check rule, stalemate outcome and pawn double-step change a 6x6 chess-like game?",
+  "selfPlayAgent": "ab2",
+  "selfPlayGames": 200,
+  "skill": {
+    "strong": "ab3",
+    "weak": "ab2",
+    "games": 60
+  },
+  "seed": 1000,
+  "provenance": {
+    "createdAt": "2026-12-14T01:27:38.759Z",
+    "gitCommit": null,
+    "gitDirty": true,
+    "node": "v22.13.1"
+  },
+  "variants": [
+    {
+      "variant": "king=checkmate | stalemate=draw | pawn=single",
+      "labels": {
+        "king": "checkmate",
+        "stalemate": "draw",
+        "pawn": "single"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.46,
+        "seat0WinCI": [
+          0.39232931140961247,
+          0.5291783690638533
+        ],
+        "seat1WinRate": 0.42,
+        "drawRate": 0.12,
+        "firstPlayerShare": 0.5227272727272727,
+        "lengthMean": 72.45,
+        "lengthP10": 34,
+        "lengthMedian": 63,
+        "lengthP90": 127.49999999999997,
+        "branchingMean": 13.29648033126294,
+        "leadChangesMean": 0.405,
+        "comebackRate": 0.2159090909090909,
+        "mopUpFraction": 0.252329380397787,
+        "reasons": {
+          "checkmate": 176,
+          "no-progress": 21,
+          "move-limit": 2,
+          "stalemate": 1
+        }
+      },
+      "skill": 0.95,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [king=checkmate | stalemate=draw | pawn=single]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=checkmate | stalemate=draw | pawn=double",
+      "labels": {
+        "king": "checkmate",
+        "stalemate": "draw",
+        "pawn": "double"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.48,
+        "seat0WinCI": [
+          0.4117904407948983,
+          0.5489633994418346
+        ],
+        "seat1WinRate": 0.36,
+        "drawRate": 0.16,
+        "firstPlayerShare": 0.5714285714285714,
+        "lengthMean": 69.03,
+        "lengthP10": 25,
+        "lengthMedian": 60,
+        "lengthP90": 118,
+        "branchingMean": 13.430247718383312,
+        "leadChangesMean": 0.68,
+        "comebackRate": 0.3333333333333333,
+        "mopUpFraction": 0.2628413539256186,
+        "reasons": {
+          "checkmate": 168,
+          "no-progress": 28,
+          "stalemate": 3,
+          "move-limit": 1
+        }
+      },
+      "skill": 0.9583333333333334,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [king=checkmate | stalemate=draw | pawn=double]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfFifmW2",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=checkmate | stalemate=loses | pawn=single",
+      "labels": {
+        "king": "checkmate",
+        "stalemate": "loses",
+        "pawn": "single"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.465,
+        "seat0WinCI": [
+          0.39718443070423204,
+          0.5341347897100506
+        ],
+        "seat1WinRate": 0.435,
+        "drawRate": 0.1,
+        "firstPlayerShare": 0.5166666666666667,
+        "lengthMean": 70.775,
+        "lengthP10": 34,
+        "lengthMedian": 63,
+        "lengthP90": 124,
+        "branchingMean": 13.347227128223242,
+        "leadChangesMean": 0.405,
+        "comebackRate": 0.22777777777777777,
+        "mopUpFraction": 0.24801836507295297,
+        "reasons": {
+          "checkmate": 148,
+          "no-progress": 19,
+          "stalemate": 32,
+          "move-limit": 1
+        }
+      },
+      "skill": 0.95,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [king=checkmate | stalemate=loses | pawn=single]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "loss",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=checkmate | stalemate=loses | pawn=double",
+      "labels": {
+        "king": "checkmate",
+        "stalemate": "loses",
+        "pawn": "double"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.495,
+        "seat0WinCI": [
+          0.4264572195415849,
+          0.5637312405175983
+        ],
+        "seat1WinRate": 0.36,
+        "drawRate": 0.145,
+        "firstPlayerShare": 0.5789473684210527,
+        "lengthMean": 68.55,
+        "lengthP10": 25,
+        "lengthMedian": 60,
+        "lengthP90": 129,
+        "branchingMean": 13.403501094091904,
+        "leadChangesMean": 0.68,
+        "comebackRate": 0.3333333333333333,
+        "mopUpFraction": 0.25664931912356237,
+        "reasons": {
+          "checkmate": 138,
+          "stalemate": 33,
+          "no-progress": 29
+        }
+      },
+      "skill": 0.9583333333333334,
+      "flags": [
+        {
+          "flag": "SEAT-BIAS",
+          "detail": "first player wins 58% of decisive games"
+        }
+      ],
+      "rules": {
+        "name": "mini-6x6 [king=checkmate | stalemate=loses | pawn=double]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfFifmW2",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": true,
+        "stalemate": "loss",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=capture | stalemate=draw | pawn=single",
+      "labels": {
+        "king": "capture",
+        "stalemate": "draw",
+        "pawn": "single"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.29,
+        "seat0WinCI": [
+          0.2315392689125782,
+          0.3563760535731166
+        ],
+        "seat1WinRate": 0.285,
+        "drawRate": 0.425,
+        "firstPlayerShare": 0.5043478260869565,
+        "lengthMean": 127.755,
+        "lengthP10": 60,
+        "lengthMedian": 128.5,
+        "lengthP90": 200,
+        "branchingMean": 19.294939532699306,
+        "leadChangesMean": 1.02,
+        "comebackRate": 0.41739130434782606,
+        "mopUpFraction": 0.26396211819756366,
+        "reasons": {
+          "royal-captured": 115,
+          "no-progress": 47,
+          "move-limit": 38
+        }
+      },
+      "skill": 0.9416666666666667,
+      "flags": [
+        {
+          "flag": "DRAWISH",
+          "detail": "43% draws"
+        }
+      ],
+      "rules": {
+        "name": "mini-6x6 [king=capture | stalemate=draw | pawn=single]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": false,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=capture | stalemate=draw | pawn=double",
+      "labels": {
+        "king": "capture",
+        "stalemate": "draw",
+        "pawn": "double"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.28,
+        "seat0WinCI": [
+          0.22236792842635128,
+          0.34592431417771
+        ],
+        "seat1WinRate": 0.33,
+        "drawRate": 0.39,
+        "firstPlayerShare": 0.45901639344262296,
+        "lengthMean": 104.99,
+        "lengthP10": 36,
+        "lengthMedian": 91.5,
+        "lengthP90": 200,
+        "branchingMean": 19.19549480902943,
+        "leadChangesMean": 0.96,
+        "comebackRate": 0.29508196721311475,
+        "mopUpFraction": 0.2973696141649792,
+        "reasons": {
+          "move-limit": 23,
+          "no-progress": 55,
+          "royal-captured": 122
+        }
+      },
+      "skill": 0.975,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [king=capture | stalemate=draw | pawn=double]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfFifmW2",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": false,
+        "stalemate": "draw",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=capture | stalemate=loses | pawn=single",
+      "labels": {
+        "king": "capture",
+        "stalemate": "loses",
+        "pawn": "single"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.29,
+        "seat0WinCI": [
+          0.2315392689125782,
+          0.3563760535731166
+        ],
+        "seat1WinRate": 0.285,
+        "drawRate": 0.425,
+        "firstPlayerShare": 0.5043478260869565,
+        "lengthMean": 127.755,
+        "lengthP10": 60,
+        "lengthMedian": 128.5,
+        "lengthP90": 200,
+        "branchingMean": 19.294939532699306,
+        "leadChangesMean": 1.02,
+        "comebackRate": 0.41739130434782606,
+        "mopUpFraction": 0.26396211819756366,
+        "reasons": {
+          "royal-captured": 115,
+          "no-progress": 47,
+          "move-limit": 38
+        }
+      },
+      "skill": 0.9416666666666667,
+      "flags": [
+        {
+          "flag": "DRAWISH",
+          "detail": "43% draws"
+        }
+      ],
+      "rules": {
+        "name": "mini-6x6 [king=capture | stalemate=loses | pawn=single]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfF",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": false,
+        "stalemate": "loss",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    },
+    {
+      "variant": "king=capture | stalemate=loses | pawn=double",
+      "labels": {
+        "king": "capture",
+        "stalemate": "loses",
+        "pawn": "double"
+      },
+      "metrics": {
+        "games": 200,
+        "seat0WinRate": 0.28,
+        "seat0WinCI": [
+          0.22236792842635128,
+          0.34592431417771
+        ],
+        "seat1WinRate": 0.33,
+        "drawRate": 0.39,
+        "firstPlayerShare": 0.45901639344262296,
+        "lengthMean": 104.99,
+        "lengthP10": 36,
+        "lengthMedian": 91.5,
+        "lengthP90": 200,
+        "branchingMean": 19.19549480902943,
+        "leadChangesMean": 0.96,
+        "comebackRate": 0.29508196721311475,
+        "mopUpFraction": 0.2973696141649792,
+        "reasons": {
+          "move-limit": 23,
+          "no-progress": 55,
+          "royal-captured": 122
+        }
+      },
+      "skill": 0.975,
+      "flags": [],
+      "rules": {
+        "name": "mini-6x6 [king=capture | stalemate=loses | pawn=double]",
+        "width": 6,
+        "height": 6,
+        "pieces": {
+          "K": {
+            "name": "King",
+            "betza": "K",
+            "royal": true
+          },
+          "Q": {
+            "name": "Queen",
+            "betza": "Q",
+            "value": 9
+          },
+          "R": {
+            "name": "Rook",
+            "betza": "R",
+            "value": 5
+          },
+          "B": {
+            "name": "Bishop",
+            "betza": "B",
+            "value": 3.25
+          },
+          "N": {
+            "name": "Knight",
+            "betza": "N",
+            "value": 3
+          },
+          "P": {
+            "name": "Pawn",
+            "betza": "mfWcfFifmW2",
+            "value": 1,
+            "promotesTo": [
+              "Q",
+              "R",
+              "B",
+              "N"
+            ]
+          }
+        },
+        "setup": [
+          "RNBKQR",
+          "PPPPPP"
+        ],
+        "mirror": "flip",
+        "checkRule": false,
+        "stalemate": "loss",
+        "promotionZone": 1,
+        "eliminationLoses": true,
+        "maxPlies": 200,
+        "noProgressPlies": 60
+      }
+    }
+  ]
+}

@@ -27,7 +27,7 @@ import { listExperiments, loadBrief, loadExperiment } from "../node/experiments.
 import { runJobs } from "../node/pool.js";
 import type { LiveGame } from "../node/live.js";
 import { parseArgs } from "./args.js";
-import { printFindings, printLadders, printReport, provenance, reportCsv } from "./report-print.js";
+import { printConvergence, printFindings, printLadders, printReport, provenance, reportCsv } from "./report-print.js";
 
 const args = parseArgs(process.argv.slice(2), {
   exp: "", games: "", seed: "1000", threads: "", brief: "", "no-confirm": "", watch: "1", out: "", dir: "results",
@@ -124,6 +124,7 @@ try { if (existsSync(livePath)) unlinkSync(livePath); } catch { /* the dashboard
 
 printReport(report);
 printLadders(report);
+printConvergence(report);
 printFindings(report);
 
 writeJson("done", report);

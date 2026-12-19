@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Family } from "../family.js";
 import { PRESETS as RAW_PRESETS, RESOURCE_CARDS } from "./cards.js";
 import { Duel } from "./duel.js";
+import { duelProfile } from "./profile.js";
 import { DuelRulesSchema, type DuelRules } from "./rules.js";
 
 const PRESETS: Record<string, DuelRules> = Object.fromEntries(
@@ -59,6 +60,7 @@ export const duelFamily: Family<DuelRules> = {
   presets: PRESETS,
   create: (rules) => new Duel(rules),
   quickCheck: { selfPlay: ["ismcts100", "ismcts400"], games: 100, skill: { strong: "ismcts400", weak: "greedy", games: 60 } },
+  profile: duelProfile,
   transforms: {
     resourceSystem: {
       description: "Switch the resource system, keeping cards and decks: anyCard (any card as a resource), cards (add `count` resource cards to every deck, split by the colours it needs), or steady (+1 resource every turn, no resource plays).",

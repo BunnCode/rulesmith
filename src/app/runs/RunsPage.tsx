@@ -6,7 +6,7 @@ import { agentColor } from "../ui/chart.js";
 import { Card, Pill, Seg, Tiles, useTicker } from "../ui/common.js";
 import { CalibrationChart, Convergence, FOREST_METRICS, Forest, Heatmap, LadderChart, Lengths, metricsWithData, type MetricMap } from "./charts.js";
 import { GameViewer, type ViewerRequest } from "./GameViewer.js";
-import { Feed, Findings, VariantTable, type ShowGames } from "./panels.js";
+import { Feed, Findings, StrengthAgreement, VariantTable, type ShowGames } from "./panels.js";
 
 /**
  * Runs: sweep results, live while a sweep writes them (the M1b/M1c dashboard). Receives
@@ -99,6 +99,7 @@ function RunHeader({ s }: { s: Snapshot }) {
   const flags = checks.filter((c) => c.status === "flag").length, watch = checks.filter((c) => c.status === "watch").length;
   const fs = s.report.findings;
   const conf = fs.filter((f) => f.status === "confirmed").length;
+  const gradeC = fs.filter((f) => f.status === "confirmed" && f.grade !== "D").length;
   const total = r.stages.reduce((a, st) => a + st.games, 0);
   const cur = r.stages.find((st) => st.done < st.games);
   const eta = r.status === "running" && cur && r.gamesPerSec > 0 ? (cur.games - cur.done) / r.gamesPerSec : NaN;
@@ -117,7 +118,7 @@ function RunHeader({ s }: { s: Snapshot }) {
         [r.status === "running" ? "Elapsed" : "Duration", duration(elapsed), `seed ${r.seed} · ${r.family}`],
         ["Conditions", `${s.report.variants.length} × ${s.report.agents.length}`, `variants × strengths (${s.report.agents.join(", ")})`],
         ["Brief flags", String(flags), `${watch} on watch · brief “${s.report.brief.name}”`],
-        ["Findings", String(conf), `confirmed of ${fs.length} flags/differences`],
+        ["Findings", String(gradeC), `grade C · ${conf - gradeC} confirmed but grade D · ${fs.length} flags/differences`],
       ]} />
       <div className="stages">
         {r.stages.length ? r.stages.map((st, i) => (
@@ -189,9 +190,11 @@ function RunBody({ s, run, request, showGames }: { s: Snapshot; run: string; req
             <figure><figcaption>Game length distribution <span className="muted small">(plies; share of games per bin)</span></figcaption><div className="chart"><Lengths s={s} v={v} vi={sel} /></div></figure>
             <figure><figcaption>Agent ladder <span className="muted small">(Bradley–Terry Elo, 95% bootstrap CI)</span></figcaption><div className="chart"><LadderChart s={s} v={v} /></div></figure>
           </div>
+          <figure><figcaption>Do the two strongest strengths agree? <span className="muted small">(game values that disagree are bot-limited; player-relative metrics may move with skill)</span></figcaption>
+            <StrengthAgreement v={v} M={M} /></figure>
         </Card>
       )}
-      <Card title="Flags & findings" note="only “confirmed” results (re-tested on fresh seeds, Holm-corrected) are findings">
+      <Card title="Flags & findings" note="findings are confirmed on fresh seeds (Holm-corrected) and graded C: stable across strengths; grade D results are hypotheses">
         <Findings s={s} M={M} showGames={showGames} />
       </Card>
       <Card title="Latest games" note={showGames ? "click a game to replay it" : undefined}>

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { AnyGame } from "../core/game.js";
+import type { ProfileOptions, RuleProfile } from "../core/profile.js";
 
 /**
  * A game family = one engine + the schema of its JSON rulesets ("knobs").
@@ -21,6 +22,12 @@ export interface Family<R = any> {
    * strength), games per strength, and a strong-vs-weak skill test.
    */
   quickCheck: QuickCheck;
+  /**
+   * What the rules imply without play (docs/measurement-strategy.md P1): exact rule
+   * properties, models with stated assumptions, and predictions for sweep metrics. Pure and
+   * browser-safe; the ruleset editor runs it after every edit, so keep it under ~1 s.
+   */
+  profile?(rules: R, opts?: ProfileOptions): RuleProfile;
 }
 
 export interface QuickCheck {

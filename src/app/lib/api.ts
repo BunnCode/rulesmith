@@ -42,7 +42,7 @@ const enc = encodeURIComponent;
 
 export interface RunEntry { name: string; experiment: string; status: string; mtime: number }
 
-export interface MetricInfo { id: string; label: string; description: string; stat: string; source: string; format: "pct" | "num" }
+export interface MetricInfo { id: string; label: string; description: string; stat: string; source: string; format: "pct" | "num"; kind: "rule" | "value" | "player" }
 
 export interface Snapshot {
   run: {

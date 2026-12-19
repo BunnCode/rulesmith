@@ -2,8 +2,9 @@ import { deriveSeed, makeRng } from "../core/rng.js";
 import type { GameRecord } from "../sim/runner.js";
 import { bandStatus, bandTest, flagName, type Brief } from "./brief.js";
 import { calibrate, type Calibration } from "./calibration.js";
+import { convergenceTest, convergenceVerdict, gradeFinding, toleranceFor, type Grade, type MetricConvergence } from "./evidence.js";
 import { analyzeLadder, type LadderResult } from "./ladder.js";
-import { estimate, METRIC_BY_ID, METRICS, type Estimate, type MetricContext } from "./metrics.js";
+import { estimate, METRIC_BY_ID, METRICS, type Estimate, type MetricContext, type MetricDef } from "./metrics.js";
 import { holm, pGreater, pTwoSided, twoSampleZ } from "./stats.js";
 
 /**
@@ -17,8 +18,11 @@ import { holm, pGreater, pTwoSided, twoSampleZ } from "./stats.js";
  *  - baseline differences: two-sided tests vs the same condition on the baseline variant,
  *    Holm-corrected across every comparison;
  *  - confirmations: the same hypotheses re-tested on fresh-seed records (kind "confirm" /
- *    "confirm-skill"), Holm-corrected across every confirmation. Only confirmed results
- *    become findings.
+ *    "confirm-skill"), Holm-corrected across every confirmation;
+ *  - convergence: per variant and metric, do the two strongest strengths agree (equivalence
+ *    test within a tolerance), or differ (Holm across every convergence test)?
+ *  - evidence grades (evidence.ts): a confirmed result is a finding (grade C) only if it is
+ *    stable across strengths; otherwise it is bot-limited or unsettled (grade D).
  */
 
 export type RecordKind = "self" | "skill" | "ladder" | "confirm" | "confirm-skill";
@@ -81,6 +85,8 @@ export interface VariantReport {
   labels: Record<string, string>;
   isBaseline: boolean;
   conditions: ConditionReport[];
+  /** Agreement of the two strongest self-play strengths, per metric (empty with one strength). */
+  convergence: MetricConvergence[];
   ladder?: LadderResult;
 }
 
@@ -102,6 +108,9 @@ export interface Finding {
   scope: string;
   /** The same metric at every self-play strength: value, reference and status there. */
   byStrength?: Record<string, { value: number; reference: number; status: string }>;
+  /** Evidence grade (evidence.ts): C = a finding; D = a hypothesis (unconfirmed, bot-limited or unsettled). */
+  grade: Grade;
+  gradeReason: string;
 }
 
 export interface SweepReport {
@@ -135,6 +144,10 @@ function countReasons(rs: GameRecord[]): Record<string, number> {
   for (const r of rs) out[r.reason] = (out[r.reason] ?? 0) + 1;
   return out;
 }
+
+const fmtNum = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 1 ? x.toFixed(1) : x.toFixed(2));
+const fmtValue = (def: MetricDef, x: number) => (def.format === "pct" ? `${(x * 100).toFixed(0)}%` : fmtNum(x));
+const fmtGap = (def: MetricDef, x: number) => (def.format === "pct" ? `${+(x * 100).toFixed(1)} points` : fmtNum(x));
 
 function metricsFor(kind: "self" | "skill") {
   return METRICS.filter((m) => m.source === kind);
@@ -186,6 +199,34 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
     }
   });
   const condOf = (v: number, key: string) => conds.find((c) => c.v === v && c.key === key);
+
+  // 1b. Convergence: do the two strongest self-play strengths agree on each metric?
+  const convergence: MetricConvergence[][] = variants.map(() => []);
+  if (agents.length >= 2) {
+    const pair: [string, string] = [agents[agents.length - 2], agents[agents.length - 1]];
+    variants.forEach((_, v) => {
+      const a = condOf(v, pair[0]), b = condOf(v, pair[1]);
+      if (!a?.recs.length || !b?.recs.length) return;
+      for (const def of metricsFor("self")) {
+        if (def.stat === "median") continue;
+        const xs = a.values[def.id], ys = b.values[def.id];
+        if (xs.length < 2 || ys.length < 2) continue;
+        const values: [number, number] = [a.report.estimates[def.id].value, b.report.estimates[def.id].value];
+        const tolerance = toleranceFor(def, values[0], values[1], brief.metrics[def.id]?.tolerance);
+        convergence[v].push({
+          metric: def.id, strengths: pair, values, n: [xs.length, ys.length], tolerance,
+          ...convergenceTest(xs, ys, tolerance, alpha), pDifferAdj: 1, verdict: "unresolved",
+        });
+      }
+    });
+    const all = convergence.flat();
+    const h = holm(all.map((c) => c.pDiffer), alpha);
+    all.forEach((c, i) => {
+      c.pDifferAdj = h.adjusted[i];
+      c.verdict = convergenceVerdict(c, h.reject[i], alpha);
+      if (c.verdict !== "unresolved") delete c.gamesNeeded;
+    });
+  }
 
   // 2. Brief checks, Holm across all.
   const checkTests: { c: Cond; check: BriefCheck; p: number }[] = [];
@@ -260,7 +301,7 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
         variant: variants[c.v].name, condition: c.key, kind: "brief", metric: check.metric,
         label: `${check.flag} (${check.side})`, direction: check.side!,
         sweep: { value: c.report.estimates[check.metric].value, reference: check.edge!, pAdj: check.pAdj! },
-        confirmation: conf, status: "unconfirmed", scope: "",
+        confirmation: conf, status: "unconfirmed", scope: "", grade: "D", gradeReason: "",
       },
     });
   }
@@ -288,7 +329,7 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
         variant: variants[c.v].name, condition: c.key, kind: "baseline", metric: d.metric,
         label: `${d.metric} ${dir === "high" ? "higher" : "lower"} than baseline`, direction: dir,
         sweep: { value: d.value, reference: d.baseline, pAdj: d.pAdj },
-        confirmation: conf, status: "unconfirmed", scope: "",
+        confirmation: conf, status: "unconfirmed", scope: "", grade: "D", gradeReason: "",
       },
     });
   }
@@ -300,11 +341,12 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
   });
 
   // 5. Scope across strengths (metrics as a function of skill).
+  const confirmedAtOf = (v: number, f: Finding) => agents.filter((a) => cands.some((o) => o.finding.status === "confirmed" && o.c.v === v &&
+    o.finding.condition === a && o.finding.kind === f.kind && o.finding.metric === f.metric && o.finding.direction === f.direction));
   for (const { finding: f, c } of cands) {
     if (c.kind !== "self") { f.scope = "n/a"; continue; }
     if (agents.length === 1) { f.scope = `single strength (${agents[0]})`; }
-    const confirmedAt = agents.filter((a) => cands.some((o) => o.finding.status === "confirmed" && o.c.v === c.v &&
-      o.finding.condition === a && o.finding.kind === f.kind && o.finding.metric === f.metric && o.finding.direction === f.direction));
+    const confirmedAt = confirmedAtOf(c.v, f);
     if (agents.length > 1) {
       f.scope = confirmedAt.length === agents.length ? "all strengths"
         : confirmedAt.length ? `only ${confirmedAt.join(", ")}` : "none";
@@ -322,22 +364,38 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
     }));
   }
 
-  // 6. Ladders.
+  // 6. Evidence grades.
+  for (const { finding: f, c } of cands) {
+    const def = METRIC_BY_ID[f.metric];
+    const conv = (v: number) => convergence[v].find((x) => x.metric === f.metric);
+    const g = gradeFinding({
+      status: f.status, kind: def.kind, skillTest: c.kind === "skill", strengths: agents,
+      confirmedAt: c.kind === "self" ? confirmedAtOf(c.v, f) : [],
+      convergence: f.kind === "baseline" ? [conv(c.v), conv(baseline)] : [conv(c.v)],
+      fmt: (x) => fmtValue(def, x), fmtGap: (x) => fmtGap(def, x),
+    });
+    f.grade = g.grade;
+    f.gradeReason = g.reason;
+  }
+
+  // 7. Ladders.
   const ladderRng = makeRng(deriveSeed(input.seed, 77));
   const variantReports: VariantReport[] = variants.map((v, vi) => {
     const lrecs = byVariant[vi].filter((r) => r.kind === "ladder");
     return {
       variant: v.name, labels: v.labels, isBaseline: vi === baseline,
       conditions: conds.filter((c) => c.v === vi).map((c) => c.report),
+      convergence: convergence[vi],
       ladder: input.ladder && lrecs.length ? analyzeLadder(input.ladder.agents, lrecs, ladderRng) : undefined,
     };
   });
 
   const order = { confirmed: 0, "not-confirmed": 1, unconfirmed: 2 };
+  const byGrade = (f: Finding) => (f.status === "confirmed" ? (f.grade === "D" ? 1 : 0) : 0);
   return {
     brief, alpha, baseline: variants[baseline]?.name ?? "", agents,
     variants: variantReports,
-    findings: cands.map((x) => x.finding).sort((a, b) => order[a.status] - order[b.status]),
+    findings: cands.map((x) => x.finding).sort((a, b) => order[a.status] - order[b.status] || byGrade(a) - byGrade(b)),
     pendingConfirmations: [...pending.values()],
   };
 }

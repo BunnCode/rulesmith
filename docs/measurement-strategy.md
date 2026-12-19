@@ -1,6 +1,6 @@
 # Measuring rules without trusting the bots
 
-*Proposal, 2026-12-18. Nothing here is adopted until plan.md says so.* Background: [research.md](research.md) (prior work, pitfalls), [plan.md](../plan.md) (roadmap).
+*Proposal, 2026-12-18. Adopted the same day: phase A (§7) is under way, status in §8.* Background: [research.md](research.md) (prior work, pitfalls), [plan.md](../plan.md) (roadmap).
 
 ## Summary
 
@@ -199,7 +199,7 @@ Drama, depth and luck are reported against P5's skill unit, from weak to strong,
 
 ### Race without hitting
 
-Script: `npx tsx scripts/measurement/race-exact.ts race24`.
+First a script, now the race family's profile (§8, phase A3): `npm run profile -- --family race --rules race24 --set '{"hitting":false}'`.
 
 Without hitting or blockades the players never interact, so each player's number of turns T is a single-player problem:
 1. Dynamic programming over token positions gives the policy that minimises expected turns.
@@ -278,6 +278,178 @@ Sizes are relative: S = small, M = medium, L = large.
 - External model checkers such as PRISM-games: they need a separate modelling language, and the `Game` interface plus exact search covers the small cases.
 - LLM-played games: noisier and more expensive than our bots, so the opposite of what is needed.
 
+## 8. Status
+
+### Phase A1: number kinds, evidence grades, convergence (done 2026-12-18)
+
+Where it lives:
+- `src/analysis/evidence.ts`: number kinds, methods, grades, the convergence test and the grading rules.
+- Every metric in `src/analysis/metrics.ts` has a `kind`: `value` (first-player share, seat results, draw rate) or `player` (everything else). The brief may set a `tolerance` per metric.
+- `analyzeSweep` adds `convergence` to each variant (the two strongest self-play strengths, metric by metric) and `grade` / `gradeReason` to each finding. It runs on old records: `npm run analyze -- --run <file>`.
+- CLI: a "Do A and B agree?" table and a grade line under each finding. App (Runs page): grade chips on findings, a "Findings" tile that counts grade C only, and a strength-agreement table for the selected variant.
+
+Decisions:
+- **Tolerance:** 5 points for shares, 10% of the value for counts. The brief can override it per metric (`tolerance` in a band).
+- **Converged** = equivalence test (TOST) at the sweep's α, per test. It is not Holm-corrected: it only upgrades a result that already survived two Holm-corrected tests, and per test it keeps the chance of a wrong upgrade at α. **Diverged** = the strengths differ, Holm-corrected across every convergence test of the sweep, like every other discovery claim. Otherwise **unresolved**, with an estimate of the games per strength that would settle it.
+- Self-play strengths share seeds, so their samples are positively correlated. The tests treat them as independent, which is conservative.
+- **Grades from a sweep:**
+  - C: confirmed, and stable across strengths. A game value needs the two strongest strengths to agree (for a difference from the baseline: at the variant and at the baseline). A player-relative metric needs the result confirmed at every strength.
+  - D: everything else. One strength, confirmed only at some strengths, strengths that disagree, or not enough games to tell. Skill-test findings stay D: one pair of players can't show whether the gradient changes with stronger players.
+  - A and B are not produced by sweeps. They come with exact results (profiles, solvers) and predictions (phase C).
+- Median metrics (`lengthMedian`) are not tested; `lengthMean` covers length.
+
+First results on existing runs:
+- `duel-compensation` (200 games per strength): 60 of 140 confirmed results reach grade C, all of them player-relative (branching, choice, length, drama). Every seat-bias finding is grade D. ismcts100 and ismcts400 are never shown to agree within 5 points: with 200 games that is impossible even when the estimates match. The "skip draw" variants would need about 850–1,100 games per strength. Without compensation the strengths are 5–8 points apart, so those seat values are still moving with skill.
+- `lines-balance`: the first-player share differs between ab2 and ab4 in three of four variants (pie rule with one stone: 80% vs 57%). That is the depth artifact of §1, now reported by the analysis instead of found by reading tables.
+
+### Phase A2: duel profile (done 2026-12-18)
+
+Where it lives:
+- `src/core/profile.ts`: the profile format (sections with a kind, a method, assumptions, a table, items and predictions) and `raceOutcome`, the race formula of §6.
+- An optional `Family.profile(rules)`. The duel one is `src/games/duel/profile.ts`, about 100–150 ms per preset.
+- Shown on the Rulesets page ("Rule profile", 0.9 s after edits settle). In a terminal: `npm run profile -- --family duel --rules blockade [--samples 2000]`.
+
+Sections:
+1. **Resource development** (exact). A DP over the cards seen and the resources played per colour, for each seat with its own draws and compensation. It models a mulligan of hands with no resource or nothing but resources. It supersedes `scripts/measurement/resource-curve.ts`, which reproduces §6 without the mulligan.
+2. **Castability** (exact): each card on its curve turn and two turns later, playing the card's colours first.
+3. **Mana curve** (exact).
+4. **Cost model**: a ridge regression over the pool with each card left out. Cards a full cost point away from it are listed; cards with a feature no other card has are not priced. On the sample pool the error is ±1.1 cost, so it is a candidate list only.
+5. **Lint** (exact). It found that Sentry's end-of-turn damage to the unit across does nothing outside lanes: four of the five presets carry a control deck with an inert card. It also reports guard under blocks or lanes (M3a follow-up 3), haste without summoning sickness, uncastable colours or costs, and dead resource cards.
+6. **Goldfish clock** (model): the real engine with a scripted kill-fast policy against a passive opponent, 300 deals per seat. The two clocks make a race whose first-player share is a prediction for the sweep.
+
+**Check against the sweep.** `scripts/measurement/profile-vs-sweep.ts <run> 600` sets the prediction against `duel-compensation`'s measured first-player share (600 deals per seat; brackets are 95% intervals):
+
+| variant | goldfish | ismcts100 | ismcts400 |
+|---|---|---|---|
+| both, any card | 43% [39–46] | 35% [28–41] | 31% [25–37] |
+| both, resource cards | 33% [30–36] | 32% [26–39] | 28% [22–34] |
+| both, steady | 66% [62–69] | 61% [54–67] | 71% [64–76] |
+| +1 card, any card | 71% [68–75] | 62% [55–68] | 69% [62–75] |
+| +1 card, resource cards | 54% [50–58] | 40% [33–46] | 47% [40–54] |
+| +1 card, steady | 71% [68–74] | 79% [72–84] | 74% [67–79] |
+| skip draw, any card | 55% [52–59] | 50% [43–57] | 49% [42–56] |
+| skip draw, resource cards | 46% [42–50] | 41% [34–48] | 42% [35–49] |
+| skip draw, steady | 73% [70–76] | 75% [68–80] | 77% [70–82] |
+| none, any card | 81% [78–84] | 76% [70–81] | 81% [75–86] |
+| none, resource cards | 65% [62–68] | 66% [59–72] | 73% [66–79] |
+| none, steady | 78% [75–81] | 84% [78–88] | 92% [87–95] |
+
+- A model with no bot games and no interaction lands within the ismcts400 interval in 8 of 12 variants. The mean error is about 6 points at both strengths. It reproduces the ordering of the settings within each resource system.
+- **The misses say where interaction matters:**
+  - Where the second player has extra cards in the hand (+1 card, or both), the model overrates the first player: a card is worth more once players interact.
+  - With the steady gain and no compensation, it underrates the first player (78% vs 92%): tempo compounds through the board.
+- So for seat balance, the goldfish race is a good first estimate. Sweeps are needed for the interaction part, and they should be pointed at the variants where the model and the band disagree.
+
+### Phase A3: race profile (done 2026-12-18)
+
+Where it lives:
+- `src/games/race/profile.ts`. It replaces `scripts/measurement/race-exact.ts`.
+- `npm run profile -- --family race --rules race24 [--set '{"hitting":false}'] [--budget N]`. `--set` applies a JSON merge patch, so a variant can be profiled without writing a file.
+- `scripts/measurement/profile-vs-sweep.ts <run> [samples]` compares any family's predictions with a saved run, metric by metric. It replaces the duel-only goldfish script and stands in for phase C's prediction-vs-measurement in the report.
+
+Sections:
+1. **Interaction and inert rules** (exact):
+   - whether the players can affect each other at all: hitting on a cell that isn't safe, or blockades with 2+ tokens;
+   - knobs that can never act: hitting with every cell safe, safe cells without hitting, blockades with one token;
+   - exact finish with summed dice: the smallest move is the number of dice, so a token on the last cells can never finish.
+2. **Dice and track** (exact): bonus-turn and entry odds per roll.
+3. **The race** (exact without interaction; a model, hits and blockades ignored, with it):
+   - one player's race solved over every multiset of token positions, using the engine's movement rules: entry roll, exact finish, split or summed dice, forced moves, pass rolls, bonus turns;
+   - two policies: the one that minimises expected own turns, and uniform random moves (the `random` agent);
+   - from these: the first-mover share, the game length in plies, draws at the turn limit (an upper bound with bonus turns, where the limit counts rolls), fewest rolls to finish, how often a roll leaves a real choice, and best play against random moves;
+   - predictions for `firstPlayerShare`, `lengthMean`, `drawRate` and, without interaction, `skill`.
+- Size: token multisets × distinct rolls, up to 250,000 in the editor. race24 is 69,000 and takes about 150 ms. long40 is 3.1 million and takes about 2 minutes in a terminal.
+
+**Validation** (test/profile.test.ts):
+- It reproduces §6: 62.1% / 62.0% first-mover share, 11.2 / 11.4 turns.
+- **Against the exact solver.** The solver plays the real engine with fully adaptive optimal play. On 11 small boards (all combinations of the movement rules) its value is within 0.06 points of the profile. So the profile's movement rules match the engine's, and minimising expected turns gives up almost nothing to the gambling a player who is behind could do.
+- **Against simulation.** The engine's random-vs-random games give 64 / 45 plies and a 62% seat share, the same as the random-moves model.
+- **One exception**, exact finish with summed dice: a token can get stuck, every policy has infinite expected turns, and the profile says so instead of solving.
+
+**Check against `race-rules`** (`baselines/m1d`, main games; brackets are 95% intervals):
+
+| variant | profile | greedy | ab2 |
+|---|---|---|---|
+| no hitting, split: first-player share | 62.1% (exact) | 62.7% [57–68] | 62.7% [57–68] |
+| no hitting, summed: first-player share | 62.0% (exact) | 64.0% [58–69] | 63.0% [57–68] |
+| no hitting, split: length (plies) | 61.2 best · 64 random | 62.5 [62.0–63.1] | 62.0 [61.4–62.6] |
+| no hitting, summed: length (plies) | 41.9 best · 45 random | 44.4 [44.0–44.8] | 44.4 [43.9–44.8] |
+| no hitting, split: skill vs random | 60.5% (ideal racer) | – | ab2 52.0% [45–59] |
+| no hitting, summed: skill vs random | 66.3% (ideal racer) | – | ab2 47.5% [41–54] |
+| hitting, split: first-player share | 62.1% (model) | 54.3% [49–60] | 52.3% [47–58] |
+| hitting, summed: first-player share | 62.0% (model) | 50.3% [45–56] | 55.0% [49–61] |
+
+What it shows:
+- **The seat share is a property of the rules, and the exact number is inside every CI.** The sweep spent 2,400 self-play games on it; the profile takes 150 ms.
+- **The bots are not good racers, and the profile can tell.** Without interaction:
+  - The bots' games are as long as random play (62–63 plies and 44 plies), not as short as best play (61 and 42).
+  - ab2 beats random in 52% and 47.5% of games; an ideal racer would win 60.5% and 66%.
+  - So the sweep's race "skill" measures ab2, not the rules. It was in the report as a D-grade player-relative number, but before the profile nothing showed that it was 10–20 points below the rules' ceiling.
+  - The likely cause is the evaluator. It scores pip counts, so it can't see dice that will be wasted later. When moves tie on pips, ordering decides, and the move hints rank finishing a token first, which is usually wrong.
+- **Hitting is the interaction that matters for seats.** It moves the first-player share from 62% to 52–55%, which the relaxation can't predict. That's a measured hypothesis (grade D), not a profile result.
+
+### Phase A4: lines theorems and certificates (done 2026-12-18)
+
+Where it lives:
+- `src/games/lines/profile.ts`; `npm run profile -- --family lines --rules five9 [--set …] [--budget N]`.
+- `scripts/measurement/lines-theorem-check.ts`: the check against the solver below (about 90 s).
+- The solver's `maxPositions` now counts the search's bound entries as well as exact values. Before, five9 ran out of memory under a 2-million limit.
+
+Sections:
+1. **Winning lines** (exact): lines per direction, the most lines through one cell, and degenerate or inert settings. Examples: an opening turn with k or more stones, k or more stones per turn, an overline rule on a board where no overline fits.
+2. **What theory says about perfect play** (exact or bound). Each theorem is listed with the conditions it needs, and the ones that apply narrow the first player's perfect-play result [lo, hi]:
+   - **Opening win**: first-turn stones ≥ k, no misère.
+   - **Reply win**: stones per turn ≥ k, no gravity, no misère, no pie, and more non-overlapping lines than opening stones. The second player fills an untouched line at once.
+   - **Strategy stealing**: no gravity, no misère, overlines win, no pie, equal first and later turns, and a full board that's a draw. The first player at least draws.
+   - **Pie rule**: a full board that's a draw, and an opening that can't win before the swap. The first player at best draws.
+   - **Pairing strategy**: one stone per turn, no gravity, no misère, and two private cells for every line. The certificate is found as a bipartite b-matching. Either player can stop every line, so the result is the full-board rule's.
+   - **Erdős–Selfridge**, and Beck's biased version for b stones per turn. With the first player as Maker, the second player blocks every line if Σ (1+b)^(−k/b) < 1/(1+b). With the second player as Maker, the first blocks if the sum is below 1 (opening ≥ later turns, no pie) or below 1/(1+b) (smaller opening).
+3. **Exact solution**: the `perfect` agent's solver, up to 25 cells and 300,000 stored positions in the editor (drop54 takes 0.6 s). Up to 16 cells it also counts the winning, drawing and losing opening cells; on bigger boards it does that with `--budget`.
+- Predictions are game values: `firstSeatResult` (a value, or a bound marked ≥ / ≤), `drawRate`, and `firstPlayerShare` when the game is decisive. `Prediction.bound` is new for one-sided predictions; `profile-vs-sweep.ts` counts a bound as contradicted only when the whole CI lies on the wrong side.
+
+**Validation.**
+- `lines-theorem-check.ts` solves 4,260 small rulesets: every knob combination on boards up to 16 cells, with misère and exact-k on boards up to 12 cells.
+- Its first run found a real bug. The pie bound failed when the opening turn could already win, because the game ends before the swap. After the fix there are **0 contradictions**.
+- 795 rulesets are settled exactly by theorems alone, and 664 more are bounded.
+- Two rulesets the solver could not finish within 400,000 positions are not checked.
+- Tests: test/profile-lines.test.ts.
+
+**Check against the sweeps** (`profile-vs-sweep.ts`):
+- `lines-solved`: ab2 and `perfect` match the exact values in all 4 variants. ab4 doesn't: it draws 11.5% of plain 4x3 games, which the first player always wins with perfect play, and gives the first player 15.5% instead of 0 with the pie rule. This was already in plan.md; now it is checked automatically.
+- `lines-balance` (drop65, gravity): with the pie rule the first player can at best draw. ab2 measured 68% [63–73] with one stone a turn, and ab4 measured 72% [66–78] with two. Both seat-bias results contradict a theorem, so they are **bot artifacts**. The convergence test only showed that the depths disagree; the theorem shows which numbers are wrong.
+- A board as large as five9 can't be searched, but strategy stealing still bounds it (the first player at least draws). 6x6 with k = 6 is a proved draw with no search: pairing, Erdős–Selfridge both ways, and strategy stealing.
+
+### Phase A5: rule-activation probe (done 2026-12-18)
+
+Where it lives:
+- `src/analysis/activation.ts`; `npm run activation -- --family F --rules A (--b B | --set '{…}') [--agent random] [--games 200]`.
+- On the Rulesets page, the "Does the change matter?" card compares the unsaved edits with the saved version. It runs in the page, 10 games at a time.
+
+Design: **lockstep**, not position by position.
+- Each game is played under A and B together. The agent chooses under one rule set, and the same move (by its text) is made under the other.
+- The games differ at the first ply where who acts, the result, the legal moves or the chance probabilities differ.
+- It runs both ways: moves chosen under A, then under B.
+- The first version asked B about A's positions and compared successor positions directly. That flagged data a position merely stores: under block combat, a guard unit carries "guard" in its keyword list even though guard never acts there. Lockstep compares only what happens.
+- It is also 10× faster, and rule sets with different boards or decks simply differ at ply 0.
+
+Results (random moves unless noted):
+
+| change | games that differ | first difference | reading |
+|---|---|---|---|
+| race24: no safe cells | 85.5% | ply 16 | active |
+| line43: overlines don't win | 3.3% [1.9–5.5] | ply 9 | rare: a large effect from it would be suspect |
+| colours, targets combat: no guard keyword | 73.5% | ply 68 | active |
+| colours, block combat: no guard keyword | **0%** in 200 games, 31,406 identical plies | – | inert, as the profile's lint says |
+| mini6: stalemate counts as a loss | 9.5% | ply 127 | active under random play |
+| same, greedy players | 0% (moves chosen under the default rules), 34% (chosen under "loss") | ply 43 | greedy never stalemates unless stalemate wins |
+| same, ab2 (40 games) | 0% / 15% | ply 88 | — |
+
+The last two rows explain §1's "the stalemate rule changed nothing" at depth 2 in one run. Under the default rules, ab2 never reaches a stalemate, so the rule can't change those games. When stalemate wins, ab2 steers into it in 15% of games. The same rule is inert for one rule set's play and active for the other's, which is why the probe runs both ways.
+
+### Follow-ups
+
+Race (A3), not done: an "effective pip count" evaluator (Trice's term from backgammon: the pip count plus wastage, i.e. expected rolls to finish × the mean roll). Each player's expected turns would come from the solo solve instead of raw pips. It would make the race bots play the no-interaction race perfectly and probably improve them with hits too. It changes bot behaviour, so it needs a baseline re-run.
+
 ## Sources
 
 - Smith, Nelson & Mateas, [Computational Support for Play Testing Game Sketches (BIPED), AIIDE 2009](https://ojs.aaai.org/index.php/AIIDE/article/view/12368); [Ludocore, CIG 2010](https://www.kmjn.org/publications/Ludocore_CIG10-abstract.html)
@@ -293,6 +465,7 @@ Sizes are relative: S = small, M = medium, L = large.
 - Regan & Haworth, [Intrinsic Chess Ratings, AAAI 2011](https://ojs.aaai.org/index.php/AAAI/article/view/7951); Lisý & Bowling, [Equilibrium Approximation Quality of Current No-Limit Poker Bots (local best response)](https://arxiv.org/abs/1612.07547)
 - Wellman, Tuyls & Greenwald, [Empirical Game-Theoretic Analysis: A Survey, JAIR 2025](https://arxiv.org/abs/2403.04018); Balduzzi et al., [Re-evaluating Evaluation (Nash averaging), NeurIPS 2018](https://arxiv.org/abs/1806.02643)
 - Zook, Fruchter & Riedl, [Automatic Playtesting for Game Parameter Tuning via Active Learning, FDG 2014](https://arxiv.org/abs/1908.01417)
+- Trice, [Effective Pip Count (2000)](https://bkgm.com/articles/EffectivePipCount/): expected rolls to finish × mean roll, i.e. the pip count plus wastage; the [gnubg manual's definition](https://www.gnu.org/software/gnubg/manual/html_node/What-does-epc-mean_003f.html) (race profile follow-up)
 - Hypergeometric deck maths in practice: [MTGGoldfish, Hypergeometric distribution in deck building](https://www.mtggoldfish.com/articles/brewer-s-minute-hypergeometric-distribution-in-deck-building)
 - Agent-dependent metrics in recent work: [GAVEL, NeurIPS 2024](https://arxiv.org/pdf/2407.09388); [RuleSmith, 2026](https://arxiv.org/html/2602.06232v1)
 - Considered, not adopted: [PRISM-games](https://www.cs.ox.ac.uk/david.parker/papers/sttt-pg2.pdf)

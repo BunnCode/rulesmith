@@ -1,4 +1,5 @@
 import type { GameRecord } from "../sim/runner.js";
+import type { NumberKind } from "./evidence.js";
 import { calibrate, decidedPly, DRAMA, probLeadChanges, twoSided, winnerLowPoint, winProbTrace, type Calibration } from "./calibration.js";
 import { mean, meanCI, medianCI, quantile, wilson } from "./stats.js";
 
@@ -32,6 +33,13 @@ export interface MetricDef {
   source: "self" | "skill";
   /** Format for display. */
   format: "pct" | "num";
+  /**
+   * What the number is a property of (evidence.ts): "value" = defined by optimal play, so a
+   * simulated value counts once two strengths agree; "player" = depends on who plays.
+   */
+  kind: NumberKind;
+  /** Largest gap between two strengths that still counts as converged (default: evidence.ts DEFAULT_TOLERANCE). */
+  tolerance?: number;
   /** Per-game values (games where the metric is undefined, e.g. draws for first-player share, are skipped). */
   values(records: GameRecord[], ctx: MetricContext): number[];
 }
@@ -54,42 +62,42 @@ function wpTraces(rs: GameRecord[], ctx: MetricContext): Map<GameRecord, number[
 
 export const METRICS: MetricDef[] = [
   {
-    id: "firstPlayerShare", label: "1st-share", stat: "proportion", source: "self", format: "pct",
+    id: "firstPlayerShare", label: "1st-share", stat: "proportion", source: "self", kind: "value", format: "pct",
     description: "Share of decisive games won by the first player or their team (0.5 = balanced seats). Two-sided games only; see firstSeatResult for any number of players.",
     values: (rs) => decisive(rs).filter(twoSided).map((r) => (r.winner === 0 ? 1 : 0)),
   },
   {
-    id: "firstSeatResult", label: "seat1", stat: "mean", source: "self", format: "pct",
+    id: "firstSeatResult", label: "seat1", stat: "mean", source: "self", kind: "value", format: "pct",
     description: "The first seat's mean result (share of opponents beaten, ties ½; team games score the team). 0.5 = fair for any number of players.",
     values: (rs) => rs.map((r) => r.results[0]),
   },
   {
-    id: "lastSeatResult", label: "seatN", stat: "mean", source: "self", format: "pct",
+    id: "lastSeatResult", label: "seatN", stat: "mean", source: "self", kind: "value", format: "pct",
     description: "The last seat's mean result (0.5 = fair). With 3+ players, the seat that acts last in the first round.",
     values: (rs) => rs.map((r) => r.results[r.results.length - 1]),
   },
   {
-    id: "drawRate", label: "draw", stat: "proportion", source: "self", format: "pct",
+    id: "drawRate", label: "draw", stat: "proportion", source: "self", kind: "value", format: "pct",
     description: "Share of games without an outright winner.",
     values: (rs) => rs.map((r) => (r.winner === null ? 1 : 0)),
   },
   {
-    id: "lengthMedian", label: "len(med)", stat: "median", source: "self", format: "num",
+    id: "lengthMedian", label: "len(med)", stat: "median", source: "self", kind: "player", format: "num",
     description: "Median game length in plies (all plies, including chance events).",
     values: (rs) => rs.map((r) => r.plies),
   },
   {
-    id: "lengthMean", label: "len(mean)", stat: "mean", source: "self", format: "num",
+    id: "lengthMean", label: "len(mean)", stat: "mean", source: "self", kind: "player", format: "num",
     description: "Mean game length in plies.",
     values: (rs) => rs.map((r) => r.plies),
   },
   {
-    id: "branchingMean", label: "branch", stat: "mean", source: "self", format: "num",
+    id: "branchingMean", label: "branch", stat: "mean", source: "self", kind: "player", format: "num",
     description: "Mean number of legal moves per player decision (per-game mean, averaged over games).",
     values: (rs) => rs.filter((r) => r.branching.length).map((r) => mean(r.branching)),
   },
   {
-    id: "leadChanges", label: "leadchg", stat: "mean", source: "self", format: "num",
+    id: "leadChanges", label: "leadchg", stat: "mean", source: "self", kind: "player", format: "num",
     description: `Calibrated win probability crossing 50% (hysteresis: must reach ${50 + DRAMA.leadBand * 100}% / ${50 - DRAMA.leadBand * 100}%), per game.`,
     values: (rs, ctx) => {
       const wp = wpTraces(rs, ctx);
@@ -97,7 +105,7 @@ export const METRICS: MetricDef[] = [
     },
   },
   {
-    id: "comebackRate", label: "comeback", stat: "proportion", source: "self", format: "pct",
+    id: "comebackRate", label: "comeback", stat: "proportion", source: "self", kind: "player", format: "pct",
     description: `Share of decisive games whose winner's calibrated win probability fell below ${DRAMA.comebackBelow * 100}%.`,
     values: (rs, ctx) => {
       const wp = wpTraces(rs, ctx);
@@ -106,7 +114,7 @@ export const METRICS: MetricDef[] = [
     },
   },
   {
-    id: "mopUpFraction", label: "mopup", stat: "mean", source: "self", format: "pct",
+    id: "mopUpFraction", label: "mopup", stat: "mean", source: "self", kind: "player", format: "pct",
     description: `Share of a decisive game played after the winner's calibrated win probability stayed above ${DRAMA.decidedAbove * 100}%.`,
     values: (rs, ctx) => {
       const wp = wpTraces(rs, ctx);
@@ -115,12 +123,12 @@ export const METRICS: MetricDef[] = [
     },
   },
   {
-    id: "decisionDensity", label: "choice", stat: "mean", source: "self", format: "pct",
+    id: "decisionDensity", label: "choice", stat: "mean", source: "self", kind: "player", format: "pct",
     description: "Share of player turns with more than one legal move (forced moves are not decisions).",
     values: (rs) => rs.filter((r) => r.branching.length).map((r) => r.branching.filter((b) => b > 1).length / r.branching.length),
   },
   {
-    id: "earlyLeaderWins", label: "runaway", stat: "proportion", source: "self", format: "pct",
+    id: "earlyLeaderWins", label: "runaway", stat: "proportion", source: "self", kind: "player", format: "pct",
     description: "Share of decisive games won by the player the evaluator rated highest a third of the way in (runaway leader). Near 1 = an early lead decides; the no-information level is 1 / sides.",
     values: (rs) => decisive(rs).filter((r) => r.evalTrace.length >= 3).map((r) => {
       const e = r.evalTrace[Math.floor(r.evalTrace.length / 3)];
@@ -131,7 +139,7 @@ export const METRICS: MetricDef[] = [
     }),
   },
   {
-    id: "luckyWinRate", label: "lucky-win", stat: "proportion", source: "self", format: "pct",
+    id: "luckyWinRate", label: "lucky-win", stat: "proportion", source: "self", kind: "player", format: "pct",
     description: "Share of decisive games won by the player the dice or deals favoured most (total luck: each chance outcome's evaluated value minus the average outcome's). About 0.5 = luck doesn't pick the winner; near 1 = luck decides. Games without chance, or where no player was luckier than all others (equal totals, e.g. an evaluation that cannot tell outcomes apart), are skipped.",
     values: (rs) => decisive(rs).filter((r) => r.luck?.length).flatMap((r) => {
       const total = luckTotals(r);
@@ -141,7 +149,7 @@ export const METRICS: MetricDef[] = [
     }),
   },
   {
-    id: "skill", label: "skill", stat: "mean", source: "skill", format: "pct",
+    id: "skill", label: "skill", stat: "mean", source: "skill", kind: "player", format: "pct",
     description: "Stronger agent's score against the weaker one (win 1, draw ½). Near 0.5 = skill barely matters.",
     values: (rs, ctx) => rs.map((r) => {
       const seat = r.agents.indexOf(ctx.strong ?? "");

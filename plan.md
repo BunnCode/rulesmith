@@ -185,11 +185,17 @@ Deviations from the original M2 bullets (decided with the user, see the M2 secti
    - **Luck:** resource cards raise the luckier player's win rate (69% vs 49% for any card, confirmed at ismcts100; 68% vs 52% at ismcts400, not significant). This fits resource screw and flood.
    - **Consequence for the presets:** `skirmish` and `lanes` (any card) and `blockade`/`colours` (resource cards) use the default "both", so their seats are unfair by design. That is kept on purpose as a measurable example until M3b; switch the defaults when the matchup tools need fair seats.
 
-**Pick up here (handoff, 2026-12-14).**
-- **Repo state.** Branch `m1a-core-v2` (not pushed, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`) and the measurement proposal ("Measurement proposal: …"). Typecheck is clean and all 130 tests pass. See warning 11 if vitest fails on every suite.
+**Pick up here (handoff, 2026-12-18).**
+- **Repo state.** Branch `m1a-core-v2` (pushed to `origin`, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`), the measurement proposal (`7d93c25`) and phase A items 1–5 (the commit after it). Typecheck is clean and all 150 tests pass. See warning 11 if vitest fails on every suite.
 - **Running it.** `npm run app`, then open http://localhost:5178. The server doesn't hot-reload server code (`src/node`, and engine code the server uses for analysis): restart it after changing those. Page code (`src/app`) reloads live. See warning 14 about stopping it on Windows.
-- **Proposal pending (2026-12-18): measuring rules without trusting the bots**, [docs/measurement-strategy.md](docs/measurement-strategy.md). Every number today comes from bot self-play, and confirmation runs fix noise, not bot bias. The proposal adds static rule profiles, exact solving (miniatures, endgames, relaxations), theorem checks and measured bot error, with simulation used to confirm predictions. Two checks are in `scripts/measurement/`: an exact race-without-hitting first-mover share (62% vs 63–66% measured) and exact resource-card draw odds per compensation setting. It recommends its phase A before M3b; the user decides (open question 8).
-- **Next milestone: M3b (decks and the meta)**, see the M3 section:
+- **Current work: phase A of the measurement strategy** ([docs/measurement-strategy.md](docs/measurement-strategy.md) §7; adopted by the user on 2026-12-18, before M3b). Every number used to come from bot self-play, and confirmation runs fix noise, not bot bias. Phase A, in order (status in the doc's §8):
+  1. **Done:** number kinds, evidence grades and the convergence test (`src/analysis/evidence.ts`).
+  2. **Done:** duel profile (`src/games/duel/profile.ts`, `npm run profile`, Rulesets page). Its goldfish race predicts `duel-compensation`'s first-player share within the ismcts400 CI in 8 of 12 variants, with no bot games (doc §8).
+  3. **Done:** race profile (`src/games/race/profile.ts`). Exact without interaction (within 0.06 points of the exact solver on 11 small boards), a relaxation with it. It showed that ab2 races about as well as random moves (doc §8, A3). Follow-up: an effective-pip-count evaluator from the solo solve.
+  4. **Done:** lines theorems and certificates (`src/games/lines/profile.ts`). No contradiction with the exact solver over 4,260 small rulesets. It proves that `lines-balance`'s pie-rule seat bias (68–72% for the first player) is a bot artifact: with the pie rule the first player can at best draw (doc §8, A4).
+  5. **Done:** rule-activation probe (`src/analysis/activation.ts`, `npm run activation`, "Does the change matter?" on the Rulesets page). Lockstep play under both rule sets. It confirms guard is inert under block combat, and that ab2 never reaches stalemate under the default rules (doc §8, A5).
+  6. True duplicate chance streams and a luck-share metric (P6); compare against baselines within CIs.
+- **Next milestone after phase A: M3b (decks and the meta)**, see the M3 section:
   - seat-swapped matchups: each deck pair on one seed, both seatings, like skill games (seat bias is large here, so a matchup measured from one seating is meaningless);
   - matchup matrix, its Nash equilibrium and meta diversity;
   - card impact from records (win rate when drawn / played; draws are chance texts `draw <card>>P<n>`, plays are `play <card>…`);
@@ -198,7 +204,7 @@ Deviations from the original M2 bullets (decided with the user, see the M2 secti
 - **M3a follow-ups:**
   1. Look at Play with every duel preset in a browser. It wasn't checked visually here: there was no browser in the session. The click logic is conformance-tested.
   2. Bot strength for duel. ISMCTS rollouts are random, so they end turns at random. Try a rollout policy (play affordable cards, attack, then end), `r0` or short rollouts, and ladders on `blockade` and `lanes`. ismcts1600 vs ismcts400 was only 62% [49–73%]. This also decides whether the low skill gradient with resource cards (finding 1) is the rules or the bots.
-  3. Knobs not done yet: banked (carry-over) resources, several blockers per attacker, guard in blocks/lanes (it has no effect there now), activated abilities, auras/static effects, choices inside triggered effects, "discover", remembering cards bounced to a hand (now merged back into the unknown pool).
+  3. Knobs not done yet: banked (carry-over) resources, several blockers per attacker, guard in blocks/lanes (it has no effect there now; the profile's lint reports it), Sentry's acrossUnit damage outside lanes (inert in four presets, also reported), activated abilities, auras/static effects, choices inside triggered effects, "discover", remembering cards bounced to a hand (now merged back into the unknown pool).
   4. First-player compensation (M3a findings 2 and 3). `duel-compensation` covered targets combat only; seat bias also depends on the combat model, so add a combat axis. Try `secondPlayerFirstTurnResource` 1–2 for the steady system, and decide whether presets should default to fair seats.
 - **M2 follow-ups (small):**
   1. Correlate playtest ratings with metrics once there are enough rated games (the point of human telemetry; needs data first).
@@ -522,6 +528,8 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 | Card engine flow | made (M3a) | One step queue in the state; its head decides the actor (chance / pending decision / main phase); triggers resolve depth-first |
 | Card hidden info | made (M3a) | Deck = multiset (draw = chance ply weighted by copies); bots assume open decklists (opponent hand + deck merged in observations) |
 | Multi-click moves | made (M3a) | `MoveAnchors.targets` after `card`; Play resolves clicks by prefix (`clickOnCard`) |
+| Measuring without trusting the bots | made (2026-12-18, with the user) | Adopt docs/measurement-strategy.md: analyse, solve, measure the bots, then simulate to confirm. Phase A before M3b |
+| Evidence grades | made (phase A1) | A exact · B predicted and confirmed · C confirmed and stable across strengths · D hypothesis. Game values need the two strongest strengths to agree (TOST, ±5 points / ±10%); player-relative metrics need to hold at every strength |
 
 ## Warnings
 
@@ -551,7 +559,7 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 5. **Compute budget:** local only (24 cores), or are cloud CPU runs acceptable for large sweeps?
 6. **Results sharing:** local files only, or shareable with collaborators/playtesters?
 7. **LLM-in-the-loop (M4):** should the tool call an LLM API to propose variants (costs money per run), or keep LLM use to interactive sessions like this one?
-8. **Measurement strategy (2026-12-18):** adopt [docs/measurement-strategy.md](docs/measurement-strategy.md), and do its phase A (evidence grades, convergence test, duel/race/lines profiles, rule-activation probe, duplicate chance streams) before M3b?
+8. ~~**Measurement strategy:** adopt docs/measurement-strategy.md and do its phase A before M3b?~~ **Decided 2026-12-18: yes** (see "Pick up here").
 
 ## Sources (beyond docs/research.md, docs/game-types.md and docs/measurement-strategy.md)
 

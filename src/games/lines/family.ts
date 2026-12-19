@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Family } from "../family.js";
 import { Lines } from "./lines.js";
+import { linesProfile } from "./profile.js";
 import { LinesRulesSchema, PRESETS, type LinesRules } from "./rules.js";
 
 export const linesFamily: Family<LinesRules> = {
@@ -9,6 +10,7 @@ export const linesFamily: Family<LinesRules> = {
   schema: LinesRulesSchema,
   presets: PRESETS,
   create: (rules) => new Lines(rules),
+  profile: linesProfile,
   // Two adjacent depths: even and odd depths can disagree about seat bias (plan.md warning 13).
   quickCheck: { selfPlay: ["ab2", "ab3"], games: 120, skill: { strong: "ab3", weak: "ab1", games: 40 } },
   transforms: {

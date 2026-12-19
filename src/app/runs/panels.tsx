@@ -1,4 +1,5 @@
-import type { BriefCheck, Finding } from "../../analysis/report.js";
+import { GRADES, NUMBER_KINDS, type Grade } from "../../analysis/evidence.js";
+import type { BriefCheck, Finding, VariantReport } from "../../analysis/report.js";
 import type { GameFilters, Snapshot } from "../lib/api.js";
 import { esc, fmtMetric, isNum, KIND_LABEL, pct, shortName } from "../lib/format.js";
 import { agentColor } from "../ui/chart.js";
@@ -100,6 +101,15 @@ export function VariantTable({ s, M, selected, onSelect, showGames }: { s: Snaps
   );
 }
 
+function GradeChip({ f }: { f: Finding }) {
+  const word = f.grade === "D" ? "hypothesis" : "finding";
+  const tip = `<b>Grade ${f.grade}</b>: ${esc(GRADES[f.grade])}<br>${esc(f.gradeReason)}`;
+  return <span className={`chip grade grade-${f.grade}`} data-tip={tip}><span className="ico">{f.grade === "D" ? "◌" : "◆"}</span>{f.grade} {word}</span>;
+}
+
+/** The best-graded confirmed result of a group (same variant, kind and metric). */
+const groupGrade = (g: Finding[]) => g.filter((f) => f.status === "confirmed").sort((a, b) => a.grade.localeCompare(b.grade))[0];
+
 const STATUS: Record<Finding["status"], [string, string, string]> = {
   confirmed: ["confirmed", "✓", "confirmed"],
   "not-confirmed": ["notconf", "✗", "not confirmed"],
@@ -111,6 +121,7 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
   if (!fs.length) return <p className="muted">No flags or baseline differences have survived correction{s.run.status === "running" ? " yet" : ""}.</p>;
   const agents = s.report.agents;
   const count = (st: string) => fs.filter((f) => f.status === st).length;
+  const graded = (gr: Grade) => fs.filter((f) => f.status === "confirmed" && f.grade === gr).length;
   return (
     <>
       {s.report.variants.map((v, vi) => {
@@ -131,7 +142,7 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
               const conds = g[0].byStrength ? agents : [...new Set(g.map((f) => f.condition))];
               return (
                 <div className="find-row" key={k}>
-                  <span>{title}</span>
+                  <span>{title} {groupGrade(g) && <GradeChip f={groupGrade(g)!} />}</span>
                   <div className="find-cells">
                     {conds.map((cond) => {
                       const f = g.find((x) => x.condition === cond);
@@ -166,8 +177,56 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
           </div>
         );
       })}
-      <p className="muted small">{count("confirmed")} confirmed · {count("not-confirmed")} not confirmed (likely false positives) · {count("unconfirmed")} awaiting confirmation</p>
+      <p className="muted small">{count("confirmed")} confirmed ({graded("C")} grade C findings, {graded("D")} grade D hypotheses) · {count("not-confirmed")} not confirmed (likely false positives) · {count("unconfirmed")} awaiting confirmation</p>
+      <p className="muted small">◆ C: {GRADES.C}. ◌ D: {GRADES.D}. Hover a grade for the reason.</p>
     </>
+  );
+}
+
+const VERDICT: Record<string, [string, string]> = {
+  converged: ["=", "agree within the tolerance (equivalence test)"],
+  diverged: ["≠", "differ (significant after Holm correction)"],
+  unresolved: ["?", "not settled: too few games to tell"],
+};
+
+/**
+ * Do the two strongest self-play strengths agree, metric by metric? Game values that don't
+ * agree are bot-limited; player-relative metrics that move are a property of skill.
+ */
+export function StrengthAgreement({ v, M }: { v: VariantReport; M: MetricMap }) {
+  const rows = (v.convergence ?? []).filter((c) => M[c.metric]);
+  if (!rows.length) return <p className="muted small">Needs two or more self-play strengths (selfPlay.agents).</p>;
+  const [a, b] = rows[0].strengths;
+  const order = (k: string) => (k === "value" ? 0 : 1);
+  return (
+    <div className="table-wrap">
+      <table className="data compact">
+        <thead>
+          <tr><th>Metric</th><th>Kind</th><th className="num">{a}</th><th className="num">{b}</th><th className="num">Tolerance</th><th>Agree?</th></tr>
+        </thead>
+        <tbody>
+          {[...rows].sort((x, y) => order(M[x.metric].kind) - order(M[y.metric].kind)).map((c) => {
+            const def = M[c.metric], kind = NUMBER_KINDS[def.kind];
+            const [mark, word] = VERDICT[c.verdict];
+            const gap = def.format === "pct" ? `±${+(c.tolerance * 100).toFixed(1)} pts` : `±${fmtMetric(def, c.tolerance, 2)}`;
+            const need = c.verdict === "unresolved" ? (c.gamesNeeded ? `about ${c.gamesNeeded.toLocaleString()} games per strength would settle it` : "the gap is at the tolerance or beyond") : "";
+            const meaning = c.verdict === "diverged" ? (def.kind === "value" ? "bot-limited" : "changes with skill") : c.verdict === "converged" ? "stable" : need;
+            const tip = `<b>${esc(def.label)}</b>: ${esc(kind.description)}<br>difference ${fmtMetric(def, c.diff, 1)} [${fmtMetric(def, c.ci[0], 1)}, ${fmtMetric(def, c.ci[1], 1)}], ` +
+              `p<sub>equivalent</sub> ${c.pEquivalent.toFixed(3)}, p<sub>differ, adj</sub> ${c.pDifferAdj.toFixed(3)}<br>${esc(word)}`;
+            return (
+              <tr key={c.metric}>
+                <td title={def.description}>{def.label}</td>
+                <td className="muted">{kind.label}</td>
+                <td className="num">{fmtMetric(def, c.values[0], c.metric === "leadChanges" ? 2 : undefined)}</td>
+                <td className="num">{fmtMetric(def, c.values[1], c.metric === "leadChanges" ? 2 : undefined)}</td>
+                <td className="num muted">{gap}</td>
+                <td data-tip={tip}><span className={`verdict-${c.verdict}`}>{mark}</span> {meaning}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

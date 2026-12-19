@@ -121,6 +121,11 @@ table.data tr.group-start td { border-top: 1px solid var(--axis); }
 .chip.watch .ico { color: var(--warning); }
 .chip.confirmed .ico { color: var(--good); }
 .chip.notconf { color: var(--text-secondary); }
+.chip.grade { font-variant-numeric: tabular-nums; }
+.chip.grade-A .ico, .chip.grade-B .ico, .chip.grade-C .ico { color: var(--good); }
+.chip.grade-D { color: var(--text-secondary); border-style: dashed; }
+.verdict-converged { color: var(--good-text); }
+.verdict-diverged { color: var(--critical); }
 
 .seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .seg button { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary); cursor: pointer; }
@@ -168,6 +173,9 @@ svg .rowsel { fill: var(--select); }
   }
 }
 .sub-h { font-size: 13px; margin: 0 0 6px; font-weight: 650; }
+.profile-section { margin-bottom: 18px; }
+.profile-section .sub-h .chip { margin-left: 6px; font-weight: 500; color: var(--text-secondary); }
+.profile-section .errors, .profile-section .small { margin-top: 4px; }
 .check input { margin: 0; }
 #gamesBody[hidden] { display: none; }
 .live-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; min-height: 20px; }
@@ -274,6 +282,7 @@ button.btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: 
 button.btn.danger { color: var(--critical); }
 button.btn.small { font-size: 12px; padding: 2px 8px; }
 .row-gap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .spacer { flex: 1; }
 
 input.in, select.in, textarea.in { font: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }

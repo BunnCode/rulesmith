@@ -18,7 +18,7 @@ export class SolverLimitError extends Error {}
 const MEMOS = new WeakMap<object, Map<string, number>>();
 
 export interface SolveOptions {
-  /** Give up (throw SolverLimitError) after this many distinct positions. Default 5 million. */
+  /** Give up (throw SolverLimitError) once this many positions are stored (exact values and the search's bounds). Default 5 million. */
   maxPositions?: number;
 }
 
@@ -78,10 +78,8 @@ export function solveValue<S, M>(game: Game<S, M, any>, s: S, opts: SolveOptions
       if (v <= a0) { exact = false; upper.set(k, v); }
       else if (v >= b0) { exact = false; lower.set(k, v); }
     }
-    if (exact) {
-      if (memo.size >= limit) throw new SolverLimitError(`${game.name}: more than ${limit} positions; too big to solve exactly`);
-      memo.set(k, v);
-    }
+    if (memo.size + lower.size + upper.size >= limit) throw new SolverLimitError(`${game.name}: more than ${limit} positions; too big to solve exactly`);
+    if (exact) memo.set(k, v);
     return v;
   };
   return value(s, 0, 1);

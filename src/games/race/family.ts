@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Family } from "../family.js";
+import { raceProfile } from "./profile.js";
 import { Race } from "./race.js";
 import { PRESETS, RaceRulesSchema, type RaceRules } from "./rules.js";
 
@@ -9,6 +10,7 @@ export const raceFamily: Family<RaceRules> = {
   schema: RaceRulesSchema,
   presets: PRESETS,
   create: (rules) => new Race(rules),
+  profile: raceProfile,
   quickCheck: { selfPlay: ["ab1", "ab2"], games: 200, skill: { strong: "ab2", weak: "random", games: 100 } },
   transforms: {
     evenSafeCells: {

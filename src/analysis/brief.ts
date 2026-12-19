@@ -16,6 +16,8 @@ export const BandSchema = z.strictObject({
   min: z.number().optional().describe("Lowest acceptable value"),
   max: z.number().optional().describe("Highest acceptable value"),
   flag: z.string().regex(/^[A-Z0-9-]+$/).optional().describe("Flag name shown when the metric is outside the band"),
+  tolerance: z.number().positive().optional()
+    .describe("Largest gap between the two strongest self-play strengths that still counts as converged (default: 0.05 for shares, 10% of the value for counts)"),
   note: z.string().optional(),
 }).refine((b) => b.min !== undefined || b.max !== undefined, "a band needs min, max or both")
   .refine((b) => b.min === undefined || b.max === undefined || b.min <= b.max, "min must be <= max");

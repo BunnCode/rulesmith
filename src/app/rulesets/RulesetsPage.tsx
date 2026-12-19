@@ -9,7 +9,10 @@ import { viewOf } from "../../sim/replay.js";
 import { BoardView } from "../ui/BoardView.js";
 import { Card, ErrorBox, Tabs, useLoad } from "../ui/common.js";
 import { QuickCheck } from "../ui/QuickCheck.js";
+import type { RuleProfile } from "../../core/profile.js";
+import { ActivationPanel } from "./ActivationPanel.js";
 import { PiecePreview } from "./PiecePreview.js";
+import { ProfilePanel } from "./ProfilePanel.js";
 import { SchemaForm } from "./SchemaForm.js";
 
 /**
@@ -75,6 +78,7 @@ function Editor({ family, name, onSaved, lib }: { family: string; name: string; 
   const [saveAs, setSaveAs] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sanity, setSanity] = useState<Sanity | null>(null);
+  const [profile, setProfile] = useState<{ profile: RuleProfile | null; error: string | null } | null>(null);
 
   // Load (and restore unsaved changes kept in this browser tab).
   useEffect(() => {
@@ -114,6 +118,26 @@ function Editor({ family, name, onSaved, lib }: { family: string; name: string; 
     const t = setTimeout(() => { try { setSanity(sanityCheck(game, 6)); } catch (e) { setSanity({ games: [], capped: 0, collisions: [`playout crashed: ${(e as Error).message}`], ms: 0 }); } }, 700);
     return () => clearTimeout(t);
   }, [v]);
+
+  // The rule profile (what the rules imply without play), also after edits settle.
+  const profiler = getFamily(family).profile;
+  useEffect(() => {
+    setProfile(null);
+    if (!v?.game || !profiler) return;
+    const rules = v.parsed;
+    const t = setTimeout(() => {
+      try { setProfile({ profile: profiler(rules), error: null }); } catch (e) { setProfile({ profile: null, error: (e as Error).message }); }
+    }, 900);
+    return () => clearTimeout(t);
+  }, [v, profiler]);
+
+  // The saved version, and the top-level fields the edits changed (for the activation probe).
+  const savedRules = useMemo(() => (saved ? JSON.parse(saved) as Record<string, unknown> : null), [saved]);
+  const changed = useMemo(() => {
+    if (!savedRules || !v?.parsed) return [];
+    const base = savedRules, cur = draft as Record<string, unknown>;
+    return [...new Set([...Object.keys(base), ...Object.keys(cur ?? {})])].filter((k) => JSON.stringify(base[k]) !== JSON.stringify(cur?.[k]));
+  }, [savedRules, draft, v]);
 
   if (loadError) return <Card title={`${family} / ${name}`}><ErrorBox error={loadError} /></Card>;
   if (!loaded || draft === undefined || !v) return <Card title={`${family} / ${name}`}><p className="muted">Loading…</p></Card>;
@@ -207,6 +231,20 @@ function Editor({ family, name, onSaved, lib }: { family: string; name: string; 
             </div>
           </div>
         )}
+      </Card>
+
+      {profiler && (
+        <Card title="Rule profile" note="what these rules imply before any bot plays them: exact rule properties, models with their assumptions, and predictions a sweep should confirm">
+          {!game ? <p className="muted">Fix the problems above to see the profile.</p>
+            : !profile ? <p className="muted small">computing…</p>
+              : profile.error ? <ErrorBox error={`profile failed: ${profile.error}`} />
+                : <ProfilePanel profile={profile.profile!} />}
+        </Card>
+      )}
+
+      <Card title="Does the change matter?" note="rule activation: how often the edits change anything in positions games actually reach, compared with the saved version">
+        {!game ? <p className="muted">Fix the problems above to probe the change.</p>
+          : <ActivationPanel family={family} saved={savedRules} draft={v.parsed} changed={changed} />}
       </Card>
 
       <Card title="Edit" right={<Tabs value={tab} onChange={switchTab} options={[{ id: "form", label: "Form" }, { id: "json", label: "JSON" }]} />}>

@@ -241,7 +241,7 @@ export class RunsService {
         confirmEnabled: run.exp.confirm.enabled,
         skillKey, ladderAgents: run.exp.ladder?.agents ?? null,
       },
-      metrics: METRICS.map(({ id, label, description, stat, source, format }) => ({ id, label, description, stat, source, format })),
+      metrics: METRICS.map(({ id, label, description, stat, source, format, kind }) => ({ id, label, description, stat, source, format, kind })),
       report, series, hist: { binWidth: binW, counts: hist }, recent,
       watch: this.watch ? {
         variants: run.variants.map((v) => v.name), kinds: [...kinds], agents: [...agentSet], reasons: [...reasons].sort(),

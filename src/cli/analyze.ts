@@ -12,7 +12,7 @@ import { analyzeSweep } from "../analysis/report.js";
 import { analyzeInput } from "../experiments/driver.js";
 import { loadRun, readRecords } from "../node/runs.js";
 import { parseArgs } from "./args.js";
-import { printFindings, printLadders, printReport, provenance } from "./report-print.js";
+import { printConvergence, printFindings, printLadders, printReport, provenance } from "./report-print.js";
 
 const args = parseArgs(process.argv.slice(2), { run: "", brief: "", alpha: "", out: "" });
 if (!args.run) throw new Error("Pass --run results/<experiment>-<time>.json (its .records.jsonl must sit next to it)");
@@ -23,6 +23,7 @@ console.log(`${args.run}: ${records.length} games, ${run.variants.length} varian
 const report = analyzeSweep(analyzeInput(run.exp, run.variants, run.brief, records, run.seed));
 printReport(report);
 printLadders(report);
+printConvergence(report);
 printFindings(report);
 if (report.pendingConfirmations.length) {
   console.log(`\n${report.pendingConfirmations.length} condition(s) need a confirmation run: re-run the sweep to play them.`);

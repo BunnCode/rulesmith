@@ -6,6 +6,7 @@ import { bandTest, DEFAULT_BRIEF, parseBrief } from "../src/analysis/brief.js";
 import { estimate, getMetric } from "../src/analysis/metrics.js";
 import { analyzeLadder, bradleyTerry, pairTable } from "../src/analysis/ladder.js";
 import { analyzeSweep, type TaggedRecord } from "../src/analysis/report.js";
+import { convergenceTest, convergenceVerdict } from "../src/analysis/evidence.js";
 import { runExperiment, SEED_OFFSETS, type Job } from "../src/experiments/driver.js";
 import { expandVariants, parseExperiment } from "../src/experiments/experiment.js";
 import type { GameRecord } from "../src/sim/runner.js";
@@ -196,6 +197,55 @@ describe("sweep report", () => {
     expect(len[0].scope).toBe("all strengths");
     expect(len[0].direction).toBe("high");
     expect(r.pendingConfirmations).toEqual([]);
+    // Length is player-relative: holding at every strength is enough for grade C.
+    expect(len.map((f) => f.grade)).toEqual(["C", "C"]);
+    expect(seat.grade).toBe("D");
+  });
+});
+
+describe("evidence grades", () => {
+  it("tests whether two strengths agree within a tolerance", () => {
+    const ones = (n: number, k: number) => Array.from({ length: n }, (_, i) => (i < k ? 1 : 0));
+    const same = convergenceTest(ones(4000, 2000), ones(4000, 2040), 0.05, 0.05);
+    expect(same.pEquivalent).toBeLessThan(0.05);
+    expect(convergenceVerdict(same, false, 0.05)).toBe("converged");
+    const apart = convergenceTest(ones(4000, 2000), ones(4000, 3000), 0.05, 0.05);
+    expect(apart.pEquivalent).toBeGreaterThan(0.5);
+    expect(apart.pDiffer).toBeLessThan(1e-6);
+    expect(apart.gamesNeeded).toBeNull();
+    const few = convergenceTest(ones(100, 50), ones(100, 51), 0.05, 0.05);
+    expect(convergenceVerdict(few, false, 0.05)).toBe("unresolved");
+    // ±5 points at 1.645 SE on a proportion near ½: about 2 × 0.25 × (1.645 / 0.04)² games.
+    expect(few.gamesNeeded).toBeGreaterThan(700);
+    expect(few.gamesNeeded).toBeLessThan(1000);
+  });
+
+  it("grades a seat bias C only once the strengths agree on it", () => {
+    const rng = makeRng(5);
+    const variants = [{ name: "base", labels: {} }, { name: "stable", labels: {} }, { name: "drifting", labels: {} }];
+    const play = (v: number, kind: "self" | "confirm", n: number, p: [number, number]) =>
+      [...tag(v, kind, games(rng, n, "ab2", p[0])), ...tag(v, kind, games(rng, n, "ab3", p[1]))];
+    const records = [
+      ...play(0, "self", 3000, [0.5, 0.5]), ...play(0, "confirm", 3000, [0.5, 0.5]),
+      ...play(1, "self", 3000, [0.75, 0.75]), ...play(1, "confirm", 3000, [0.75, 0.75]),
+      ...play(2, "self", 3000, [0.65, 0.9]), ...play(2, "confirm", 3000, [0.65, 0.9]),
+    ];
+    const brief = parseBrief({ name: "seat", metrics: { firstPlayerShare: DEFAULT_BRIEF.metrics.firstPlayerShare } });
+    const r = analyzeSweep({ variants, baseline: 0, agents: ["ab2", "ab3"], brief, alpha: 0.05, seed: 1, records });
+    const flag = (v: string) => r.findings.find((f) => f.variant === v && f.kind === "brief" && f.metric === "firstPlayerShare")!;
+    expect(flag("stable").status).toBe("confirmed");
+    expect(flag("stable").grade).toBe("C");
+    expect(flag("drifting").status).toBe("confirmed");
+    expect(flag("drifting").grade).toBe("D");
+    expect(flag("drifting").gradeReason).toMatch(/strengths disagree/);
+    const conv = (v: number) => r.variants[v].convergence.find((c) => c.metric === "firstPlayerShare")!;
+    expect(conv(1).verdict).toBe("converged");
+    expect(conv(2).verdict).toBe("diverged");
+    expect(conv(2).strengths).toEqual(["ab2", "ab3"]);
+    // One strength: stability untested, so nothing reaches C.
+    const one = analyzeSweep({ variants, baseline: 0, agents: ["ab3"], brief, alpha: 0.05, seed: 1, records });
+    expect(one.findings.filter((f) => f.status === "confirmed").every((f) => f.grade === "D")).toBe(true);
+    expect(one.variants[1].convergence).toEqual([]);
   });
 });
 

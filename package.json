@@ -8,6 +8,8 @@
     "sim": "tsx src/cli/sim.ts",
     "sweep": "tsx src/cli/sweep.ts",
     "pieces": "tsx src/cli/pieces.ts",
+    "profile": "tsx src/cli/profile.ts",
+    "activation": "tsx src/cli/activation.ts",
     "schemas": "tsx src/cli/schemas.ts",
     "compare": "tsx src/cli/compare.ts",
     "analyze": "tsx src/cli/analyze.ts",

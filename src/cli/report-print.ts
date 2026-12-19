@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { GRADES, type Grade } from "../analysis/evidence.js";
 import { METRIC_BY_ID } from "../analysis/metrics.js";
 import type { Finding, SweepReport } from "../analysis/report.js";
 
@@ -106,11 +107,49 @@ export function printFindings(r: SweepReport): void {
         return [`${cond} ${fmt(metric, b.value)}${ref}, ${b.status}`];
       });
       console.log(`    ${title.padEnd(26)} ${cells.join(" | ")}`);
+      const best = groupGrade(g);
+      if (best) console.log(`    ${"".padEnd(26)} grade ${best.grade}: ${best.gradeReason}`);
     }
   }
   const count = (s: Finding["status"]) => r.findings.filter((f) => f.status === s).length;
-  console.log(`  ${count("confirmed")} confirmed, ${count("not-confirmed")} not confirmed (likely false positives), ` +
-    `${count("unconfirmed")} awaiting confirmation. p-values are in the .json report.`);
+  const confirmed = r.findings.filter((f) => f.status === "confirmed");
+  const graded = (g: Grade) => confirmed.filter((f) => f.grade === g).length;
+  console.log(`  ${count("confirmed")} confirmed (${graded("C")} grade C, ${graded("D")} grade D), ${count("not-confirmed")} not confirmed ` +
+    `(likely false positives), ${count("unconfirmed")} awaiting confirmation. p-values are in the .json report.`);
+  console.log(`  Grade C = ${GRADES.C}: a finding. Grade D = ${GRADES.D}.`);
+}
+
+/** The best-graded confirmed finding of a group (same variant, kind and metric), if any. */
+export function groupGrade(g: Finding[]): Finding | undefined {
+  return g.filter((f) => f.status === "confirmed").sort((a, b) => a.grade.localeCompare(b.grade))[0];
+}
+
+const VERDICT_MARK = { converged: "=", diverged: "≠", unresolved: "?" } as const;
+
+/**
+ * Do the two strongest self-play strengths agree? One line per variant: the game values
+ * (seat balance, draws), then the player-relative metrics that change with strength.
+ */
+export function printConvergence(r: SweepReport): void {
+  const withData = r.variants.filter((v) => v.convergence?.length);
+  if (!withData.length) return;
+  const [a, b] = withData[0].convergence[0].strengths;
+  const has = (id: string) => withData.some((v) => v.convergence.some((c) => c.metric === id));
+  const values = (has("firstPlayerShare") ? ["firstPlayerShare", "drawRate"] : ["firstSeatResult", "drawRate"]).filter(has);
+  const nameW = Math.max(...r.variants.map((v) => v.variant.length), 7);
+  console.log(`\nDo ${a} and ${b} agree? (= converged within the tolerance, ≠ differ after Holm, ? not settled: games per strength needed)`);
+  console.log("  " + "variant".padEnd(nameW) + "  " + values.map((m) => METRIC_BY_ID[m].label.padEnd(24)).join("") + "player-relative metrics that change with strength");
+  for (const v of withData) {
+    const cells = values.map((m) => {
+      const c = v.convergence.find((x) => x.metric === m);
+      if (!c) return "-".padEnd(24);
+      const need = c.verdict === "unresolved" ? (c.gamesNeeded ? ` ~${c.gamesNeeded}` : " gap>=tol") : "";
+      return `${fmt(m, c.values[0])} ${VERDICT_MARK[c.verdict]} ${fmt(m, c.values[1])}${need}`.padEnd(24);
+    });
+    const moving = v.convergence.filter((c) => c.verdict === "diverged" && METRIC_BY_ID[c.metric].kind === "player")
+      .map((c) => `${METRIC_BY_ID[c.metric].label} ${fmt(c.metric, c.values[0])}→${fmt(c.metric, c.values[1])}`);
+    console.log("  " + (v.variant + (v.isBaseline ? " *" : "")).padEnd(nameW) + "  " + cells.join("") + (moving.join(", ") || "-"));
+  }
 }
 
 /** Which code produced these results, so old runs stay interpretable after the engine changes. */

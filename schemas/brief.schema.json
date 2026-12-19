@@ -34,6 +34,11 @@
             "type": "string",
             "pattern": "^[A-Z0-9-]+$"
           },
+          "tolerance": {
+            "description": "Largest gap between the two strongest self-play strengths that still counts as converged (default: 0.05 for shares, 10% of the value for counts)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
           "note": {
             "type": "string"
           }

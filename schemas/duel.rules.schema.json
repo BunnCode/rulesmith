@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ruleset name"
+    },
+    "life": {
+      "default": 20,
+      "description": "Starting life; a player at 0 or less loses",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "startingHand": {
+      "default": 4,
+      "description": "Cards each player draws before the first turn",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15
+    },
+    "firstPlayerSkipsDraw": {
+      "default": true,
+      "description": "The first player does not draw on their first turn",
+      "type": "boolean"
+    },
+    "secondPlayerExtraCards": {
+      "default": 1,
+      "description": "Extra cards the second player draws at the start",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "secondPlayerFirstTurnResource": {
+      "default": 0,
+      "description": "Extra resources the second player can spend on their first turn only",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "mulligan": {
+      "default": "free",
+      "description": "Before the first turn each player may shuffle their hand back and redraw once: none; free (same size); minusOne (one card fewer)",
+      "type": "string",
+      "enum": [
+        "none",
+        "free",
+        "minusOne"
+      ]
+    },
+    "maxHand": {
+      "default": 10,
+      "description": "Cards drawn beyond this hand size are discarded",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "emptyDeck": {
+      "default": "fatigue",
+      "description": "Drawing from an empty deck: lose the game; fatigue (take 1, then 2, 3… damage); or nothing",
+      "type": "string",
+      "enum": [
+        "lose",
+        "fatigue",
+        "nothing"
+      ]
+    },
+    "maxTurns": {
+      "default": 50,
+      "description": "The game is a draw after this many turns (both players' turns count)",
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 200
+    },
+    "resources": {
+      "description": "How players pay for cards",
+      "default": {},
+      "type": "object",
+      "properties": {
+        "colours": {
+          "default": [],
+          "description": "Resource colours (e.g. red, blue). Empty: everything is colourless",
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12,
+            "pattern": "^[a-z][a-z0-9]*$"
+          }
+        },
+        "start": {
+          "default": 0,
+          "description": "Colourless resources each player starts with",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "gainPerTurn": {
+          "default": 0,
+          "description": "Colourless resources each player gains automatically at the start of each of their turns (0 = only from cards)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "anyCardAsResource": {
+          "default": false,
+          "description": "Any card in hand may be played face up into the resource row instead of being cast (uses a resource play)",
+          "type": "boolean"
+        },
+        "playsPerTurn": {
+          "default": 1,
+          "description": "Resource plays per turn (resource cards, or any card when anyCardAsResource)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "max": {
+          "default": 10,
+          "description": "Most resources a player can have in play",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "additionalProperties": false
+    },
+    "combat": {
+      "description": "How units fight",
+      "default": {},
+      "type": "object",
+      "properties": {
+        "model": {
+          "default": "targets",
+          "description": "targets: each attacker picks an enemy unit or the opponent; blocks: the attacker declares attackers, then the defender assigns blockers; lanes: units sit in lanes and attack the unit across (or the player if the lane is empty)",
+          "type": "string",
+          "enum": [
+            "targets",
+            "blocks",
+            "lanes"
+          ]
+        },
+        "boardSize": {
+          "default": 6,
+          "description": "targets / blocks: most units a player can have in play",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "lanes": {
+          "default": 4,
+          "description": "lanes: lanes per player (one unit per lane)",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 7
+        },
+        "laneAttack": {
+          "default": "chosen",
+          "description": "lanes: chosen = the player picks which units attack; automatic = every ready unit attacks at the end of its controller's turn",
+          "type": "string",
+          "enum": [
+            "chosen",
+            "automatic"
+          ]
+        },
+        "laneMoves": {
+          "default": false,
+          "description": "lanes: a unit may move to an adjacent empty lane instead of attacking",
+          "type": "boolean"
+        },
+        "summoningSickness": {
+          "default": true,
+          "description": "Units cannot attack the turn they are played (unless haste)",
+          "type": "boolean"
+        },
+        "unitsHealEachTurn": {
+          "default": false,
+          "description": "Damage on units wears off at the end of every turn",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "cards": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9 '-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "unit",
+              "spell",
+              "resource"
+            ],
+            "description": "unit: stays on the board and fights; spell: its effects happen once; resource: played into the resource row (one resource play per turn)"
+          },
+          "cost": {
+            "default": 0,
+            "description": "Total resources to play it (resource cards cost nothing)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "needs": {
+            "default": {},
+            "description": "The coloured part of the cost: colour → how many of the cost must be paid with that colour",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12,
+              "pattern": "^[a-z][a-z0-9]*$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          },
+          "colour": {
+            "description": "The colour this card produces in the resource row (resource cards, or any card when anyCardAsResource). Default: its first needed colour, else colourless",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12,
+            "pattern": "^[a-z][a-z0-9]*$"
+          },
+          "attack": {
+            "default": 0,
+            "description": "Units: damage dealt in combat",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "health": {
+            "default": 1,
+            "description": "Units: damage it can take",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "keywords": {
+            "default": [],
+            "description": "guard: (targets combat) enemies must attack guards first. haste: can attack the turn it is played. evasive: ignores guards; can only be blocked by evasive units; in lanes it hits the player directly. ranged: takes no damage back when it attacks. lifesteal: combat damage it deals heals its controller. lethal: combat damage it deals to a unit destroys it. shield: the first damage it would take is prevented. overflow: attack damage beyond the defending unit's health hits the player. defender: cannot attack",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "guard",
+                "haste",
+                "evasive",
+                "ranged",
+                "lifesteal",
+                "lethal",
+                "shield",
+                "overflow",
+                "defender"
+              ]
+            }
+          },
+          "effects": {
+            "default": [],
+            "description": "What the card does, in order",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "default": "play",
+                  "description": "When it happens: play (when the card is played), death, turnStart / turnEnd (the controller's turns), attack (when this unit attacks). Spells only use play",
+                  "type": "string",
+                  "enum": [
+                    "play",
+                    "death",
+                    "turnStart",
+                    "turnEnd",
+                    "attack"
+                  ]
+                },
+                "do": {
+                  "type": "string",
+                  "enum": [
+                    "damage",
+                    "heal",
+                    "draw",
+                    "discard",
+                    "gainResource",
+                    "summon",
+                    "buff",
+                    "destroy",
+                    "bounce",
+                    "grant"
+                  ],
+                  "description": "damage, heal, draw, discard (random cards from a hand), gainResource, summon (units of `card`), buff (+attack/+health), destroy, bounce (unit back to its owner's hand), grant (a keyword)"
+                },
+                "amount": {
+                  "default": 1,
+                  "description": "Damage, healing, cards drawn or discarded, resources gained, or units summoned",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "target": {
+                  "description": "Who it affects (default per action: damage chosenEnemy, heal self, draw self, discard opponent, gainResource self, summon self, buff this, destroy/bounce chosenEnemyUnit, grant this). chosen… = picked by the player when the card is played (one chosen target per card); random… = a chance draw; acrossUnit = the enemy unit in this unit's lane; adjacentFriendlyUnits = the neighbours on the board",
+                  "type": "string",
+                  "enum": [
+                    "self",
+                    "opponent",
+                    "this",
+                    "chosenUnit",
+                    "chosenEnemyUnit",
+                    "chosenFriendlyUnit",
+                    "chosenEnemy",
+                    "chosenAny",
+                    "randomUnit",
+                    "randomEnemyUnit",
+                    "randomFriendlyUnit",
+                    "randomEnemy",
+                    "allUnits",
+                    "allEnemyUnits",
+                    "allFriendlyUnits",
+                    "otherFriendlyUnits",
+                    "allEnemies",
+                    "acrossUnit",
+                    "adjacentFriendlyUnits"
+                  ]
+                },
+                "attack": {
+                  "default": 0,
+                  "description": "buff: attack change",
+                  "type": "integer",
+                  "minimum": -10,
+                  "maximum": 10
+                },
+                "health": {
+                  "default": 0,
+                  "description": "buff: health change",
+                  "type": "integer",
+                  "minimum": -10,
+                  "maximum": 10
+                },
+                "card": {
+                  "description": "summon: the unit card to put on the board",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 30,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9 '-]*$"
+                },
+                "keyword": {
+                  "description": "grant: the keyword given",
+                  "type": "string",
+                  "enum": [
+                    "guard",
+                    "haste",
+                    "evasive",
+                    "ranged",
+                    "lifesteal",
+                    "lethal",
+                    "shield",
+                    "overflow",
+                    "defender"
+                  ]
+                },
+                "colour": {
+                  "description": "gainResource: the colour gained (default colourless)",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12,
+                  "pattern": "^[a-z][a-z0-9]*$"
+                },
+                "temporary": {
+                  "default": false,
+                  "description": "buff / grant: until the end of the turn; gainResource: usable this turn only (no permanent resource)",
+                  "type": "boolean"
+                },
+                "per": {
+                  "description": "Multiply the amount by this count (e.g. damage per friendly unit)",
+                  "type": "string",
+                  "enum": [
+                    "friendlyUnits",
+                    "enemyUnits",
+                    "handSize",
+                    "opponentHandSize",
+                    "life",
+                    "opponentLife",
+                    "resources",
+                    "turn"
+                  ]
+                },
+                "if": {
+                  "description": "Only if this count condition holds when the effect resolves",
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "string",
+                      "enum": [
+                        "friendlyUnits",
+                        "enemyUnits",
+                        "handSize",
+                        "opponentHandSize",
+                        "life",
+                        "opponentLife",
+                        "resources",
+                        "turn"
+                      ],
+                      "description": "What to count, from the controller's side"
+                    },
+                    "atLeast": {
+                      "description": "The effect happens only if the count is at least this",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "atMost": {
+                      "description": "The effect happens only if the count is at most this",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "do"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The card pool, by unique name"
+    },
+    "decks": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 '-]*$"
+        },
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        }
+      },
+      "description": "Deck lists: deck name → { card name: copies }"
+    },
+    "seats": {
+      "minItems": 2,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The deck each seat plays: first player, second player"
+    }
+  },
+  "required": [
+    "name",
+    "cards",
+    "decks",
+    "seats"
+  ],
+  "additionalProperties": false
+}

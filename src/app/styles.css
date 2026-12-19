@@ -196,6 +196,20 @@ svg text.trk-dice .die { font-weight: 700; }
 .zones.small .pcard { min-width: 0; padding: 0 2px; }
 .pcard.down { background: var(--wash); min-height: 1.3em; }
 .pcard.mark { border-color: var(--series-4); box-shadow: 0 0 0 1px var(--series-4); }
+.pcard.slot { background: transparent; border-style: dashed; min-width: 96px; min-height: 70px; }
+.zones.small .pcard.slot { min-width: 14px; min-height: 1.3em; }
+.pcard.dim { opacity: 0.55; }
+/* Card faces (duel): cost, name, rules text, state badges, stats. */
+.fcard { display: flex; flex-direction: column; gap: 2px; width: 96px; min-height: 70px; padding: 3px 5px 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); font-size: 11px; line-height: 1.25; box-sizing: border-box; }
+.fcard.dim { opacity: 0.55; }
+.fcard.mark { border-color: var(--series-4); box-shadow: 0 0 0 1px var(--series-4); }
+.fc-top { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
+.fc-cost { flex: none; min-width: 10px; padding: 0 4px; border-radius: 8px; background: var(--wash); font-weight: 600; font-size: 10px; text-align: center; }
+.fc-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-text { flex: 1; color: var(--text-secondary); font-size: 10px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.fc-tags { display: flex; flex-wrap: wrap; gap: 2px; }
+.fc-tag { font-size: 9px; padding: 0 3px; border-radius: 3px; background: var(--wash); color: var(--text-secondary); }
+.fc-stats { align-self: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; }
 .zinfo { font-size: 12px; color: var(--text-secondary); }
 .sq-l { fill: var(--sq-light); } .sq-d { fill: var(--sq-dark); } .sq-mark { fill: var(--mark); }
 .disc0 { fill: var(--p0-fill); stroke: var(--disc-edge); stroke-width: 1.2; }
@@ -315,6 +329,9 @@ svg .clickable:hover { opacity: 0.85; }
 .track-target { fill: none; stroke: var(--series-1); stroke-width: 3; }
 .pcard.target { border-color: var(--series-1); box-shadow: 0 0 0 1px var(--series-1); cursor: pointer; }
 .pcard.target:hover { background: var(--select); }
+.fcard.target { border-color: var(--series-1); box-shadow: 0 0 0 1px var(--series-1); cursor: pointer; }
+.fcard.target:hover { background: var(--select); }
+.pcard.picked, .fcard.picked { border-color: var(--series-1); box-shadow: 0 0 0 2px var(--series-1); background: var(--select); }
 .movebuttons { display: flex; flex-wrap: wrap; gap: 4px; max-height: 220px; overflow-y: auto; }
 .movebuttons button { font: inherit; font-size: 12.5px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; font-variant-numeric: tabular-nums; }
 .movebuttons button:hover { background: var(--select); }

@@ -130,14 +130,75 @@ Server: `src/node/server/` (`app-server.ts` routes, `library.ts` files with vali
 
 Deviations from the original M2 bullets (decided with the user, see the M2 section): files on disk through a local server instead of IndexedDB; sweeps run as the Node CLI, not in browser Web Workers; hex boards deferred until a family needs them. `npm run compare` keeps its own three proportion tests: it also reads M0/M1a files and is the documented refactor check. The app's comparison uses `compare.ts`.
 
+**M3a: `duel` engine and play (done 2026-12-14).** A fifth family, `src/games/duel/`, for two-player TCG-style duels. The design and the user's decisions are in the M3 section.
+- **Files.** `rules.ts` holds the Zod schema: knobs, cards, flat effects and validation with paths. `cards.ts` holds the generic sample pool (38 cards), 24-card decks (aggro, midrange, control) and the presets. `duel.ts` is the engine. `family.ts` holds the transforms (`resourceSystem`, `mirror`, `swapSeats`) and `quickCheck` (ismcts100 / ismcts400, skill ismcts400 vs greedy).
+- **Presets.**
+  - `skirmish`: targets combat, any card as a resource;
+  - `blockade`: blocks combat, 14 resource cards per deck;
+  - `lanes`: 4 lanes, any card as a resource;
+  - `colours`: red/blue resource cards, aggro vs control;
+  - `steady`: +1 resource per turn, the zero-variance baseline.
+- **Engine.**
+  - One step queue (draws, mulligans, turn start/end, triggers, strikes, combat). Its head decides the actor.
+  - Each draw is one chance ply weighted by copies left. Random targets and random discards are chance plies too.
+  - Observations merge the opponent's hand into their deck (open decklists).
+  - Branching cut: identical units and hand cards are offered once. Blocks are declared in board order.
+  - Safety ends: `maxTurns` gives a draw, and an effect loop past 5,000 steps ends the game as a draw ("effect-loop").
+- **App.**
+  - `CardFace` cards and `slots` zones in `ZonesView`.
+  - `MoveAnchors.targets`, resolved by prefix in `clickOnCard`: a click completes a move, extends the picked path, or starts a new one.
+  - Play keeps the picked cards highlighted. The conformance test clicks every anchored move of every preset.
+  - Per-viewer move texts were not needed: every duel player move is public. The mulligan is "keep"/"mulligan" for the whole hand.
+- **Bots.**
+  - Ladder on `skirmish`, 60 games per pair: random < greedy (100%) < ismcts100 (68%) < ismcts400 (70%). Monotonic, skill-chain depth 4/4.
+  - Throughput, single thread: random 330–1,100 games/s; ismcts100 about 5 games/s.
+  - Two evaluator fixes along the way. Resources are now worth more than a card in hand early on: before that, greedy never played a resource and lost 100% to random. Hand cards are now valued per card (cost, castable soon, resource need), so draws carry luck; before that, every draw was worth the same and recorded luck was 0.
+- **Metric fix.** `luckyWinRate` now skips games where no player was strictly luckiest. It used to count them as "luck didn't decide", which showed 0% for duel.
+- **Other files.** Brief `briefs/duel.json`. Experiments `duel-rules` (combat × resources) and `duel-compensation` (compensation × resources). 130 tests; typecheck clean. The seat check is `scripts/m3a/seat-check.ts`.
+
+**What M3a's first runs showed** (confirmed on fresh seeds, both strengths, unless marked):
+1. **`duel-rules`** (9 variants, 300 games per strength). Numbers are from the re-run with the current evaluator (`results/duel-rules-2026-12-15T00-10-48.*`, 100 of 101 results confirmed). The first run, with the old evaluator, agreed on everything below except luck, which it could not measure.
+   - **The combat model sets game length.** Blocks make games about 55% longer (mean 149–154 vs 93–97 plies with any card as a resource) and lower branching (3.2 vs 4.7–4.8).
+   - **Resource cards make games decided earlier.** Compared with any card as a resource, in every combat model: lower branching (2.5–3.3), fewer lead changes (0.8–1.4 vs 1.8–2.3) and lower decision density. With targets combat, more mop-up too (28–32% vs 19–20%). The early leader wins 61–68% vs 46% at ismcts100 (not significant at ismcts400).
+   - **The skill gradient varies a lot.** ismcts400 beats greedy 96–97% with blocks (any card, steady), 84% in the baseline and 81% in lanes (any card, steady). It drops to 54–60% with resource cards in targets or lanes, and with targets + steady (confirmed lower than the baseline; LOW-SKILL-GRADIENT itself is still a watch). First run: 98 / 84 / 53–55%. Not yet separated: is it luck (resource screw), or are the bots too weak to use the extra decisions (follow-up 2)?
+   - **Lanes give the most choice:** decision density 82–83% vs 79% with any card or steady (confirmed). With resource cards, lanes drop to 77%.
+   - **Luck (hypothesis):** with resource cards, the luckier player wins 63–66% vs 52–54% with any card. The direction is the same in all 6 conditions (raw p 0.0006–0.02), but none survives Holm correction across this sweep (smallest adjusted p 0.07). `duel-compensation` confirmed it at ismcts100 only (3 below).
+2. **Seat bias depends on the resource system, and on the combat model.**
+   - The second player is strongly favoured whenever cards are the resources: first-player share 15–35% with any-card or resource-card systems, in every combat model (first run 18–36%).
+   - With any card as a resource, blocks and lanes favour the second player even more than targets does (17% and 15% vs 33% at ismcts400, confirmed; lanes also at ismcts100).
+   - With the steady gain the sign depends on combat: targets favours the first player (64% / 72%), while blocks and lanes favour the second at ismcts400 (38% and 37%; at ismcts100 40% is a watch and 45% is in the band). Each flag is confirmed against the band.
+   - The default compensation is a +2-card swing (the first player skips their first draw, the second draws one extra).
+   - Sanity check (ismcts100, 80 games, current evaluator): without compensation the first player wins 78–81% in both systems, so the engine has no seat asymmetry. With compensation: 36% (any card), 55% (steady).
+   - **Hypothesis:** an extra card is worth much more when cards double as resources. `duel-compensation` measures it (3 below).
+3. **`duel-compensation`** (12 variants, 200 games per strength, current evaluator; 140 of 141 results confirmed). Fair seats need a different compensation for each resource system: none of the four settings is fair in all three. First-player share at ismcts100 / ismcts400:
+
+   | compensation | any card | resource cards | steady +1 |
+   |---|---|---|---|
+   | none | 76% / 81% | 66% / 73% | 84% / 92% |
+   | first player skips first draw | **50% / 49%** | 41% / 42% (watch) | 75% / 77% |
+   | second player +1 card | 62% / 69% | **40% / 47%** | 79% / 74% |
+   | both (preset default) | 31–35% | 28–32% | 61% / 71% |
+
+   - **Any card as a resource:** skipping the first draw alone is fair at both strengths. The default "both" overshoots to the second player (confirmed). Skipping the draw is worth more than the extra card here (−26 vs −7 to −12 points), probably because the first player is shortest of resources on turn 1.
+   - **Resource cards:** one card of compensation (either kind) is about right: 40–47%, within the band at ismcts400.
+   - **Steady gain:** cards barely compensate tempo. Even "both" leaves 61–71% for the first player, so the second player needs tempo instead (try `secondPlayerFirstTurnResource`). Without compensation, 92% at ismcts400, with mop-up 53%: the game is decided early.
+   - **Luck:** resource cards raise the luckier player's win rate (69% vs 49% for any card, confirmed at ismcts100; 68% vs 52% at ismcts400, not significant). This fits resource screw and flood.
+   - **Consequence for the presets:** `skirmish` and `lanes` (any card) and `blockade`/`colours` (resource cards) use the default "both", so their seats are unfair by design. That is kept on purpose as a measurable example until M3b; switch the defaults when the matchup tools need fair seats.
+
 **Pick up here (handoff, 2026-12-14).**
-- **Repo state.** Branch `m1a-core-v2` (not pushed, not merged into `master`). M1b–M1d are committed (`7130222`), and M2 is committed on top ("M2: browser app …"). Typecheck is clean and all 105 tests pass. See warning 11 if vitest fails on every suite.
+- **Repo state.** Branch `m1a-core-v2` (not pushed, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`) and M3a ("M3a: duel card family …"). Typecheck is clean and all 130 tests pass. See warning 11 if vitest fails on every suite.
 - **Running it.** `npm run app`, then open http://localhost:5178. The server doesn't hot-reload server code (`src/node`, and engine code the server uses for analysis): restart it after changing those. Page code (`src/app`) reloads live. See warning 14 about stopping it on Windows.
-- **Next milestone: M3 (`duel`, TCG-style card family).** The user's target game is a card game / TCG-style duel (open questions 1–3). M3 needs from M2's work:
-  - a `zones` view rich enough for a board of creatures (card faces with stats, not just short strings): extend `ZonesView` or add a kind;
-  - `moveAnchors` for "play card X" / "attack A→B" (card to card): `MoveAnchors` has only one `card` today, so add a target;
-  - per-viewer move texts if any player move is secret (the Play log hides only chance texts);
-  - `quickCheck` defaults using ISMCTS.
+- **Next milestone: M3b (decks and the meta)**, see the M3 section:
+  - seat-swapped matchups: each deck pair on one seed, both seatings, like skill games (seat bias is large here, so a matchup measured from one seating is meaningless);
+  - matchup matrix, its Nash equilibrium and meta diversity;
+  - card impact from records (win rate when drawn / played; draws are chance texts `draw <card>>P<n>`, plays are `play <card>…`);
+  - a "ban this card" test;
+  - a Meta page in the app.
+- **M3a follow-ups:**
+  1. Look at Play with every duel preset in a browser. It wasn't checked visually here: there was no browser in the session. The click logic is conformance-tested.
+  2. Bot strength for duel. ISMCTS rollouts are random, so they end turns at random. Try a rollout policy (play affordable cards, attack, then end), `r0` or short rollouts, and ladders on `blockade` and `lanes`. ismcts1600 vs ismcts400 was only 62% [49–73%]. This also decides whether the low skill gradient with resource cards (finding 1) is the rules or the bots.
+  3. Knobs not done yet: banked (carry-over) resources, several blockers per attacker, guard in blocks/lanes (it has no effect there now), activated abilities, auras/static effects, choices inside triggered effects, "discover", remembering cards bounced to a hand (now merged back into the unknown pool).
+  4. First-player compensation (M3a findings 2 and 3). `duel-compensation` covered targets combat only; seat bias also depends on the combat model, so add a combat axis. Try `secondPlayerFirstTurnResource` 1–2 for the steady system, and decide whether presets should default to fair seats.
 - **M2 follow-ups (small):**
   1. Correlate playtest ratings with metrics once there are enough rated games (the point of human telemetry; needs data first).
   2. Play: a per-move "what would the bot do" hint, resign, and saving abandoned games (rating null).
@@ -369,6 +430,28 @@ Hex boards are left until a family needs them.
   - evolutionary deck search;
   - "rebalance search" (smallest stat changes that bring matchups toward 50%, as in the Hearthstone meta-evolution work).
 
+**Decisions taken at the start of M3 (2026-12-14, with the user).**
+- **Generic rules, not one game.** `duel` must capture a *space* of TCG rules, not one ruleset. Each mechanic is a knob, and knobs combine wherever they can.
+- **Combat: all three models**, as values of `combat.model`:
+  - `targets`: the attacker picks an enemy unit or the opponent; `guard` forces targets;
+  - `blocks`: the attacker declares attackers, then the defender assigns blockers (decisions interleave mid-turn);
+  - `lanes`: units sit in lanes and fight the unit across; placement matters.
+- **Resources: resource cards in the deck, any card as a resource, and coloured resources** (the user's picks). These are independent knobs, not one enum. An automatic gain per turn (default 0) is kept as a numeric knob, because it is the zero-variance baseline the other systems are compared against.
+- **First card pool:** a generic sample pool of original cards in three archetypes (aggro, midrange, control), replaceable in the ruleset editor.
+- **Split.** M3a is the engine and play (below). M3b is decks and the meta: seat-swapped matchups, matchup matrix, Nash meta, card impact and the ban test. M3c is search over decks and cards: a curve-aware deck generator, evolutionary deck search and rebalance search. M3c may share M4's search machinery.
+
+**M3a design** (my choices; change them in the ruleset schema, not in code):
+- **The ruleset is self-contained JSON.** It holds the knobs, `cards` (a record keyed by unique card name), `decks` (a record of deck name → {card: count}) and `seats` (the deck each seat plays). A matchup is then a `set` patch on `seats`, and card stats are knobs the experiment builder lists automatically (`cards.Brute.attack`).
+- **Card effects are flat objects**, `{ on, do, amount, target, … , if }`, not nested unions. The generated form edits them without new UI code, and an LLM (M4) can emit them as data. `do` is one of damage, heal, draw, discard, gainResource, summon, buff, destroy, bounce and grant. `target` is a selector: self, opponent, this, chosen…, random…, all…, or lane-relative. `on` is one of play, death, turnStart, turnEnd and attack. An optional `if` holds a count condition, and an optional `per` scales the amount by a count. At most one *chosen* selector per card, on play only: the target is part of the play move. Random selectors are chance nodes.
+- **Keywords:** guard, haste, evasive, ranged, lifesteal, lethal, shield, overflow, defender. Each is defined per combat model in the schema descriptions.
+- **Chance and hidden information.** Each draw is one chance ply over the deck's remaining cards, weighted by count (a deck is a multiset, so there is no order to hide). Bots assume **open decklists**: an observation merges the opponent's hand and deck into one multiset, which is public information. `determinize` deals the hand back out of that multiset.
+- **One step queue drives everything:** opening draws, mulligan decisions, turn start, triggers, random targets. The head step decides the actor: chance, a player's pending decision, or else the active player's main phase. So every random choice is a chance node, and no randomness happens inside `applyMove`.
+- **Move texts name units by board slot** (`attack Brute#2 > P2`). Identical units and identical hand cards are offered once each. This is a pure branching cut: the game is unchanged.
+- **App:** `ZonesView` cards may be a `CardFace` (name, cost, stats, text, state), and zones may be `slots` (lanes, where `null` = empty). `MoveAnchors` gets `targets`: the cards clicked, in order, after `card`. Play resolves clicks by prefix, and the conformance test reaches every anchored move by clicking.
+- **Bots:** ISMCTS is the main agent (quickCheck). Alpha-beta counts plies, and turns are many plies (warning 12).
+
+*M3a done when:* every preset runs through `sim`/`sweep` and plays in the app by clicking. ISMCTS beats greedy beats random on the ladder. Each combat model and resource system has a preset and a first measured comparison (`experiments/duel-rules.json`).
+
 ### M4: Exploration upgrades
 
 - Random / Latin-hypercube sampling over schema ranges; sensitivity analysis (which knobs move which metrics).
@@ -433,6 +516,11 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 | Sweeps from the app | made (M2) | The `sweep` CLI as a child process with an IPC "stop"; one at a time; same `results/` files as the CLI |
 | Click-to-move | made (M2) | Optional `Game.moveAnchors(s, m)` (from/to cells or a card), conformance-tested over every preset; move list as fallback |
 | Hidden info in Play | made (M2) | `view(s, last, viewer)` hides what the viewer can't see (tested across determinizations); chance texts hidden from the log |
+| Card game scope | made (M3, with the user) | `duel` captures a space of TCG rules: three combat models and independent resource knobs, not one game |
+| Card data | made (M3a) | Self-contained ruleset: `cards` record + `decks` + `seats`; flat effect objects `{on, do, amount, target, …, if, per}`; no card-specific code |
+| Card engine flow | made (M3a) | One step queue in the state; its head decides the actor (chance / pending decision / main phase); triggers resolve depth-first |
+| Card hidden info | made (M3a) | Deck = multiset (draw = chance ply weighted by copies); bots assume open decklists (opponent hand + deck merged in observations) |
+| Multi-click moves | made (M3a) | `MoveAnchors.targets` after `card`; Play resolves clicks by prefix (`clickOnCard`) |
 
 ## Warnings
 

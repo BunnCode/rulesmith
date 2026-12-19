@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "duel-rules",
+  "description": "Midrange mirror in the duel family: how do the combat model (attacker picks targets, defender blocks, lanes) and the resource system (any card as a resource, resource cards in the deck, a steady +1 per turn) change seat balance, luck, skill, comebacks and length?",
+  "family": "duel",
+  "base": "skirmish",
+  "axes": [
+    {
+      "name": "combat",
+      "values": [
+        { "label": "targets", "set": { "combat": { "model": "targets" } } },
+        { "label": "blocks", "set": { "combat": { "model": "blocks" } } },
+        { "label": "lanes", "set": { "combat": { "model": "lanes" } } }
+      ]
+    },
+    {
+      "name": "resources",
+      "values": [
+        { "label": "anyCard", "transform": "resourceSystem", "args": { "system": "anyCard" } },
+        { "label": "cards", "transform": "resourceSystem", "args": { "system": "cards", "count": 14 } },
+        { "label": "steady", "transform": "resourceSystem", "args": { "system": "steady" } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ismcts100", "ismcts400"], "games": 300 },
+  "skill": { "strong": "ismcts400", "weak": "greedy", "games": 100 },
+  "brief": "duel"
+}

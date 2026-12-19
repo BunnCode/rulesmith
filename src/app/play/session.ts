@@ -1,4 +1,4 @@
-import { sampleChance, type AnyGame, type MoveAnchors } from "../../core/game.js";
+import { sampleChance, type AnyGame, type CardRef, type MoveAnchors } from "../../core/game.js";
 import { deriveSeed, makeRng } from "../../core/rng.js";
 
 /**
@@ -89,12 +89,13 @@ export interface ClickModel {
   unanchored: Choice[];
 }
 
-export function clickModel(choices: Choice[], selected: number | null): ClickModel {
+export function clickModel(choices: Choice[], selected: number | null, picked: CardRef[] = []): ClickModel {
   const clickable = new Set<number>(), targets = new Set<number>(), cardTargets = new Set<string>();
   const unanchored: Choice[] = [];
+  if (picked.length) for (const k of clickCards(choices, picked).next) cardTargets.add(k);
   for (const c of choices) {
     const a = c.anchors;
-    if (a.card) cardTargets.add(`${a.card.zone}:${a.card.index}`);
+    if (a.card) cardTargets.add(cardKey(a.card));
     else if (a.from !== undefined) clickable.add(a.from);
     else if (a.to !== undefined) clickable.add(a.to);
     else unanchored.push(c);
@@ -126,6 +127,35 @@ export function clickCell(choices: Choice[], selected: number | null, cell: numb
   return { kind: "clear" };
 }
 
-export function clickCard(choices: Choice[], zone: number, index: number): Choice[] {
-  return choices.filter((c) => c.anchors.card?.zone === zone && c.anchors.card.index === index);
+export const cardKey = (r: CardRef) => `${r.zone}:${r.index}`;
+const sameCard = (x: CardRef, y: CardRef) => x.zone === y.zone && x.index === y.index;
+/** The cards a move is played by clicking, in order: its card, then its targets. */
+export const cardPath = (a: MoveAnchors): CardRef[] => (a.card ? [a.card, ...(a.targets ?? [])] : []);
+
+/** Moves whose card path starts with `picked`: the ones it completes, and the cards ("zone:index") that continue it. */
+export function clickCards(choices: Choice[], picked: CardRef[]): { complete: Choice[]; next: Set<string> } {
+  const complete: Choice[] = [], next = new Set<string>();
+  for (const c of choices) {
+    const path = cardPath(c.anchors);
+    if (path.length < picked.length || !picked.every((p, i) => sameCard(p, path[i]))) continue;
+    if (path.length === picked.length) complete.push(c);
+    else next.add(cardKey(path[picked.length]));
+  }
+  return { complete, next };
+}
+
+/**
+ * A click on a card (or empty slot), given the cards picked so far. It extends the picked
+ * path if some move continues that way, else starts a new path at this card; clicking the
+ * last picked card again drops the selection. Returns the new path and the moves it
+ * completes: one and nothing left to click = play it; several, or more clicks possible =
+ * offer them as a choice while the targets stay clickable.
+ */
+export function clickOnCard(choices: Choice[], picked: CardRef[], ref: CardRef): { picked: CardRef[]; complete: Choice[] } {
+  if (picked.length && sameCard(picked[picked.length - 1], ref)) return { picked: [], complete: [] };
+  let path = [...picked, ref];
+  let r = clickCards(choices, path);
+  if (!r.complete.length && !r.next.size) { path = [ref]; r = clickCards(choices, path); }
+  if (!r.next.size) return { picked: [], complete: r.complete };
+  return { picked: path, complete: r.complete };
 }

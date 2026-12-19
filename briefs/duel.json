@@ -1,0 +1,14 @@
+{
+  "$schema": "../schemas/brief.schema.json",
+  "name": "duel",
+  "description": "A brief for two-player card duels: fair seats, almost no draws, real choices, skill that shows, luck that doesn't pick most winners, and games that can still turn around.",
+  "metrics": {
+    "firstPlayerShare": { "min": 0.45, "max": 0.55, "flag": "SEAT-BIAS", "note": "decisive games won by the first player" },
+    "drawRate": { "max": 0.05, "flag": "DRAWISH", "note": "turn-limit draws, both players dead" },
+    "decisionDensity": { "min": 0.5, "flag": "FEW-CHOICES", "note": "share of turns with more than one legal move" },
+    "luckyWinRate": { "max": 0.75, "flag": "LUCK-DECIDES", "note": "decisive games won by the player whose draws were luckier" },
+    "earlyLeaderWins": { "max": 0.8, "flag": "RUNAWAY-LEADER" },
+    "comebackRate": { "min": 0.1, "flag": "NO-COMEBACKS", "note": "winner was below 25% calibrated win probability at some point" },
+    "skill": { "min": 0.65, "flag": "LOW-SKILL-GRADIENT", "note": "strong agent's mean result against the weak one, both seats" }
+  }
+}

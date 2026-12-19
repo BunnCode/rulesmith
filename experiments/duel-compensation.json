@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "duel-compensation",
+  "description": "Midrange mirror, attacker-picks-targets combat: how much first-player compensation (the first player skips their first draw; the second player draws an extra card) does each resource system need for fair seats?",
+  "family": "duel",
+  "base": "skirmish",
+  "axes": [
+    {
+      "name": "compensation",
+      "values": [
+        { "label": "both", "set": { "firstPlayerSkipsDraw": true, "secondPlayerExtraCards": 1 } },
+        { "label": "extraCard", "set": { "firstPlayerSkipsDraw": false, "secondPlayerExtraCards": 1 } },
+        { "label": "skipDraw", "set": { "firstPlayerSkipsDraw": true, "secondPlayerExtraCards": 0 } },
+        { "label": "none", "set": { "firstPlayerSkipsDraw": false, "secondPlayerExtraCards": 0 } }
+      ]
+    },
+    {
+      "name": "resources",
+      "values": [
+        { "label": "anyCard", "transform": "resourceSystem", "args": { "system": "anyCard" } },
+        { "label": "cards", "transform": "resourceSystem", "args": { "system": "cards", "count": 14 } },
+        { "label": "steady", "transform": "resourceSystem", "args": { "system": "steady" } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ismcts100", "ismcts400"], "games": 200 },
+  "brief": "duel"
+}

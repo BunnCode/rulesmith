@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agentFromSpec } from "../../agents/agents.js";
-import { results as resultsOf, winnerOf, type AnyGame, type Outcome } from "../../core/game.js";
+import { results as resultsOf, winnerOf, type AnyGame, type CardRef, type Outcome } from "../../core/game.js";
 import { getFamily } from "../../games/registry.js";
 import { HUMAN, type Playtest, type Rating } from "../../sim/playtest.js";
 import { viewOf } from "../../sim/replay.js";
@@ -13,7 +13,7 @@ import { Card, ErrorBox, Seg, SeatDot, useLoad, useTicker } from "../ui/common.j
 import { MoveList } from "../runs/GameViewer.js";
 import type { BotReply, BotRequest } from "./bot.worker.js";
 import {
-  choicesAt, clickCard, clickCell, clickModel, current, moveByText, playMove, startLine, undoLine,
+  choicesAt, cardKey, clickCell, clickModel, clickOnCard, current, moveByText, playMove, startLine, undoLine,
   type Choice, type Line,
 } from "./session.js";
 
@@ -125,6 +125,8 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   const [line, setLine] = useState<Line>(() => startLine(game, seed));
   const [selected, setSelected] = useState<number | null>(null);
   const [pending, setPending] = useState<Choice[] | null>(null);
+  /** Cards clicked so far for a move that needs several clicks (attacker, then target). */
+  const [picked, setPicked] = useState<CardRef[]>([]);
   const [undos, setUndos] = useState(0);
   const [startedAt, setStartedAt] = useState(Date.now);
   const [endedAt, setEndedAt] = useState<number | null>(null);
@@ -188,13 +190,14 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   const viewer = hidden ? (humanToAct ? (actor as number) : (lastHuman ?? humans[0])) : undefined;
   const cover = hidden && humans.length > 1 && humanToAct && revealed !== actor;
   const choices = useMemo(() => (humanToAct ? choicesAt(game, s) : []), [line, humanToAct]);
-  const model = clickModel(choices, selected);
+  const model = clickModel(choices, selected, picked);
   const view = useMemo(() => viewOf(game, s, line.played[line.played.length - 1], viewer), [line, viewer]);
 
   const play = (c: Choice) => {
     setLine((l) => playMove(l, game, c.move, seed));
     setSelected(null);
     setPending(null);
+    setPicked([]);
   };
   const resolve = (moves: Choice[]) => (moves.length === 1 ? play(moves[0]) : moves.length ? setPending(moves) : undefined);
   const onCell = (cell: number) => {
@@ -203,10 +206,16 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     else if (r.kind === "select") { setSelected(r.cell); setPending(null); }
     else { setSelected(null); setPending(null); }
   };
-  const onCard = (zone: number, index: number) => resolve(clickCard(choices, zone, index));
+  const onCard = (zone: number, index: number) => {
+    const r = clickOnCard(choices, picked, { zone, index });
+    setSelected(null);
+    setPicked(r.picked);
+    if (!r.picked.length && r.complete.length === 1) play(r.complete[0]);
+    else setPending(r.complete.length ? r.complete : null);
+  };
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setSelected(null); setPending(null); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setSelected(null); setPending(null); setPicked([]); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
@@ -215,7 +224,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     setSeed(sd);
     setSeedText(String(sd));
     setLine(startLine(game, sd));
-    setSelected(null); setPending(null); setUndos(0); setStartedAt(Date.now()); setEndedAt(null);
+    setSelected(null); setPending(null); setPicked([]); setUndos(0); setStartedAt(Date.now()); setEndedAt(null);
     setBotError(null); setPaused(false); setRevealed(null); setSaveState(null);
   };
   const undo = () => {
@@ -223,7 +232,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     if (!back) return;
     setLine(back);
     setUndos((u) => u + 1);
-    setSelected(null); setPending(null); setEndedAt(null); setSaveState(null); setBotError(null);
+    setSelected(null); setPending(null); setPicked([]); setEndedAt(null); setSaveState(null); setBotError(null);
   };
   const setSeat = (i: number, spec: string) => setSeats((xs) => xs.map((x, j) => (j === i ? spec : x)));
 
@@ -303,7 +312,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
               )
               : (
                 <BoardView view={view} players={game.numPlayers} cell={56}
-                  interact={humanToAct ? { selected, targets: model.targets, clickable: model.clickable, onCell, cardTargets: model.cardTargets, onCard } : undefined} />
+                  interact={humanToAct ? { selected, targets: model.targets, clickable: model.clickable, onCell, cardTargets: model.cardTargets, cardPicked: new Set(picked.map(cardKey)), onCard } : undefined} />
               )}
           </div>
           <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
@@ -319,6 +328,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
                 <button className="btn" onClick={() => { setPaused((p) => !p); setBotError(null); }}>{paused ? "Resume bots" : "Pause bots"}</button>
               )}
               {selected !== null && <span className="muted small">piece picked up: click a target, or Esc</span>}
+              {picked.length > 0 && <span className="muted small">card picked: click a target, or Esc</span>}
             </div>
             {pending && (
               <div className="notice">

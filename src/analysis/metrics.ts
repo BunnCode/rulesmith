@@ -132,11 +132,12 @@ export const METRICS: MetricDef[] = [
   },
   {
     id: "luckyWinRate", label: "lucky-win", stat: "proportion", source: "self", format: "pct",
-    description: "Share of decisive games won by the player the dice or deals favoured most (total luck: each chance outcome's evaluated value minus the average outcome's). About 0.5 = luck doesn't pick the winner; near 1 = luck decides. Games without chance are skipped.",
-    values: (rs) => decisive(rs).filter((r) => r.luck?.length).map((r) => {
+    description: "Share of decisive games won by the player the dice or deals favoured most (total luck: each chance outcome's evaluated value minus the average outcome's). About 0.5 = luck doesn't pick the winner; near 1 = luck decides. Games without chance, or where no player was luckier than all others (equal totals, e.g. an evaluation that cannot tell outcomes apart), are skipped.",
+    values: (rs) => decisive(rs).filter((r) => r.luck?.length).flatMap((r) => {
       const total = luckTotals(r);
-      const w = r.winner!;
-      return total.every((t, p) => p === w || total[w] > t) ? 1 : 0;
+      const top = Math.max(...total);
+      if (total.filter((t) => t >= top - 1e-9).length > 1) return []; // no luckiest player: no evidence either way
+      return [total[r.winner!] >= top - 1e-9 ? 1 : 0];
     }),
   },
   {

@@ -2,11 +2,12 @@
 
 A tool for **exploring the design space of board-game rulesets**: define rules as data, let AI agents play thousands of games, and compare variants on balance, decisiveness, depth and drama. The goal is to help *design* a board game's gameplay. This repo is not a game itself.
 
-Four ruleset families share one generic `Game` interface (agents, sweeps, metrics and the browser app work with all of them):
+Five ruleset families share one generic `Game` interface (agents, sweeps, metrics and the browser app work with all of them):
 - **`chesslike`**: chess-like games. Board, setup, win conditions and pieces are configurable, and pieces are written in Betza notation.
 - **`lines`**: k-in-a-row placement games, with board size, gravity, stones per turn, the pie rule and misère as knobs. Small boards are solved exactly, which gives ground truth for seat bias.
 - **`race`**: dice races on a shared track, with hitting, safe cells, blockades, split or summed dice and bonus turns as knobs. Dice are explicit chance nodes, and every roll is luck-scored.
 - **`tricks`**: trick-taking card games for 2–6 players, with partnerships, deck shape, trump, follow-suit and scoring as knobs. Hands are hidden; agents see only what their seat can see.
+- **`duel`**: two-player TCG-style card duels. Cards are data: units and spells with cost, stats, keywords and effects from a small vocabulary (damage, heal, draw, discard, resources, summon, buff, destroy, bounce, grant; chosen, random or area targets; triggers; conditions). The knobs cover three combat models (the attacker picks targets, the defender blocks, or lanes), resource cards / any card as a resource / an automatic gain per turn / colours, mulligans, first-player compensation and deck-out rules. A ruleset holds its card pool, deck lists and each seat's deck.
 
 ## Quick start
 
@@ -17,6 +18,7 @@ npm test                                     # rules (incl. chess perft), agents
 npm run sim   -- --rules mini6 --a ab2 --b ab2 --games 40
 npm run sim   -- --rules chess --a ab2 --b ab1 --games 10 --show 1
 npm run sim   -- --family tricks --rules partners --a ismcts200 --b ab2 --games 40
+npm run sim   -- --family duel --rules skirmish --a ismcts400 --b greedy --games 20
 npm run sweep -- --exp lines-solved         # bots vs the exact solution on tiny boards
 npm run sweep                                # list experiments
 npm run sweep -- --exp mini6-rules           # run one (uses all CPU cores), with automatic confirmation runs
@@ -77,6 +79,7 @@ src/games/chesslike/
 src/games/lines/   k-in-a-row placement (grid view)
 src/games/race/    dice races (track view)
 src/games/tricks/  trick-taking card games, hidden hands (zones view)
+src/games/duel/    TCG-style card duels: rules.ts (knobs, card and effect schema), cards.ts (sample pool, decks, presets), duel.ts (engine)
 experiments/       design questions as JSON: base ruleset + axes of variation
 briefs/            design briefs (target bands per metric)
 src/cli/           app, sim, sweep, analyze, ladder, bench, compare, pieces, schemas   (Node only)

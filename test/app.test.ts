@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { compareReports } from "../src/analysis/compare.js";
 import { summarizePlaytests } from "../src/analysis/playtests.js";
-import { sampleChance, type AnyGame } from "../src/core/game.js";
+import { sampleChance, type AnyGame, type CardRef } from "../src/core/game.js";
 import { makeRng } from "../src/core/rng.js";
 import { expandVariants, parseExperiment, plannedGames } from "../src/experiments/experiment.js";
 import { FAMILIES, makeGame, resolveRules } from "../src/games/registry.js";
@@ -12,7 +12,7 @@ import { jsonSchemaOf } from "../src/app/lib/engine.js";
 import { defaultAxisValues, knobsOf } from "../src/app/lib/knobs.js";
 import { leafDiffs, patchLeaves, pathKey, setAt } from "../src/app/lib/paths.js";
 import {
-  choicesAt, clickCard, clickCell, current, playMove, startLine, undoLine,
+  cardPath, choicesAt, clickCell, clickOnCard, current, playMove, startLine, undoLine,
 } from "../src/app/play/session.js";
 
 /** Random playouts of every family preset: [family, preset, game, states visited]. */
@@ -77,9 +77,21 @@ describe("play page logic", () => {
           const a = c.anchors, where = `${family}/${preset} "${c.text}"`;
           if (a.card) {
             expect(view.kind, where).toBe("zones");
-            const zone = view.kind === "zones" ? view.zones[a.card.zone] : undefined;
-            expect(zone?.cards[a.card.index], `${where}: the player sees the card`).toBeTruthy();
-            expect(clickCard(choices, a.card.zone, a.card.index).map((x) => x.text), where).toContain(c.text);
+            const path = cardPath(a);
+            path.forEach((r, i) => {
+              const zone = view.kind === "zones" ? view.zones[r.zone] : undefined;
+              expect(zone && r.index >= 0 && r.index < zone.cards.length, `${where}: click ${i} is on the view`).toBe(true);
+              // The card played must be visible; later clicks may be empty slots.
+              if (i === 0 || !zone!.slots) expect(zone!.cards[r.index], `${where}: the player sees card ${i}`).toBeTruthy();
+            });
+            // Click the path card by card: every click but the last keeps the selection, the last offers the move.
+            let picked: CardRef[] = [];
+            path.forEach((r, i) => {
+              const res = clickOnCard(choices, picked, r);
+              if (i < path.length - 1) expect(res.picked, `${where}: click ${i}`).toEqual(path.slice(0, i + 1));
+              else expect(res.complete.map((x) => x.text), where).toContain(c.text);
+              picked = res.picked;
+            });
             continue;
           }
           const cells = view.kind === "grid" ? view.width * view.height : view.kind === "track" ? view.length + 2 : 0;

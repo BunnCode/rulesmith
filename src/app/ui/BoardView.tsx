@@ -1,4 +1,4 @@
-import type { GameView, GridView, TrackView, ZonesView } from "../../core/game.js";
+import type { CardFace, GameView, GridView, TrackView, ZonesView } from "../../core/game.js";
 import { esc, seatName } from "../lib/format.js";
 
 /**
@@ -15,8 +15,10 @@ export interface Interact {
   /** Cells that do something when clicked (pieces to pick up, and targets). */
   clickable?: Set<number>;
   onCell?: (cell: number) => void;
-  /** Cards that can be played, as "zone:index". */
+  /** Cards (or empty slots) that do something when clicked, as "zone:index". */
   cardTargets?: Set<string>;
+  /** Cards clicked so far for a move that needs more clicks (e.g. an attacker before its target). */
+  cardPicked?: Set<string>;
   onCard?: (zone: number, index: number) => void;
 }
 
@@ -146,7 +148,11 @@ function Track({ view, cell, labels, players, interact }: { view: TrackView; cel
   return <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Race track">{out}</svg>;
 }
 
-/** Card zones: one row per zone, cards as chips, face-down cards as blanks. */
+/**
+ * Card zones: one row per zone. Cards are chips (short strings) or faces (name, cost,
+ * stats, rules text, state); face-down cards are blanks, and in a `slots` zone `null` is an
+ * empty slot (dashed) that moves can target.
+ */
 function Zones({ view, labels, interact }: { view: ZonesView; labels: boolean; interact?: Interact }) {
   return (
     <div className={`zones${labels ? "" : " small"}`}>
@@ -158,16 +164,34 @@ function Zones({ view, labels, interact }: { view: ZonesView; labels: boolean; i
             <div className="zname">{z.name}</div>
             <div className="zcards">
               {z.cards.length ? z.cards.map((cd, i) => {
-                const target = interact?.cardTargets?.has(`${zi}:${i}`);
-                return (
-                  <span key={i} className={`pcard${cd === null ? " down" : ""}${marked.has(i) ? " mark" : ""}${target ? " target" : ""}`}
-                    onClick={target ? () => interact!.onCard?.(zi, i) : undefined}>{cd ?? ""}</span>
-                );
+                const key = `${zi}:${i}`;
+                const target = interact?.cardTargets?.has(key);
+                const state = `${marked.has(i) ? " mark" : ""}${target ? " target" : ""}${interact?.cardPicked?.has(key) ? " picked" : ""}`;
+                const onClick = target ? () => interact!.onCard?.(zi, i) : undefined;
+                if (cd !== null && typeof cd === "object") return <Face key={i} face={cd} labels={labels} cls={state} onClick={onClick} />;
+                const kind = cd === null ? (z.slots ? " slot" : " down") : "";
+                return <span key={i} className={`pcard${kind}${state}`} onClick={onClick}>{cd ?? ""}</span>;
               }) : <span className="muted small">empty</span>}
             </div>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function Face({ face, labels, cls, onClick }: { face: CardFace; labels: boolean; cls: string; onClick?: () => void }) {
+  const tip = [face.name, face.cost && `cost ${face.cost}`, face.stats, face.text, face.tags?.join(", ")].filter(Boolean).join(" · ");
+  if (!labels) return <span className={`pcard${face.dim ? " dim" : ""}${cls}`} title={tip}>{face.stats ?? face.name.slice(0, 3)}</span>;
+  return (
+    <div className={`fcard${face.dim ? " dim" : ""}${cls}`} onClick={onClick} title={tip}>
+      <div className="fc-top">
+        {face.cost ? <span className="fc-cost">{face.cost}</span> : null}
+        <span className="fc-name">{face.name}</span>
+      </div>
+      {face.text ? <div className="fc-text">{face.text}</div> : <div className="fc-text" />}
+      {face.tags?.length ? <div className="fc-tags">{face.tags.map((t) => <span key={t} className="fc-tag">{t}</span>)}</div> : null}
+      {face.stats ? <div className="fc-stats">{face.stats}</div> : null}
     </div>
   );
 }

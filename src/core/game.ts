@@ -91,15 +91,23 @@ export interface Game<S, M, Obs = S> {
   moveAnchors?(s: S, m: M): MoveAnchors;
 }
 
+/** A card (or empty slot) in a zones view: the zone's index and the card's index within it. */
+export interface CardRef {
+  zone: number;
+  index: number;
+}
+
 /**
  * The parts of a view a move touches. `from` / `to` are cells as in the view's `marks`
  * (grid: row-major index; track: 0 = start, 1..length, length + 1 = finish). `card` is a
- * card in a zones view: the zone's index and the card's index within that zone.
+ * card in a zones view; `targets` are the cards (or empty slots) clicked after it, in
+ * order (e.g. "this unit attacks that one", "this card goes to that lane").
  */
 export interface MoveAnchors {
   from?: number;
   to?: number;
-  card?: { zone: number; index: number };
+  card?: CardRef;
+  targets?: CardRef[];
 }
 
 /** A piece (or token) on a board cell. */
@@ -152,13 +160,30 @@ export interface TrackView {
   marks?: { cell: number; kind: "from" | "to" }[];
 }
 
+/** A card drawn with its face: name, cost, stats, rules text and state. */
+export interface CardFace {
+  name: string;
+  /** Drawn in the corner, e.g. "3" or "2+R". */
+  cost?: string;
+  /** Main numbers, e.g. "3/2" (attack/health) or "♥ 18". */
+  stats?: string;
+  /** Rules text: keywords and effects. */
+  text?: string;
+  /** Short state badges, e.g. "sick", "shield". */
+  tags?: string[];
+  /** Drawn faded (exhausted, already used this turn). */
+  dim?: boolean;
+}
+
 /**
- * Cards in named zones (hands, the table, tricks won…). Face-down cards are `null`.
+ * Cards in named zones (hands, the table, tricks won…). A card is a short string or a
+ * `CardFace`; face-down cards are `null`. In a `slots` zone (lanes, board positions)
+ * `null` is an empty slot instead, drawn as an outline that moves can target.
  * `owner` colours a zone; zones without one are shared.
  */
 export interface ZonesView {
   kind: "zones";
-  zones: { name: string; owner?: PlayerId; cards: (string | null)[]; marks?: number[] }[];
+  zones: { name: string; owner?: PlayerId; cards: (string | CardFace | null)[]; marks?: number[]; slots?: boolean }[];
   /** Short status lines (trump, scores, who leads). */
   info?: string[];
 }

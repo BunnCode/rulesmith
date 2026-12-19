@@ -186,7 +186,7 @@ Deviations from the original M2 bullets (decided with the user, see the M2 secti
    - **Consequence for the presets:** `skirmish` and `lanes` (any card) and `blockade`/`colours` (resource cards) use the default "both", so their seats are unfair by design. That is kept on purpose as a measurable example until M3b; switch the defaults when the matchup tools need fair seats.
 
 **Pick up here (handoff, 2026-12-19).**
-- **Repo state.** Branch `m1a-core-v2` (pushed to `origin`, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`), the measurement proposal (`7d93c25`), phase A items 1–5 (`ccd34e8`) and phase A item 6 (the commit after it). Typecheck is clean and all 161 tests pass. See warning 11 if vitest fails on every suite.
+- **Repo state.** Branch `m1a-core-v2` (pushed to `origin`, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`), the measurement proposal (`7d93c25`), phase A items 1–5 (`ccd34e8`) and phase A item 6 (`2aaed36`). Typecheck is clean and all 161 tests pass. See warning 11 if vitest fails on every suite.
 - **Running it.** `npm run app`, then open http://localhost:5178. The server doesn't hot-reload server code (`src/node`, and engine code the server uses for analysis): restart it after changing those. Page code (`src/app`) reloads live. See warning 14 about stopping it on Windows.
 - **Phase A of the measurement strategy is done** ([docs/measurement-strategy.md](docs/measurement-strategy.md) §7; adopted by the user on 2026-12-18, before M3b). Every number used to come from bot self-play, and confirmation runs fix noise, not bot bias. Phase A, in order (status in the doc's §8):
   1. **Done:** number kinds, evidence grades and the convergence test (`src/analysis/evidence.ts`).
@@ -199,6 +199,7 @@ Deviations from the original M2 bullets (decided with the user, see the M2 secti
   1. **Drama CIs ignore the calibration fit.** Each condition refits its win-probability calibration, and the per-game CIs of `mopUpFraction` (and probably the other drama metrics) treat it as fixed. The same code on two seeds gave race mop-up 7.5% vs 3.6% at ab2, "significant" at p = 10⁻¹¹. So drama findings graded C may be overconfident. Fix: bootstrap over games with the refit inside (or fit one calibration per variant across conditions), then re-grade.
   2. **Medians in `compare.ts`.** Median CIs collapse on integer lengths with many ties, so 63 vs 62 plies "differs" (also between two seeds of the same code). Compare means only, or use a test that handles ties.
   3. The luck-equalised twin (doc P6): a runner option that maps every player's stream to player 0's (shared dice, mirrored draws for identical decks) plus a skill stage under it; gives Duersch et al.'s coin-flip equivalent.
+- **Proposal, not adopted yet: a shared mechanics vocabulary** ([docs/mechanics-vocabulary.md](docs/mechanics-vocabulary.md), 2026-12-19). Mechanics exist today only as family-specific settings (`pie`, `secondPlayerExtraCards`, `misere`, `scoring: "avoid"`…), so findings can't be pooled across families, and M6 and M4's novelty measure have nothing to key on. The proposal is a registry of mechanic ids, plus a `Family.mechanics(rules)` that derives them from the ruleset (never hand-tagged). Each mechanic gets an exact status (can act / inert / degenerate, from the profiles' checks) and an off-switch, which enables activation and ablation per mechanic. Findings are tagged with their mechanic diff and context. It is labels only and applies to old runs. The first list names every setting of the five families (54 rule mechanics, 35 content mechanics). Decisions for the user are in its §8 (open question 9).
 - **Next milestone after phase A: M3b (decks and the meta)**, see the M3 section:
   - seat-swapped matchups: each deck pair on one seed, both seatings, like skill games (seat bias is large here, so a matchup measured from one seating is meaningless);
   - matchup matrix, its Nash equilibrium and meta diversity;
@@ -566,6 +567,7 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 6. **Results sharing:** local files only, or shareable with collaborators/playtesters?
 7. **LLM-in-the-loop (M4):** should the tool call an LLM API to propose variants (costs money per run), or keep LLM use to interactive sessions like this one?
 8. ~~**Measurement strategy:** adopt docs/measurement-strategy.md and do its phase A before M3b?~~ **Decided 2026-12-18: yes** (see "Pick up here").
+9. **Mechanics vocabulary:** adopt [docs/mechanics-vocabulary.md](docs/mechanics-vocabulary.md)? Include content mechanics (duel keywords and effects, chess piece movement)? Our own 14 categories, or a published taxonomy's? When (it is labels only, so it doesn't have to come before M3b)? Its §8 has a recommendation for each.
 
 ## Sources (beyond docs/research.md, docs/game-types.md and docs/measurement-strategy.md)
 

@@ -1,7 +1,7 @@
 import type { GameRecord } from "../sim/runner.js";
 import type { NumberKind } from "./evidence.js";
 import { calibrate, decidedPly, DRAMA, probLeadChanges, twoSided, winnerLowPoint, winProbTrace, type Calibration } from "./calibration.js";
-import { mean, meanCI, medianCI, quantile, wilson } from "./stats.js";
+import { iccJackknife, mean, meanCI, medianCI, quantile, wilson } from "./stats.js";
 
 /**
  * Gameplay metrics computed from game records.
@@ -29,8 +29,12 @@ export interface MetricDef {
   description: string;
   /** proportion: mean of 0/1 values (Wilson CI). mean: normal CI. median: order-statistic CI. */
   stat: MetricStat;
-  /** Which records it is computed from. */
-  source: "self" | "skill";
+  /**
+   * Which records it is computed from: self-play, the skill test, or the luck stage
+   * (self-play replicates on shared chance seeds; reported with the self-play condition of
+   * the same strength).
+   */
+  source: "self" | "skill" | "luck";
   /** Format for display. */
   format: "pct" | "num";
   /**
@@ -51,6 +55,26 @@ export function luckTotals(r: GameRecord): number[] {
   const t = new Array<number>(r.results.length).fill(0);
   for (const l of r.luck ?? []) l.forEach((v, p) => { t[p] += v; });
   return t;
+}
+
+/**
+ * Luck stage records grouped by chance seed (replicates in order), as each game's result
+ * vector. Order-independent: groups are sorted by seed, games by replicate.
+ */
+export function seedGroups(rs: GameRecord[]): number[][][] {
+  const by = new Map<number, GameRecord[]>();
+  for (const r of rs) {
+    const g = by.get(r.seed);
+    if (g) g.push(r); else by.set(r.seed, [r]);
+  }
+  return [...by.keys()].sort((a, b) => a - b)
+    .map((seed) => by.get(seed)!.sort((a, b) => (a.rep ?? 0) - (b.rep ?? 0)).map((r) => r.results));
+}
+
+/** Per-seed jackknife values of the luck share (see the luckShare metric); [] when undefined. */
+export function luckSharePseudo(rs: GameRecord[]): number[] {
+  if (!rs.some((r) => r.actors.includes(-1))) return [];
+  return iccJackknife(seedGroups(rs))?.pseudo ?? [];
 }
 
 function wpTraces(rs: GameRecord[], ctx: MetricContext): Map<GameRecord, number[]> {
@@ -149,12 +173,22 @@ export const METRICS: MetricDef[] = [
     }),
   },
   {
+    id: "luckShare", label: "luck", stat: "mean", source: "luck", kind: "player", format: "pct",
+    description: "How far the chance seed alone fixes the result: the luck stage replays each seed's dice and deals with fresh player randomness, and this is the share of the results' variance between seeds (intraclass correlation). High = the dice and deals decide whatever the players do. Low = chance matters little, or small differences in play change what the same dice do (interaction, e.g. hitting in a race): read it with duplicateLuck and luckyWinRate. Players who barely vary push it up (nothing but the seed varies), so read it as a curve over strength. Jackknife values per seed, so n counts seeds. Undefined without chance plies.",
+    values: (rs) => luckSharePseudo(rs),
+  },
+  {
     id: "skill", label: "skill", stat: "mean", source: "skill", kind: "player", format: "pct",
     description: "Stronger agent's score against the weaker one (win 1, draw ½). Near 0.5 = skill barely matters.",
     values: (rs, ctx) => rs.map((r) => {
       const seat = r.agents.indexOf(ctx.strong ?? "");
       return seat < 0 ? NaN : r.results[seat];
     }).filter((v) => !Number.isNaN(v)),
+  },
+  {
+    id: "duplicateLuck", label: "dup-luck", stat: "mean", source: "skill", kind: "player", format: "pct",
+    description: "Skill games are duplicates: each seed is played once per seating, so each player gets every seat's dice and deals in turn. This is the share of the seat results' variance that stays with the seed whoever sits there (intraclass correlation over seeds; with two seatings, the correlation between them). 1 = the chance decides, whichever player gets it; −1 (with two seatings) = the stronger player wins whatever the chance; near 0 = neither dominates (luck and the skill gap balance out, or play is noisy). Next to a low skill score it tells luck (high) from noisy play (near 0), and unlike luckShare it stays meaningful for players with no randomness of their own. Jackknife values per seed, so n counts seeds. Runs from before 2026-12-19 weren't true duplicates.",
+    values: (rs) => luckSharePseudo(rs),
   },
 ];
 

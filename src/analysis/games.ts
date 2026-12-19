@@ -7,13 +7,16 @@ import type { TaggedRecord } from "./report.js";
  * so the dashboard server and a future browser app compute the same numbers.
  */
 
+/** Record kinds in which one agent plays every seat. */
+const SELF_PLAY_KINDS = new Set(["self", "confirm", "luck", "confirm-luck"]);
+
 /**
- * Games whose win probability is calibrated together. Self-play and confirmation games use
- * the same groups as the sweep report (variant × kind × strength); skill and ladder games
+ * Games whose win probability is calibrated together. Self-play, luck and confirmation games
+ * use the same groups as the sweep report (variant × kind × strength); skill and ladder games
  * group by variant, kind and the pair of agents (either seat order).
  */
 export function calibrationGroup(r: TaggedRecord): string {
-  const agents = r.kind === "self" || r.kind === "confirm" ? r.agents[0] : [...r.agents].sort().join("+");
+  const agents = SELF_PLAY_KINDS.has(r.kind) ? r.agents[0] : [...r.agents].sort().join("+");
   return `${r.variant}|${r.kind}|${agents}`;
 }
 

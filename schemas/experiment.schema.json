@@ -239,6 +239,27 @@
       ],
       "additionalProperties": false
     },
+    "luck": {
+      "description": "Luck share per self-play strength: how much of the result the dice and deals decide (seeds × replicates games per variant and strength)",
+      "type": "object",
+      "properties": {
+        "seeds": {
+          "default": 50,
+          "description": "Chance seeds per variant and strength",
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 10000
+        },
+        "replicates": {
+          "default": 4,
+          "description": "Games per seed: the same dice and deals each time, with fresh player randomness",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
     "baseline": {
       "description": "The variant others are compared with: axis name -> value label (default: each axis's first value)",
       "type": "object",
@@ -295,6 +316,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 50000
+        },
+        "luckSeeds": {
+          "description": "Chance seeds per luck confirmation (default 2 × luck.seeds; same replicates)",
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 10000
         }
       },
       "additionalProperties": false

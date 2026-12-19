@@ -1,10 +1,18 @@
 import { chanceDistribution, results, sampleChance, winnerOf, type Game, type PlayerId } from "../core/game.js";
-import { deriveSeed, makeRng } from "../core/rng.js";
+import { deriveSeed, keyedStreams, makeRng } from "../core/rng.js";
 import type { Agent } from "../agents/agents.js";
+
+/** Agent streams per replicate: seat i of replicate r uses stream i + 1 + AGENT_STREAMS·r (seats < 64). */
+const AGENT_STREAMS = 64;
 
 /** Everything we record about one played game; metrics are computed from these. */
 export interface GameRecord {
   seed: number;
+  /**
+   * Replicate number (absent = 0): games with the same seed and different replicates have
+   * the same chance streams (dice, deals) but fresh player randomness (the luck stage).
+   */
+  rep?: number;
   /** agents[i] played as player i. */
   agents: string[];
   /** The game's teams (players sharing a result), when it has them. */
@@ -55,6 +63,11 @@ export function chanceLuck<S, M>(game: Game<S, M, any>, s: S, after: S): number[
 export interface PlayOptions {
   /** Safety cap; the ruleset should have its own end condition well before this. */
   maxPlies?: number;
+  /**
+   * Replicate number (default 0): keeps the seed's chance streams and gives every agent a
+   * fresh random stream, so replicates replay the same dice and deals with different play.
+   */
+  replicate?: number;
   recordMoves?: boolean;
   /**
    * Called with the start position (ply 0, no move) and after every ply. For watching
@@ -79,9 +92,12 @@ export function playGame<S, M, O>(
 ): GameRecord {
   if (agents.length !== game.numPlayers) throw new Error(`${game.name} needs ${game.numPlayers} agents`);
   const maxPlies = opts.maxPlies ?? 1000;
-  // Stream 0 = the game's chance (setup, dice, deals); stream i+1 = seat i's agent.
-  const chanceRng = makeRng(deriveSeed(seed, 0));
-  const players = agents.map((a, i) => a.createPlayer(game, i, makeRng(deriveSeed(seed, i + 1))));
+  const rep = opts.replicate ?? 0;
+  // Stream 0 = the game's chance (setup, dice, deals), split by `chanceKey` into one stream
+  // per key (each player's draws, each player's dice…); stream i+1 = seat i's agent
+  // (replicate r: stream i+1+64r, same chance, fresh play).
+  const chanceRng = keyedStreams(deriveSeed(seed, 0));
+  const players = agents.map((a, i) => a.createPlayer(game, i, makeRng(deriveSeed(seed, i + 1 + AGENT_STREAMS * rep))));
   let s = game.initialState();
   const actors: number[] = [];
   const branching: number[] = [];
@@ -95,7 +111,7 @@ export function playGame<S, M, O>(
   for (let actor = game.actor(s); actor !== null && ply < maxPlies; actor = game.actor(s)) {
     let m: M;
     if (actor === "chance") {
-      m = sampleChance(game, s, chanceRng);
+      m = sampleChance(game, s, chanceRng(game.chanceKey?.(s) ?? ""));
       actors.push(-1);
       searchTrace.push(null);
     } else {
@@ -121,6 +137,7 @@ export function playGame<S, M, O>(
   const outcome = game.outcome(s);
   return {
     seed,
+    ...(rep ? { rep } : {}),
     agents: agents.map((a) => a.name),
     ...(game.teams ? { teams: game.teams } : {}),
     scores: outcome ? outcome.scores : null,

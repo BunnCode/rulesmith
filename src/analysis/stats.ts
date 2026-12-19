@@ -80,6 +80,53 @@ export function medianCI(sorted: number[], z = 1.96): [number, number] {
   return [sorted[lo], sorted[Math.max(lo, hi)]];
 }
 
+/**
+ * Intraclass correlation of vector observations in groups (one-way random effects, ANOVA
+ * estimator, unbalanced groups allowed): the share of the total variance that lies between
+ * groups. Vectors are summed over their components (e.g. every seat's result).
+ * Returns the estimate and Tukey's jackknife pseudo-values, one per group (leave that group
+ * out): their mean is the bias-corrected estimate and their variance / G its variance, so
+ * the generic mean machinery (CIs, z-tests, equivalence tests) applies to them.
+ * null when there are fewer than 3 groups, no within-group degrees of freedom, or no variance.
+ */
+export function iccJackknife(groups: number[][][]): { value: number; pseudo: number[] } | null {
+  const G = groups.length;
+  if (G < 3) return null;
+  const P = groups[0]?.[0]?.length ?? 0;
+  // Sufficient statistics per group: size, per-component sums, within-group sum of squares.
+  const n = groups.map((g) => g.length);
+  const sums = groups.map((g) => Array.from({ length: P }, (_, p) => g.reduce((a, y) => a + y[p], 0)));
+  const ssw = groups.map((g, i) => g.reduce((a, y) => a + y.reduce((b, v, p) => b + (v - sums[i][p] / n[i]) ** 2, 0), 0));
+  const between = sums.map((s, i) => s.reduce((a, v) => a + (v * v) / n[i], 0)); // Σ_p sum²/n
+  const tot = { N: 0, n2: 0, ssw: 0, between: 0, sum: new Array<number>(P).fill(0) };
+  groups.forEach((_, i) => {
+    tot.N += n[i]; tot.n2 += n[i] * n[i]; tot.ssw += ssw[i]; tot.between += between[i];
+    sums[i].forEach((v, p) => { tot.sum[p] += v; });
+  });
+  const icc = (drop: number): number => {
+    const g = G - (drop >= 0 ? 1 : 0);
+    const N = tot.N - (drop >= 0 ? n[drop] : 0);
+    const n2 = tot.n2 - (drop >= 0 ? n[drop] ** 2 : 0);
+    const SSW = tot.ssw - (drop >= 0 ? ssw[drop] : 0);
+    let SSB = tot.between - (drop >= 0 ? between[drop] : 0);
+    for (let p = 0; p < P; p++) SSB -= (tot.sum[p] - (drop >= 0 ? sums[drop][p] : 0)) ** 2 / N;
+    if (g < 2 || N - g < 1) return NaN;
+    const msb = Math.max(0, SSB) / (g - 1), msw = SSW / (N - g);
+    const n0 = (N - n2 / N) / (g - 1);
+    const sb = (msb - msw) / n0;
+    return sb + msw > 1e-12 ? sb / (sb + msw) : NaN;
+  };
+  const value = icc(-1);
+  if (!Number.isFinite(value)) return null;
+  const pseudo: number[] = [];
+  for (let i = 0; i < G; i++) {
+    const loo = icc(i);
+    if (!Number.isFinite(loo)) return null;
+    pseudo.push(G * value - (G - 1) * loo);
+  }
+  return { value, pseudo };
+}
+
 /** Two-sided p-value of a z statistic. */
 export const pTwoSided = (z: number) => (Number.isFinite(z) ? 2 * (1 - normCdf(Math.abs(z))) : z === 0 ? 1 : 0);
 /** One-sided p-value for H1: statistic > 0. */

@@ -18,6 +18,7 @@ export function printReport(r: SweepReport): void {
   const agentW = Math.max(...r.agents.map((a) => a.length), 5);
   const selfConds = r.variants.flatMap((v) => v.conditions.filter((c) => c.kind === "self"));
   const has = (id: string) => selfConds.some((c) => Number.isFinite(c.estimates[id]?.value));
+  const dupLuck = r.variants.some((v) => v.conditions.some((c) => c.kind === "skill" && Number.isFinite(c.estimates.duplicateLuck?.value)));
   const seat = has("firstPlayerShare") ? "firstPlayerShare" : "firstSeatResult";
   const cols: { id: string; head: string; w: number; d?: number }[] = [
     { id: "drawRate", head: "draw", w: 5 },
@@ -27,13 +28,14 @@ export function printReport(r: SweepReport): void {
     ...(has("leadChanges") ? [{ id: "leadChanges", head: "leadchg", w: 7, d: 2 }] : []),
     ...(has("mopUpFraction") ? [{ id: "mopUpFraction", head: "mopup", w: 5 }] : []),
     ...(has("luckyWinRate") ? [{ id: "luckyWinRate", head: "lucky", w: 5 }] : []),
+    ...(has("luckShare") ? [{ id: "luckShare", head: "luck", w: 4 }] : []),
   ];
   const cell = (id: string, x: number | undefined, d = 1) =>
     METRIC_BY_ID[id].format === "pct" ? pct(x ?? NaN) : num(x ?? NaN, d);
   console.log(`brief "${r.brief.name}", baseline "${r.baseline}", alpha ${r.alpha} (Holm)\n`);
   const seatHead = seat === "firstPlayerShare" ? "1st-share [95% CI]" : "seat-1 [95% CI]";
   console.log("variant".padEnd(nameW) + "  " + "agent".padEnd(agentW) + "  games  " + seatHead.padEnd(19) +
-    cols.map((c) => c.head.padStart(c.w)).join("  ") + "  skill   flags (! = flag, ? = watch)");
+    cols.map((c) => c.head.padStart(c.w)).join("  ") + "  skill" + (dupLuck ? "  dup-luck" : "") + "   flags (! = flag, ? = watch)");
   for (const v of r.variants) {
     const skill = v.conditions.find((c) => c.kind === "skill");
     for (const c of v.conditions.filter((c) => c.kind === "self")) {
@@ -45,7 +47,9 @@ export function printReport(r: SweepReport): void {
         (v.variant + (v.isBaseline ? " *" : "")).padEnd(nameW) + "  " + c.key.padEnd(agentW) +
         `  ${String(c.games).padStart(5)}  ${pct(fs.value).padStart(4)} [${pct(fs.ci[0])}-${pct(fs.ci[1])}]`.padEnd(27) +
         cols.map((col) => cell(col.id, e[col.id]?.value, col.d).padStart(col.w)).join("  ") +
-        `  ${(c === v.conditions[0] && skill ? pct(skill.estimates.skill.value) : "").padStart(5)}   ${flags.join(" ")}`,
+        `  ${(c === v.conditions[0] && skill ? pct(skill.estimates.skill.value) : "").padStart(5)}` +
+        (dupLuck ? `  ${(c === v.conditions[0] && skill ? pct(skill.estimates.duplicateLuck?.value ?? NaN) : "").padStart(8)}` : "") +
+        `   ${flags.join(" ")}`,
       );
     }
   }

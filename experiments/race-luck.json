@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "race-luck",
+  "description": "How much of a 24-cell dice race do the dice decide, at three strengths, with and without hitting and split dice? (luck share: each chance seed replayed 4 times with fresh player randomness; duplicate luck: ab2 vs random with seats swapped on each seed)",
+  "family": "race",
+  "base": "race24",
+  "axes": [
+    {
+      "name": "hitting",
+      "values": [
+        { "label": "on", "set": { "hitting": true } },
+        { "label": "off", "set": { "hitting": false } }
+      ]
+    },
+    {
+      "name": "dice",
+      "values": [
+        { "label": "split", "set": { "splitDice": true } },
+        { "label": "sum", "set": { "splitDice": false } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["random", "greedy", "ab2"], "games": 200 },
+  "skill": { "strong": "ab2", "weak": "random", "games": 200 },
+  "luck": { "seeds": 100, "replicates": 4 }
+}

@@ -14,6 +14,8 @@ export interface Job {
   /** Agent spec per seat. */
   agents: string[];
   seed: number;
+  /** Replicate (luck stage): same chance streams as the seed, fresh player randomness. Default 0. */
+  rep?: number;
   /** Which variant and stage the game belongs to (for live displays; not used to play it). */
   meta?: { variant: number; kind: RecordKind };
 }
@@ -29,7 +31,9 @@ export type RunJobs = (jobs: Job[], label: string, onRecord?: (i: number, r: Gam
  * shared by every variant and strength (common random numbers); confirmation runs use
  * seeds no earlier stage touched.
  */
-export const SEED_OFFSETS = { self: 0, skill: 100_000, ladder: 200_000, confirm: 500_000, "confirm-skill": 600_000 } as const;
+export const SEED_OFFSETS = {
+  self: 0, skill: 100_000, ladder: 200_000, luck: 400_000, confirm: 500_000, "confirm-skill": 600_000, "confirm-luck": 700_000,
+} as const;
 
 export interface RunOptions {
   seed: number;
@@ -100,7 +104,7 @@ export function analyzeInput(exp: Experiment, variants: Variant[], brief: Brief,
  * Run a whole experiment:
  *  1. self-play for every variant at every strength (adaptive: more batches until the key
  *     CI is narrow enough or maxGames is reached);
- *  2. skill games and the agent ladder, if configured;
+ *  2. skill games, the agent ladder and the luck stage, if configured;
  *  3. analysis, then confirmation runs on fresh seeds for every condition with a flag or
  *     a significant baseline difference (plus the baseline it was compared with);
  *  4. final analysis, in which only confirmed results are findings.
@@ -128,6 +132,13 @@ export async function runExperiment(
   }
   const selfJobs = (v: number, agent: string, from: number, count: number, kind: "self" | "confirm") =>
     Array.from({ length: count }, (_, g) => ({ v, kind, job: job(v, selfSeats(shapes[v], agent), opts.seed + SEED_OFFSETS[kind] + from + g) }));
+  // Luck stage: `seeds` chance seeds, each played `replicates` times with fresh player randomness.
+  const luckJobs = (v: number, agent: string, seeds: number, kind: "luck" | "confirm-luck") => {
+    const reps = exp.luck!.replicates;
+    return Array.from({ length: seeds * reps }, (_, g) => ({
+      v, kind, job: { ...job(v, selfSeats(shapes[v], agent), opts.seed + SEED_OFFSETS[kind] + Math.floor(g / reps)), rep: g % reps },
+    }));
+  };
 
   // 1. Self-play, adaptive.
   const first = opts.games ?? exp.selfPlay.games;
@@ -174,6 +185,11 @@ export async function runExperiment(
     })))));
   }
 
+  if (exp.luck) {
+    const seeds = exp.luck.seeds;
+    await play("luck", conds.flatMap(({ v, a }) => luckJobs(v, a, seeds, "luck")));
+  }
+
   // 3. Analyse, then confirm.
   let report = analyzeSweep(analyzeInput(exp, variants, brief, records, opts.seed));
   if (exp.confirm.enabled && report.pendingConfirmations.length) {
@@ -182,7 +198,8 @@ export async function runExperiment(
     const sg = exp.confirm.skillGames ?? 2 * (exp.skill?.games ?? 0);
     const todo = report.pendingConfirmations;
     log(`confirming ${todo.length} condition(s) on fresh seeds`);
-    await play("confirm", todo.flatMap(({ variant: v, key }): { v: number; kind: RecordKind; job: Job }[] => {
+    await play("confirm", todo.flatMap(({ variant: v, key, stage }): { v: number; kind: RecordKind; job: Job }[] => {
+      if (stage === "luck") return luckJobs(v, key, exp.confirm.luckSeeds ?? 2 * exp.luck!.seeds, "confirm-luck");
       if (agents.includes(key)) return selfJobs(v, key, 0, cg, "confirm");
       const s = exp.skill!;
       return Array.from({ length: sg }, (_, g) => {

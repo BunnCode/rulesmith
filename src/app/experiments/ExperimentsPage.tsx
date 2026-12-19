@@ -496,7 +496,7 @@ function PlanCard({ check, baseRules, briefMissing }: { check: Check; baseRules:
           <div className="errors ok">
             <b>{variants.length} variant{variants.length === 1 ? "" : "s"}</b>
             {" · "}self-play {n(variants.length)} × {parsed.selfPlay.agents?.length ?? 1} strength{(parsed.selfPlay.agents?.length ?? 1) > 1 ? "s" : ""} × {n(parsed.selfPlay.games)} = {n(plan.selfPlay)}{plan.selfPlayMax > plan.selfPlay ? ` (adaptive: up to ${n(plan.selfPlayMax)})` : ""}
-            {plan.skill ? ` · skill ${n(plan.skill)}` : ""}{plan.ladder ? ` · ladder ${n(plan.ladder)}` : ""}
+            {plan.skill ? ` · skill ${n(plan.skill)}` : ""}{plan.ladder ? ` · ladder ${n(plan.ladder)}` : ""}{plan.luck ? ` · luck ${n(plan.luck)}` : ""}
             {" · "}<b>{n(plan.total)}{plan.totalMax > plan.total ? `–${n(plan.totalMax)}` : ""} games</b>
             {parsed.confirm.enabled ? ", plus confirmation runs for each flag" : " (no confirmation runs: flags stay hypotheses)"}
           </div>

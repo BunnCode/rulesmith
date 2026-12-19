@@ -18,7 +18,7 @@ export function metricsWithData(s: Snapshot): Set<string> {
 }
 
 export const FOREST_METRICS = ["firstPlayerShare", "firstSeatResult", "lastSeatResult", "drawRate", "lengthMedian", "lengthMean", "branchingMean", "decisionDensity",
-  "leadChanges", "comebackRate", "mopUpFraction", "earlyLeaderWins", "luckyWinRate", "skill"];
+  "leadChanges", "comebackRate", "mopUpFraction", "earlyLeaderWins", "luckyWinRate", "luckShare", "skill", "duplicateLuck"];
 
 /** A vertical rule + tooltip that follows the mouse over a chart's plot area. */
 function Crosshair({ L, R, T, B, W, H, onMove }: { L: number; R: number; T: number; B: number; W: number; H: number; onMove: (px: number) => { x: number; html: string } | null }) {

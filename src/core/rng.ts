@@ -28,6 +28,30 @@ export function deriveSeed(seed: number, stream: number): number {
   return h >>> 0;
 }
 
+/** 32-bit FNV-1a hash of a string (stable stream ids from names). */
+export function hashString(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Named random streams under one seed: `get("")` is the seed's own stream, any other key
+ * gets an independent stream derived from the seed and the key, created on first use.
+ * The n-th number of a key's stream depends only on (seed, key, n).
+ */
+export function keyedStreams(seed: number): (key: string) => Rng {
+  const streams = new Map<string, Rng>([["", makeRng(seed)]]);
+  return (key) => {
+    let r = streams.get(key);
+    if (!r) streams.set(key, (r = makeRng(deriveSeed(seed, hashString(key)))));
+    return r;
+  };
+}
+
 export function pick<T>(rng: Rng, xs: readonly T[]): T {
   return xs[Math.floor(rng() * xs.length)];
 }

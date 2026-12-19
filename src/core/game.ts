@@ -31,8 +31,8 @@ export interface MoveHints {
  * - All randomness is explicit: `initialState` is deterministic, and dice rolls, shuffles
  *   and deals are *chance nodes* (`actor(s) === "chance"`), whose `legalMoves` are the
  *   possible outcomes and `chanceWeights` their relative probabilities. The runner samples
- *   them from its own seeded stream. This gives expectimax, duplicate deals, luck analysis
- *   and visible dice events for free.
+ *   them from its own seeded streams (`chanceKey`). This gives expectimax, duplicate deals,
+ *   luck analysis and visible dice events for free.
  * - Hidden information: `observe` gives what a player can see; agents that need a full
  *   state call `determinize`. Perfect-information games omit both.
  */
@@ -53,6 +53,17 @@ export interface Game<S, M, Obs = S> {
   legalMoves(s: S): M[];
   /** Relative probabilities aligned with legalMoves at chance nodes. Omit = uniform. */
   chanceWeights?(s: S): number[];
+  /**
+   * Which random stream a chance node draws from, e.g. `draw:0` (player 0's deck) or
+   * `roll:1` (player 1's dice). The runner keeps one stream per key, so a seed fixes each
+   * player's n-th draw and n-th roll whatever path the game takes: one player's choices
+   * (an extra draw, a bonus turn) never shift another player's luck, and games replayed on
+   * one seed are true duplicates. Omit (or return "") for one shared stream, which is
+   * enough when every path consumes chance in the same order (a full deal per hand).
+   * Outcomes are sampled by inverse CDF in `legalMoves` order, so keep that order canonical
+   * (e.g. by card index) for the n-th draw to depend only on the cards left.
+   */
+  chanceKey?(s: S): string;
   applyMove(s: S, m: M): S;
   /** null while the game is running. */
   outcome(s: S): Outcome | null;

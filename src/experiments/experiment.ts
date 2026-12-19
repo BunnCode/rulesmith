@@ -75,6 +75,12 @@ export const ExperimentSchema = z.strictObject({
     agents: z.array(AgentSpec).min(2).describe("Rungs, weakest first, e.g. [\"random\", \"greedy\", \"ab1\", \"ab2\", \"ab3\"]"),
     games: z.number().int().min(2).max(1000).describe("Games per pair of rungs (seats alternate)"),
   }).optional().describe("Agent ladder per variant: round robin, Bradley–Terry Elo and skill-chain depth"),
+  /** Optional luck stage: self-play replicates on shared chance seeds (the luckShare metric). */
+  luck: z.strictObject({
+    seeds: z.number().int().min(3).max(10000).default(50).describe("Chance seeds per variant and strength"),
+    replicates: z.number().int().min(2).max(100).default(4)
+      .describe("Games per seed: the same dice and deals each time, with fresh player randomness"),
+  }).optional().describe("Luck share per self-play strength: how much of the result the dice and deals decide (seeds × replicates games per variant and strength)"),
   /** Variant every other is compared with: axis name -> value label. Default: each axis's first value. */
   baseline: z.record(z.string(), z.string()).optional().describe("The variant others are compared with: axis name -> value label (default: each axis's first value)"),
   /** Design brief: "default", a name in briefs/, or an inline brief. */
@@ -86,6 +92,7 @@ export const ExperimentSchema = z.strictObject({
     enabled: z.boolean().default(true).describe("Re-test every flag and baseline difference on fresh seeds (only confirmed results are findings)"),
     games: z.number().int().min(1).max(50000).optional().describe("Self-play games per confirmation (default: the larger of 2 × selfPlay.games and adaptive.maxGames)"),
     skillGames: z.number().int().min(1).max(50000).optional().describe("Skill games per confirmation (default 2 × skill.games)"),
+    luckSeeds: z.number().int().min(3).max(10000).optional().describe("Chance seeds per luck confirmation (default 2 × luck.seeds; same replicates)"),
   }).default({ enabled: true }).describe("Automatic confirmation runs"),
 });
 export type Experiment = z.output<typeof ExperimentSchema>;
@@ -110,7 +117,7 @@ export const selfPlayAgents = (exp: Experiment): string[] => exp.selfPlay.agents
 
 /**
  * Games a sweep plays before any confirmation runs: self-play (with `adaptive`, between the
- * first batch and the cap), the skill test and the ladder. For planning in the app.
+ * first batch and the cap), the skill test, the ladder and the luck stage. For planning in the app.
  */
 export function plannedGames(exp: Experiment, variants: number, gamesOverride?: number) {
   const strengths = selfPlayAgents(exp).length;
@@ -121,7 +128,11 @@ export function plannedGames(exp: Experiment, variants: number, gamesOverride?: 
   const skill = exp.skill ? variants * exp.skill.games : 0;
   const rungs = exp.ladder?.agents.length ?? 0;
   const ladder = exp.ladder ? variants * ((rungs * (rungs - 1)) / 2) * exp.ladder.games : 0;
-  return { selfPlay, selfPlayMax, skill, ladder, total: selfPlay + skill + ladder, totalMax: selfPlayMax + skill + ladder };
+  const luck = exp.luck ? variants * strengths * exp.luck.seeds * exp.luck.replicates : 0;
+  return {
+    selfPlay, selfPlayMax, skill, ladder, luck,
+    total: selfPlay + skill + ladder + luck, totalMax: selfPlayMax + skill + ladder + luck,
+  };
 }
 
 /** Index of the baseline variant in expandVariants' order. */

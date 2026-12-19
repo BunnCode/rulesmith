@@ -24,7 +24,9 @@ export function duration(sec: number): string {
 
 export const shortName = (s: string, n = 44) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-export const KIND_LABEL: Record<string, string> = { self: "self-play", skill: "skill", ladder: "ladder", confirm: "confirm", "confirm-skill": "confirm skill" };
+export const KIND_LABEL: Record<string, string> = {
+  self: "self-play", skill: "skill", ladder: "ladder", luck: "luck", confirm: "confirm", "confirm-skill": "confirm skill", "confirm-luck": "confirm luck",
+};
 
 /** "first player" / "second player" for two players, P1…Pn otherwise; undefined for chance (-1). */
 export function seatName(p: number, n: number): string | undefined {

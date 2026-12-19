@@ -1,6 +1,6 @@
 # Measuring rules without trusting the bots
 
-*Proposal, 2026-12-18. Adopted the same day: phase A (§7) is under way, status in §8.* Background: [research.md](research.md) (prior work, pitfalls), [plan.md](../plan.md) (roadmap).
+*Proposal, 2026-12-18. Adopted the same day. Phase A (§7) was done 2026-12-18 to 2026-12-19; status in §8.* Background: [research.md](research.md) (prior work, pitfalls), [plan.md](../plan.md) (roadmap).
 
 ## Summary
 
@@ -445,6 +445,56 @@ Results (random moves unless noted):
 | same, ab2 (40 games) | 0% / 15% | ply 88 | — |
 
 The last two rows explain §1's "the stalemate rule changed nothing" at depth 2 in one run. Under the default rules, ab2 never reaches a stalemate, so the rule can't change those games. When stalemate wins, ab2 steers into it in 15% of games. The same rule is inert for one rule set's play and active for the other's, which is why the probe runs both ways.
+
+### Phase A6: true duplicate chance and luck share (done 2026-12-19)
+
+Where it lives:
+- `Game.chanceKey(s)` names the stream a chance node draws from; `keyedStreams` (`src/core/rng.ts`) keeps one stream per key under the game's chance seed. Race keys rolls by player (`roll:0`, `roll:1`); duel keys draws, random discards and random effect targets by player (`draw:0`, `discard:1`, `effect:0`). Tricks keeps one stream: every hand deals the same number of cards in the same order, so it was already path-independent. Families without chance are untouched.
+- Replicates: `playGame(…, { replicate })`, `Job.rep`, `GameRecord.rep`. A replicate keeps the seed's chance streams and gives every agent a fresh stream (seat i uses stream i+1+64·rep; replicate 0 is the plain game, bit for bit).
+- An optional `luck` stage in experiments (`{ seeds, replicates }`, records of kind `luck`, confirmed on fresh seeds as `confirm-luck`), and two metrics:
+  - `luckShare` (luck stage, reported with the self-play condition of each strength): the intraclass correlation of the results over chance seeds;
+  - `duplicateLuck` (skill games, which already play every seating on one seed and are now true duplicates): the same statistic over the duplicate seatings.
+- `iccJackknife` (`src/analysis/stats.ts`): the one-way ANOVA estimator for unbalanced groups of result vectors, returned as Tukey jackknife pseudo-values, one per seed.
+
+Decisions:
+- **Streams per player, not per event type.** A seed fixes each player's n-th draw and n-th roll, whatever the other player does or how often anyone rolls (bonus turns). Outcomes are still sampled by inverse CDF over `legalMoves` in canonical order, so a player's n-th draw depends only on the cards left in their deck; only a mulligan, which puts cards back, changes it.
+- **Pseudo-values instead of a new statistic.** The report's CIs, band tests, baseline z-tests, confirmations and convergence tests all work on per-game values. Jackknife pseudo-values are per-seed values whose mean is the (bias-corrected) estimate and whose variance gives its standard error, so every one of those tests applies unchanged. `n` then counts seeds, not games.
+- **Two luck numbers, because one is not enough.** `luckShare` measures the seed's share against the players' own variability. A player who barely varies (ab2's leaf noise is ±0.01) leaves nothing but the seed to vary, so the share tends to 1 for reasons that are about the bot. `duplicateLuck` sets the seed against the swap of a stronger and a weaker player, so it stays meaningful for deterministic players: −1 (with two seatings) = the stronger player wins whatever the chance, near 0 = neither dominates (luck and the skill gap balance, or noise), 1 = the chance decides whoever gets it. Next to a low skill score it tells luck from noisy play, which is the open duel question (§6).
+- **Not done: the luck-equalised twin** (same chance for both players). It is a runner option on top of keyed streams (map `roll:1` to `roll:0`) plus a skill stage under it. Left for later; `duplicateLuck` answers the immediate question.
+
+Validation:
+- Tests (test/luck.test.ts): a player's dice (race) and draws (duel, no mulligan) are identical whatever the opponent plays; replicates share the chance and differ in play; the estimator matches a hand computation, recovers a known share (0.36) and is independent of record order; the sweep plays and confirms the luck stage on its own seeds.
+- Against the baselines (RNG consumption changed for race and duel only):
+  - `race-rules` vs `baselines/m1d/race-rules.json`: 0 of 12 proportion tests differ at greedy and at ab2 (first-player share, draws, skill). Over all 76 metric tests, 3 differ: two mop-up fractions (greedy higher, ab2 lower) and one median length (63 vs 62 plies). The same code on a different seed reproduces both kinds ("differences" at p = 10⁻¹¹ for mop-up), so they are artefacts of those metrics' CIs, not of the streams: see the follow-ups.
+  - `tricks-rules`: self-play reproduces the baseline exactly (96 of 104 estimates identical; the other 8 are `luckyWinRate`, whose definition changed in M3a after the baseline was saved). 0 of 76 tests differ.
+  - `duel-compensation` vs its 2026-12-14 run (no committed baseline; the run of §8 A2): 1 of 312 metric tests differs, a mop-up fraction again (no compensation with the steady gain, at ismcts400: 35% vs 53%). The 24 first-player shares agree within noise in the main and in the confirmation games.
+
+**Results: race** (`experiments/race-luck.json`: 200 self-play games and 100 seeds × 4 replicates per variant and strength; skill = ab2 vs random, 100 duplicate pairs). Brackets are 95% intervals; "conf." is the confirmation run on fresh seeds.
+
+| variant | luck share: random | greedy | ab2 | duplicate luck | skill | lucky-win (greedy) |
+|---|---|---|---|---|---|---|
+| no hitting, split | 67% [56–78] | 74% [64–84] | 78% [68–88] | +74% [61–87], conf. +63% | 56% | 91% |
+| no hitting, summed | 59% [48–71] | 62% [52–73] | 56% [45–68] | +66% [51–81], conf. +62% | 54% | 86% |
+| hitting, split | 12% [2–22] | 2% [−5–10] | 9% [−1–18] | −74% [−87–−60], conf. −67% | 94% | 63% |
+| hitting, summed | 28% [17–39] | 9% [0–18] | **78%** [69–87] | −2% [−22–18], conf. −6% | 72% | 69% |
+
+- **Without interaction all three luck numbers agree: the dice decide.** The luck share is 56–78% and flat from random play to ab2; duplicate luck is +62% to +74%. So the low skill score there (54–56%) is luck in the rules, not noisy bots, which is what the race profile's ideal racer (60–66% against random) implies too.
+- **With hitting the self-play luck share collapses (2–28%)** for players with randomness of their own, although the evaluator-based lucky-win rate is still 63–69%. One different move changes what the same dice do, so the seed alone no longer predicts the result. That is what the luck share measures (predictability from chance alone), not how much luck matters.
+- **The determinism artefact shows up once, and the convergence test catches it:** ab2 with summed dice reads 78% against greedy's 9% ("diverged"). With summed dice ab2 has few choices and almost no randomness, so its replicates replay nearly the same game.
+- Duplicate luck reads hitting with split dice as decided by skill (−74%, ab2 wins 94%), and summed dice as a balance of luck and skill (≈0, ab2 wins 72%).
+- Grades: the luck-share differences between hitting and no hitting are confirmed at every strength (grade C, player-relative). Duplicate-luck differences are grade D (one pair of players).
+
+**Results: duel** (`experiments/duel-luck.json`: skirmish midrange mirror with the preset's compensation; 100 self-play games and 50 seeds × 4 replicates per strength; skill = ismcts400 vs ismcts100, 100 duplicate pairs).
+
+| resources | luck share ismcts100 / ismcts400 | duplicate luck | skill ismcts400 vs ismcts100 |
+|---|---|---|---|
+| any card | 20% / 17% (conf. 12%) | −11% [−30–8], conf. +4% | 72%, conf. 66% |
+| resource cards | 48% / 73% (conf. 53% [40–67]) | **+49% [27–70], conf. +42% [28–56]** | **56%, conf. 58%** |
+| steady | 18% / 5% | −2% [−22–18] | 72% |
+
+- **This answers §6's open duel question for this pair of budgets: the low skill gradient with resource cards is luck in the rules, not noisy bots.** Only with resource cards do the draws decide a large share of results whoever gets them (duplicate luck +42% to +49%, about 0 for the other two systems), and only there is the gradient low. It fits the profile: these decks miss two or more resource drops by turn 4 in 36% of games (§6).
+- Still open: whether a stronger bot widens the gradient (ismcts1600, M3a follow-up 2). The luck numbers say a stronger bot can't remove the draws' share; they don't say how much skill there is beyond ismcts400.
+- Grades: the resource-card luck-share difference is confirmed at ismcts400 only and the duplicate-luck difference is one pair of players, so both are grade D (hypotheses with strong support), not findings.
 
 ### Follow-ups
 

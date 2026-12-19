@@ -239,6 +239,18 @@ export class Duel implements Game<DState, DMove, DState> {
     return moves.map(() => 1);
   }
 
+  /**
+   * One stream per player and kind: a seed fixes each player's n-th draw (their deck order),
+   * whatever the other player does. Random discards and random effect targets depend on the
+   * position anyway, so they get streams of their own that can't shift the draws.
+   */
+  chanceKey(s: DState): string {
+    const h = s.queue[0];
+    if (h?.t === "draw") return `draw:${h.p}`;
+    if (h?.t === "discard") return `discard:${h.p}`;
+    return `effect:${h?.t === "eff" ? h.p : ""}`;
+  }
+
   applyMove(s0: DState, m: DMove): DState {
     const s = clone(s0);
     s.ply++;

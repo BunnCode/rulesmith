@@ -19,6 +19,6 @@ parentPort!.on("message", ({ i, job, watch }: { i: number; job: Job; watch?: boo
   // watch: report the game in progress (dashboard "now playing"); off = exactly the pre-M1c path.
   current = i;
   const onPly = watch ? report(game) : undefined;
-  const record = playGame(game, job.agents.map(agentFromSpec), job.seed, { recordMoves: true, onPly });
+  const record = playGame(game, job.agents.map(agentFromSpec), job.seed, { recordMoves: true, onPly, replicate: job.rep });
   parentPort!.postMessage({ i, record });
 });

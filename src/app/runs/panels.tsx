@@ -38,7 +38,7 @@ export function VariantTable({ s, M, selected, onSelect, showGames }: { s: Snaps
   const have = metricsWithData(s);
   // Seat balance: first-player share in two-sided games, else the first seat's mean result.
   const seat = have.has("firstPlayerShare") || !have.has("firstSeatResult") ? "firstPlayerShare" : "firstSeatResult";
-  const cols = ["drawRate", "lengthMedian", "branchingMean", "decisionDensity", "leadChanges", "mopUpFraction", "luckyWinRate"]
+  const cols = ["drawRate", "lengthMedian", "branchingMean", "decisionDensity", "leadChanges", "mopUpFraction", "luckyWinRate", "luckShare"]
     .filter((m) => M[m] && (have.has(m) || ["drawRate", "lengthMedian", "branchingMean"].includes(m)));
   const anyFlag = r.variants.some((v) => v.conditions.some((c) => c.checks.some((k) => k.status !== "in")));
   return (
@@ -79,11 +79,13 @@ export function VariantTable({ s, M, selected, onSelect, showGames }: { s: Snaps
                     <td><MiniCI est={fs} band={brief[seat]} color={agentColor(r.agents, c.key)} /></td>
                     <td className="num">{pct(fs?.value)} <span className="muted">[{pct(fs?.ci[0])}–{pct(fs?.ci[1])}]</span></td>
                     {cols.map((m) => (
-                      <td key={m} className="num" data-tip={m === "drawRate" ? reasonsTip : undefined}>
+                      <td key={m} className="num" data-tip={m === "drawRate" ? reasonsTip : m === "luckShare" && c.luckGames ? `from ${c.luckGames.toLocaleString()} luck-stage games` : undefined}>
                         {fmtMetric(M[m], e[m]?.value, m === "leadChanges" ? 2 : undefined)}{m === "drawRate" && reasonsTip ? <span className="muted"> ⓘ</span> : null}
                       </td>
                     ))}
-                    <td className="num">{ci === 0 && skill ? pct(skill.estimates.skill?.value) : ""}</td>
+                    <td className="num" data-tip={ci === 0 && isNum(skill?.estimates.duplicateLuck?.value)
+                      ? `<b>${esc(skill!.key)}</b>: duplicate luck ${pct(skill!.estimates.duplicateLuck.value)} (the share of results that stays with the seed's dice and deals whoever sits there)` : undefined}>
+                      {ci === 0 && skill ? pct(skill.estimates.skill?.value) : ""}</td>
                     <td><div className="chips">{checks.map((k, i) => <Chip key={i} check={k} M={M} />)}</div></td>
                     {showGames && (
                       <td><button className="link" title="Watch this variant's games at this strength"
@@ -160,12 +162,14 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
                         (c ? `<br>confirmation (${c.games} fresh games): ${fmtMetric(M[metric], c.value, 1)} vs ${fmtMetric(M[metric], c.reference, 1)}, p<sub>adj</sub> ${c.pAdj.toFixed(4)}` : "<br>no confirmation run yet") +
                         (f.scope && f.scope !== "n/a" ? `<br>scope: ${esc(f.scope)}` : "");
                       const isSkill = !agents.includes(cond);
+                      const luck = M[metric]?.source === "luck";
+                      const kindShown = luck ? (f.confirmation ? "confirm-luck" : "luck") : f.confirmation ? "confirm" : "self";
                       return (
                         <span key={cond} className="find-cell">
                           <span data-tip={tip} className="find-cell">{sw}{cond} {what} <span className={`chip ${cls}`}><span className="ico">{ico}</span>{word}</span></span>
                           {showGames && (
                             <button className="link small" title="Watch the games behind this result"
-                              onClick={() => showGames({ filters: isSkill ? { variant: String(vi), kind: "skill" } : { variant: String(vi), agent: cond, kind: f.confirmation ? "confirm" : "self" } })}>games</button>
+                              onClick={() => showGames({ filters: isSkill ? { variant: String(vi), kind: "skill" } : { variant: String(vi), agent: cond, kind: kindShown } })}>games</button>
                           )}
                         </span>
                       );

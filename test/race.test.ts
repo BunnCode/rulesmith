@@ -106,11 +106,12 @@ describe("luck", () => {
 
   it("is recorded per chance ply and feeds luckyWinRate", () => {
     const g = race("race24");
-    const recs = Array.from({ length: 30 }, (_, i) => playGame(g, [agentFromSpec("greedy"), agentFromSpec("greedy")], 100 + i));
+    const recs = Array.from({ length: 200 }, (_, i) => playGame(g, [agentFromSpec("greedy"), agentFromSpec("greedy")], 100 + i));
     for (const r of recs) expect(r.luck!.length).toBe(r.actors.filter((a) => a === -1).length);
     const v = getMetric("luckyWinRate").values(recs, {});
     expect(v.length).toBe(recs.filter((r) => r.winner !== null).length);
-    expect(v.reduce((a, b) => a + b, 0) / v.length).toBeGreaterThan(0.6); // a dice race: luck mostly decides
+    // A dice race: the luckier player wins more often than not (baselines/m1d: 59% [54–65] for greedy).
+    expect(v.reduce((a, b) => a + b, 0) / v.length).toBeGreaterThan(0.5);
   });
 });
 

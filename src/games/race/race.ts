@@ -77,6 +77,11 @@ export class Race implements Game<RState, RMove> {
     return s.rolled === null && !s.outcome ? this.rolls.map((r) => r.weight) : [];
   }
 
+  /** Each player rolls their own dice: a seed fixes every player's n-th roll (bonus turns included). */
+  chanceKey(s: RState): string {
+    return `roll:${s.toMove}`;
+  }
+
   legalMoves(s: RState): RMove[] {
     if (s.outcome) return [];
     if (s.rolled === null) return this.rolls.map((r) => ({ kind: "roll", dice: r.dice }));

@@ -25,7 +25,11 @@ import { holm, pGreater, pTwoSided, twoSampleZ } from "./stats.js";
  *    stable across strengths; otherwise it is bot-limited or unsettled (grade D).
  */
 
-export type RecordKind = "self" | "skill" | "ladder" | "confirm" | "confirm-skill";
+/**
+ * self / confirm: self-play (fresh seeds for confirm); skill / confirm-skill: strong vs weak;
+ * ladder: round robin; luck / confirm-luck: self-play replicates on shared chance seeds.
+ */
+export type RecordKind = "self" | "skill" | "ladder" | "luck" | "confirm" | "confirm-skill" | "confirm-luck";
 export interface TaggedRecord extends GameRecord {
   variant: number;
   kind: RecordKind;
@@ -76,8 +80,10 @@ export interface ConditionReport {
   calibration?: Calibration;
   /** How games ended (ending reason -> count). */
   reasons: Record<string, number>;
+  /** Self-play: games of the luck stage at this strength (luck metrics come from these). */
+  luckGames?: number;
   /** Confirmation run on fresh seeds, when one was played. */
-  confirmation?: { games: number; estimates: Record<string, Estimate> };
+  confirmation?: { games: number; luckGames?: number; estimates: Record<string, Estimate> };
 }
 
 export interface VariantReport {
@@ -120,9 +126,14 @@ export interface SweepReport {
   agents: string[];
   variants: VariantReport[];
   findings: Finding[];
-  /** Conditions that would need a confirmation run but have none (e.g. confirm disabled). */
-  pendingConfirmations: { variant: number; key: string }[];
+  /**
+   * Conditions that would need a confirmation run but have none (e.g. confirm disabled).
+   * stage "luck": the luck stage at that strength (luck metrics), otherwise self-play or skill games.
+   */
+  pendingConfirmations: PendingConfirmation[];
 }
+
+export interface PendingConfirmation { variant: number; key: string; stage?: "luck" }
 
 interface Cond {
   v: number;
@@ -130,6 +141,9 @@ interface Cond {
   kind: "self" | "skill";
   recs: GameRecord[];
   confirmRecs: GameRecord[];
+  /** Self-play conditions: luck stage records at this strength (main and confirmation). */
+  luckRecs: GameRecord[];
+  confirmLuckRecs: GameRecord[];
   ctx: MetricContext;
   confirmCtx: MetricContext;
   values: Record<string, number[]>;
@@ -149,13 +163,22 @@ const fmtNum = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >
 const fmtValue = (def: MetricDef, x: number) => (def.format === "pct" ? `${(x * 100).toFixed(0)}%` : fmtNum(x));
 const fmtGap = (def: MetricDef, x: number) => (def.format === "pct" ? `${+(x * 100).toFixed(1)} points` : fmtNum(x));
 
+/** The condition a metric is reported with: luck metrics belong to the self-play condition of their strength. */
+const condKind = (def: MetricDef): "self" | "skill" => (def.source === "skill" ? "skill" : "self");
+
 function metricsFor(kind: "self" | "skill") {
-  return METRICS.filter((m) => m.source === kind);
+  return METRICS.filter((m) => condKind(m) === kind);
 }
 
-function valuesFor(kind: "self" | "skill", recs: GameRecord[], ctx: MetricContext): Record<string, number[]> {
-  return Object.fromEntries(metricsFor(kind).map((m) => [m.id, recs.length ? m.values(recs, ctx) : []]));
+function valuesFor(kind: "self" | "skill", recs: GameRecord[], luckRecs: GameRecord[], ctx: MetricContext): Record<string, number[]> {
+  return Object.fromEntries(metricsFor(kind).map((m) => {
+    const rs = m.source === "luck" ? luckRecs : recs;
+    return [m.id, rs.length ? m.values(rs, ctx) : []];
+  }));
 }
+
+/** Confirmation records a metric of a condition is re-tested on. */
+const confirmRecsFor = (c: Cond, def: MetricDef) => (def.source === "luck" ? c.confirmLuckRecs : c.confirmRecs);
 
 export function analyzeSweep(input: AnalyzeInput): SweepReport {
   const { variants, baseline, agents, brief, alpha, records } = input;
@@ -166,11 +189,15 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
   const conds: Cond[] = [];
   variants.forEach((_, v) => {
     const recs = byVariant[v];
-    const keys: { key: string; kind: "self" | "skill"; pick: (r: TaggedRecord, confirm: boolean) => boolean; strong?: string }[] =
-      agents.map((a) => ({
-        key: a, kind: "self" as const,
-        pick: (r: TaggedRecord, confirm: boolean) => r.kind === (confirm ? "confirm" : "self") && r.agents[0] === a,
-      }));
+    const keys: {
+      key: string; kind: "self" | "skill"; strong?: string;
+      pick: (r: TaggedRecord, confirm: boolean) => boolean;
+      pickLuck?: (r: TaggedRecord, confirm: boolean) => boolean;
+    }[] = agents.map((a) => ({
+      key: a, kind: "self" as const,
+      pick: (r: TaggedRecord, confirm: boolean) => r.kind === (confirm ? "confirm" : "self") && r.agents[0] === a,
+      pickLuck: (r: TaggedRecord, confirm: boolean) => r.kind === (confirm ? "confirm-luck" : "luck") && r.agents[0] === a,
+    }));
     if (input.skill) {
       keys.push({ key: skillKey(input.skill), kind: "skill", strong: input.skill.strong,
         pick: (r, confirm) => r.kind === (confirm ? "confirm-skill" : "skill") });
@@ -178,24 +205,31 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
     for (const k of keys) {
       const main = recs.filter((r) => k.pick(r, false));
       const conf = recs.filter((r) => k.pick(r, true));
+      const luck = k.pickLuck ? recs.filter((r) => k.pickLuck!(r, false)) : [];
+      const confLuck = k.pickLuck ? recs.filter((r) => k.pickLuck!(r, true)) : [];
       const ctx: MetricContext = k.kind === "self" ? { calibration: calibrate(main) } : { strong: k.strong };
       const confirmCtx: MetricContext = k.kind === "self" ? { calibration: calibrate(conf) } : { strong: k.strong };
-      const values = valuesFor(k.kind, main, ctx);
+      const values = valuesFor(k.kind, main, luck, ctx);
       const report: ConditionReport = {
         key: k.key, kind: k.kind, games: main.length,
         estimates: Object.fromEntries(Object.entries(values).map(([id, xs]) => [id, estimate(METRIC_BY_ID[id], xs)])),
         checks: [], diffs: [],
         calibration: k.kind === "self" ? ctx.calibration : undefined,
         reasons: countReasons(main),
+        ...(luck.length ? { luckGames: luck.length } : {}),
       };
-      const cv = valuesFor(k.kind, conf, confirmCtx);
-      if (conf.length) {
+      const cv = valuesFor(k.kind, conf, confLuck, confirmCtx);
+      if (conf.length || confLuck.length) {
         report.confirmation = {
           games: conf.length,
+          ...(confLuck.length ? { luckGames: confLuck.length } : {}),
           estimates: Object.fromEntries(Object.entries(cv).map(([id, xs]) => [id, estimate(METRIC_BY_ID[id], xs)])),
         };
       }
-      conds.push({ v, key: k.key, kind: k.kind, recs: main, confirmRecs: conf, ctx, confirmCtx, values, confirmValues: cv, report });
+      conds.push({
+        v, key: k.key, kind: k.kind, recs: main, confirmRecs: conf, luckRecs: luck, confirmLuckRecs: confLuck,
+        ctx, confirmCtx, values, confirmValues: cv, report,
+      });
     }
   });
   const condOf = (v: number, key: string) => conds.find((c) => c.v === v && c.key === key);
@@ -206,7 +240,7 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
     const pair: [string, string] = [agents[agents.length - 2], agents[agents.length - 1]];
     variants.forEach((_, v) => {
       const a = condOf(v, pair[0]), b = condOf(v, pair[1]);
-      if (!a?.recs.length || !b?.recs.length) return;
+      if (!a || !b) return;
       for (const def of metricsFor("self")) {
         if (def.stat === "median") continue;
         const xs = a.values[def.id], ys = b.values[def.id];
@@ -231,10 +265,9 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
   // 2. Brief checks, Holm across all.
   const checkTests: { c: Cond; check: BriefCheck; p: number }[] = [];
   for (const c of conds) {
-    if (!c.recs.length) continue;
     for (const [id, band] of Object.entries(brief.metrics)) {
       const def = METRIC_BY_ID[id];
-      if (def.source !== c.kind) continue;
+      if (condKind(def) !== c.kind) continue;
       const est = c.report.estimates[id];
       if (!est || est.n === 0) continue;
       const side = bandStatus(est, band);
@@ -256,9 +289,9 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
   // 3. Differences from the baseline variant, Holm across all.
   const diffTests: { c: Cond; d: BaselineDiff }[] = [];
   for (const c of conds) {
-    if (c.v === baseline || !c.recs.length) continue;
+    if (c.v === baseline) continue;
     const b = condOf(baseline, c.key);
-    if (!b || !b.recs.length) continue;
+    if (!b) continue;
     for (const def of metricsFor(c.kind)) {
       if (def.stat === "median") continue;
       const xs = c.values[def.id], ys = b.values[def.id];
@@ -278,13 +311,17 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
   // 4. Confirmations of every flag and significant difference.
   interface Candidate { finding: Finding; c: Cond; p: number | null }
   const cands: Candidate[] = [];
-  const pending = new Map<string, { variant: number; key: string }>();
-  const needConfirm = (v: number, key: string) => pending.set(`${v}|${key}`, { variant: v, key });
+  const pending = new Map<string, PendingConfirmation>();
+  const needConfirm = (v: number, key: string, def: MetricDef) => {
+    const luck = def.source === "luck";
+    pending.set(`${v}|${key}|${luck ? "luck" : ""}`, { variant: v, key, ...(luck ? { stage: "luck" as const } : {}) });
+  };
   for (const { c, check } of checkTests) {
     if (check.status !== "flag") continue;
     const def = METRIC_BY_ID[check.metric];
     let conf: Finding["confirmation"] = null, p: number | null = null;
-    if (c.confirmRecs.length) {
+    const confirmRecs = confirmRecsFor(c, def);
+    if (confirmRecs.length) {
       const xs = c.confirmValues[check.metric];
       const est = estimate(def, xs);
       const band = check.side === "high" ? { max: check.edge } : { min: check.edge };
@@ -293,8 +330,8 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
         : { ...est, value: Math.min(est.value, check.edge! - 1e-12) };
       const t = bandTest(def, xs, forced, band);
       p = t ? t.p : 1;
-      conf = { value: est.value, reference: check.edge!, p, pAdj: 1, games: c.confirmRecs.length };
-    } else needConfirm(c.v, c.key);
+      conf = { value: est.value, reference: check.edge!, p, pAdj: 1, games: confirmRecs.length };
+    } else needConfirm(c.v, c.key, def);
     cands.push({
       c, p,
       finding: {
@@ -308,20 +345,21 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
   for (const { c, d } of diffTests) {
     if (!d.significant) continue;
     const b = condOf(baseline, c.key)!;
+    const def = METRIC_BY_ID[d.metric];
     const dir: "low" | "high" = d.diff > 0 ? "high" : "low";
     let conf: Finding["confirmation"] = null, p: number | null = null;
-    if (c.confirmRecs.length && b.confirmRecs.length) {
+    const cRecs = confirmRecsFor(c, def), bRecs = confirmRecsFor(b, def);
+    if (cRecs.length && bRecs.length) {
       const xs = c.confirmValues[d.metric];
       const ys = b.confirmValues[d.metric];
       if (xs.length >= 2 && ys.length >= 2) {
         const t = twoSampleZ(xs, ys);
         p = pGreater(dir === "high" ? t.z : -t.z);
-        const def = METRIC_BY_ID[d.metric];
-        conf = { value: estimate(def, xs).value, reference: estimate(def, ys).value, p, pAdj: 1, games: c.confirmRecs.length };
+        conf = { value: estimate(def, xs).value, reference: estimate(def, ys).value, p, pAdj: 1, games: cRecs.length };
       } else p = 1;
     } else {
-      if (!c.confirmRecs.length) needConfirm(c.v, c.key);
-      if (!b.confirmRecs.length) needConfirm(b.v, b.key);
+      if (!cRecs.length) needConfirm(c.v, c.key, def);
+      if (!bRecs.length) needConfirm(b.v, b.key, def);
     }
     cands.push({
       c, p,

@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "duel-luck",
+  "description": "Midrange mirror (default compensation): how much of the result do the draws decide under each resource system, at two ISMCTS budgets, and does the skill gradient with resource cards look like luck or like weak bots?",
+  "family": "duel",
+  "base": "skirmish",
+  "axes": [
+    {
+      "name": "resources",
+      "values": [
+        { "label": "anyCard", "transform": "resourceSystem", "args": { "system": "anyCard" } },
+        { "label": "cards", "transform": "resourceSystem", "args": { "system": "cards", "count": 14 } },
+        { "label": "steady", "transform": "resourceSystem", "args": { "system": "steady" } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ismcts100", "ismcts400"], "games": 100 },
+  "skill": { "strong": "ismcts400", "weak": "ismcts100", "games": 200 },
+  "luck": { "seeds": 50, "replicates": 4 },
+  "brief": "duel"
+}

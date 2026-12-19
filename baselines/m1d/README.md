@@ -27,4 +27,6 @@ The `lines` and `race` runs were made before records gained `teams` and before `
 
 What these runs found is in plan.md ("What M1d's first runs showed").
 
+**Chance streams (phase A6, 2026-12-19).** Race now draws each player's dice from their own stream (`chanceKey`), so a re-run plays different games. It agrees within CIs: 0 of 12 proportion tests differ at greedy and at ab2; over all 76 metric tests, only mop-up and median-length artefacts differ, which a re-run on another seed reproduces (plan.md, phase A follow-ups). Tricks keeps one stream, and its self-play reproduces these files exactly.
+
 **Port check.** After the M1d changes, `mini6-rules` self-play reproduces `baselines/m1b/` exactly at ab2 and ab3 (0 of 24 proportion tests differ at each).

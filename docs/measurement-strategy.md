@@ -1,0 +1,298 @@
+# Measuring rules without trusting the bots
+
+*Proposal, 2026-12-18. Nothing here is adopted until plan.md says so.* Background: [research.md](research.md) (prior work, pitfalls), [plan.md](../plan.md) (roadmap).
+
+## Summary
+
+Every number the tool reports today comes from one instrument: self-play by heuristic bots. So every number is a property of *rules + bots*, and the bots' error is unknown and differs between variants. The statistics (CIs, Holm, fresh-seed confirmation) protect against noise, not against this bias: a confirmation run replays the same bots, so a bot artifact confirms perfectly.
+
+The proposal inverts the pipeline:
+1. compute what the rules alone determine;
+2. solve exactly what is small enough;
+3. measure the bots' error instead of assuming it is small;
+4. use self-play to *confirm predictions*, not to discover everything.
+
+```
+ruleset ─► 1 Analyse      profiles, trace queries, theorems        milliseconds     no play
+        ─► 2 Solve        miniatures, endgames, relaxations        seconds–minutes  exact
+        ─► 3 Check bots   error against exact values, convergence  minutes          measures the instrument
+        ─► 4 Simulate     test the predictions, targeted variants  minutes–hours    confirms
+                          ▼
+        findings with evidence grades: A exact · B predicted and confirmed · C converged simulation · D bot-limited
+```
+
+Two checks made while writing this (§6) show that layers 1 and 2 already answer questions this repo asked its bots:
+- **Race without hitting, solved exactly at full size.** The first mover wins **62.1%** (split dice) or **62.0%** (summed dice). The sweep measured 63–66% over 3,600 games. The exact computation takes a few seconds, uses no bots and has no error bar.
+- **Resource cards, exact draw odds.** The default first-player compensation doubles the second player's chance of being on curve at turn 4 (44% vs 21%). That predicts the direction and the ordering of the seat bias that `duel-compensation` measured with bots.
+
+**Recommendation:** do phase A (§7) before M3b. M3b's matchup matrix and Nash meta would otherwise inherit the duel bot's biases, matchup by matchup.
+
+## 1. What is wrong, precisely
+
+The bots have distorted a result in every family so far:
+
+| Where | What the bots did | What it looked like |
+|---|---|---|
+| chesslike, capture-the-king | ab2 needs one more ply to see a forced king capture | 41% vs 13% draws; at ab3, 25% vs 27% |
+| chesslike, ab3 | shuffles won positions until the no-progress rule ends the game | "pawn double-step cuts draws from 32% to 7%" (likely a bot effect) |
+| chesslike, stalemate rule | depth 2 almost never reaches stalemate | "the rule has no effect" |
+| lines, drop 6x5, k = 4 | even and odd depths disagree | first-player share 29% (ab2), 98% (ab3), 39% (ab4) |
+| lines, 2 stones per turn | ab2 searches only its own two stones | ab2 ranks below ab1; second player wins 87% |
+| duel, during M3a | greedy's evaluator undervalued resources; every draw was valued alike | greedy lost 100% to random; recorded luck was 0 |
+| duel, resource cards | ISMCTS rollouts end turns at random | skill gradient of only 54–60%: rules or bots? (still open) |
+
+Three things follow:
+1. **More games don't fix bias.** Confirmation, Holm correction and adaptive sampling shrink noise. A 10-point bias is reported with a tight CI.
+2. **Two strengths reveal a bias but don't remove it.** "Holds only at ab2" says the result is unreliable. It doesn't say what the true value is.
+3. **The evaluator is part of every measurement.** Search uses it, the luck metric (`chanceLuck`) scores chance outcomes with it, and the drama calibration is fitted on the bots' search values.
+
+This is the field's standard practice, weakness included. GAVEL (2024) scores a game's depth as how often MCTS beats random play, and recent balancing tools use win-rate gaps from simulated play.
+
+## 2. Three kinds of number
+
+The dependence on bots is a defect for two kinds of number. For the third kind, it is the answer.
+
+| Kind | Defined by | Examples | Right instrument | Needs a player model? |
+|---|---|---|---|---|
+| **Rule properties** | the rules alone | branching and length bounds, symmetry, piece mobility, whether a rule situation is reachable, resource-screw odds, winning lines, inert knobs, earliest possible win | compute: static analysis, exact probability, bounded search | no |
+| **Game-theoretic values** | optimal play | seat advantage, forced win or draw, mating potential, dominated cards or options, value of a tempo, equilibrium meta | solve exactly (small instances, endgames, relaxations), prove (theorems); otherwise estimate with a *measured* bot error | no; bots only estimate them |
+| **Player-relative** | play by fallible players | drama (lead changes, comebacks, mop-up), skill gradient, skill-chain depth, luck share, learnability | simulate at an explicit, measured skill level; report curves; anchor with playtests | yes, by definition |
+
+Consequences:
+- **Drama needs fallible players.** In a deterministic perfect-information game the game-theoretic value never changes along optimal play: every optimal move keeps it. So lead changes and comebacks exist only because players err. In games with chance, the dice also move the value, and that part can be computed exactly on small instances, along optimal play. Rules can also force lead changes in score: Catch-Up was designed so a lead can't be kept past one turn, and its outcomes were established by backward induction, not self-play (Isaksen et al. 2015).
+- **Luck share depends on skill.** Goodman, Perez-Liebana and Lucas (2025) varied agent skill over two orders of magnitude in 15 tabletop games. Stronger agents exploited good luck and limited the damage of bad luck. Duersch et al. (2020) and Gilbert & Wells (2019) also define luck relative to a population of players. So luck is reported as a curve over skill, never as one number.
+
+Every reported number should carry its kind and how it was obtained:
+- **exact**: computed or solved;
+- **bound**: a proved range;
+- **model**: an analysis with stated assumptions;
+- **simulation**: bots, with the strength.
+
+## 3. Layer 1: analyse the rules (no play)
+
+### P1. Rule profiles
+
+Each family gets a pure function, `profile(rules)`. It runs on every edit in the ruleset editor, next to validation. Each entry has a value, its kind, its method, its assumptions and, optionally, a prediction for a metric.
+
+- **duel**:
+  - resource development per seat and compensation setting (exact, hypergeometric; §6);
+  - castability of each card on its own turn, the deck-maths card players use for colour requirements;
+  - mana curve;
+  - a card cost model: fit cost on attack, health, keywords and effects across the pool, and list outliers as candidates for M3b's ban test;
+  - lint for inert combinations (guard under blocks or lanes, defender with haste…);
+  - the goldfish clock: turns to beat a passive opponent, per deck, as a distribution.
+- **chesslike**:
+  - what `npm run pieces` already computes (mobility, estimated value);
+  - colour-binding, reachability, forward/backward asymmetry, army symmetry;
+  - a check of the evaluator's piece values against these.
+- **lines**: winning lines and their sizes, and which theorems apply (P3).
+- **race**: without interaction, every race number is exact at full size (P4): expected length, length distribution, first-mover share.
+- **tricks**: deal statistics (voids, trump length, high cards per seat).
+
+Precedent: Ludii splits its ~500 game concepts into "compilation" concepts, computed from the game description alone, and "playout" concepts, which need game traces (Piette et al. 2021; Stephenson et al. 2023).
+
+### P2. Trace queries: "can X happen, and how early?"
+
+Bounded search over the `Game` interface answers *existence* questions. Chance is resolved in the searcher's favour (best case) or against it (worst case). Examples:
+- **Earliest possible win** per seat and deck, e.g. "midrange can win on its turn 5 with perfect draws against a passive opponent". This flags degenerate combos before any self-play.
+- **Loops and unbounded games**, e.g. the duel effect-loop guard firing.
+- **Reachability of rule situations**: is stalemate reachable at all within N plies? Can a lane rule ever matter?
+
+A trace that is found proves something can happen. "Not found within bounds" proves only that. BIPED and Ludocore answered this kind of design question with logic programming (Smith, Nelson & Mateas 2009, 2010). Here it is a plain search through `Game`, with `stateKey` to merge positions.
+
+### P3. Theorems as automatic checks
+
+The profile states which theorems hold for a ruleset. Any simulation result that contradicts one is flagged as a bot artifact automatically.
+- **Strategy stealing** (a symmetric game in which an extra move never hurts): the first player at least draws. In `lines` it holds with no gravity, one stone per turn, overlines winning, no misère and no pie rule. It fails with gravity, where an extra stone can lose a zugzwang.
+- **Pie rule**: at optimal play the first player's result is at most ½. They get the maximum over openings of min(v, 1 − v).
+- **Erdős–Selfridge** (no gravity): if the sum over winning lines of 2^−k is below ½, the second player can block every line, so the first player cannot win. Beck's biased version covers several stones per turn.
+- **Pairing strategy**: suppose every winning line can be given two cells of its own, disjoint from the cells given to other lines. Then the second player draws by always answering in the same pair. Finding such pairs is a small flow problem.
+- **No decisions that matter**: if every legal move leads to the same outcome distribution (one token, summed dice, no interaction), the skill gradient is exactly 50%.
+- **Identities**: mean seat results sum to a constant; seat-swapped duplicate pairs cancel the seat effect.
+
+## 4. Layer 2: solve exactly what is small
+
+### P4. Miniatures, endgames and relaxations
+
+The exact solver (`src/agents/solver.ts`) already gives ground truth for small `lines` boards and tiny races. This proposition turns it from a test into a measurement layer.
+
+**Miniatures.** Each family gets a `miniature` transform (smaller board, track, deck, hands or life) that the exact tools can solve.
+- They give the seat value and draw rate at optimal play, and the effect of each knob at optimal play.
+- Trends across sizes are hypotheses for the full size, not findings.
+- Precedents: Gardner's 5x5 minichess is weakly solved as a draw (Mhalla & Prost 2013); the dice game Pig was solved by value iteration, and the first player wins 53% at optimal play (Neller & Presser).
+
+**Endgames.** Retrograde tablebases for `chesslike` on the variant's own board: 3–4 pieces, pawnless first, as H.G. Muller's FairyGen does for fairy pieces. On 6x6, 3 pieces is at most ~47k placements per side to move, and 4 pieces ~1.7M. They give:
+- each piece's exact mating potential: can king + X force mate against a lone king?
+- the depth-to-mate distribution, i.e. how deep a bot must search. Under capture-the-king every win is one ply deeper, which is exactly the M0 artifact;
+- exact K+X vs K+Y results, an independent check of the evaluator's piece values. Those come from a rule of thumb (0.4 × mobility), which gives the knight 2.1 on 8x8 where 3 is usual.
+
+**Exact adjudication.** When a game in progress reaches a position the exact tools can solve, end it with its exact value and mark the record. Examples: tablebase material, few empty cells in `lines`, the end of a short race. This removes the most common bot artifact, failed conversions near the end, from every metric. Engine testing adjudicates with tablebases for the same reason. Limit: the ab3 shuffles in mini6 had queens and rooks on the board, far outside any tablebase, so P5 has to cover those.
+
+**Relaxations.** Drop the part that makes the game hard, solve the rest exactly, and read the result as a bound or a model:
+- **No interaction.** Each player becomes a single-player problem. This is exact at full size for races without hitting (§6), and gives the goldfish clock for duel.
+- **Open information.** Solve the perfect-information version of a hidden-information game per deal, as bridge players do with Haglund's double-dummy solver (DDS).
+  - For `tricks` this gives the share of deals that decide the outcome, and the seat advantage under open play.
+  - The gap to real play is the value of hidden information.
+  - With 3+ players, use the paranoid bound: one player against all the others.
+- **Equilibrium on tiny hidden-information games.** CFR (Zinkevich et al. 2007) computes an equilibrium together with its exact exploitability. Later, and only for tiny `tricks` and `duel` instances.
+
+**What this needs:**
+- `stateKey` for chesslike, tricks and duel (lines and race have it);
+- solver variants for cyclic games: retrograde analysis for chesslike, value iteration for chance games with hitting;
+- team support in the solver, for two-team tricks.
+
+## 5. Layer 3: measure the instrument, then simulate
+
+### P5. Bot error and convergence
+
+Stop assuming the bots are good enough: measure it, per variant and strength.
+- **Convergence test.** For each metric and variant, test whether the two strongest strengths agree within a tolerance (an equivalence test, TOST). If they don't, the result is "bot-limited". For sweeps that already run two strengths, this is analysis only. Three adjacent rungs are better, including both depth parities for alpha-beta.
+- **Error audit.** Sample positions from the sweep's own games that the exact tools can solve, and measure how often each bot's move loses value, and how much.
+  - Where nothing can be solved, use a reference search at 4–8× the budget on the sampled positions. One deep search per position is far cheaper than playing whole games at that strength.
+  - This is Regan & Haworth's "intrinsic rating" (move quality judged against a much stronger reference), with exact values where possible.
+- **Compare rules at matched skill, not matched depth.** ab2 is not the same player under checkmate and under capture-the-king. Report metrics against the measured error rate (the *skill unit*) and compare variants at equal error.
+- **Exploit search (later).** Run a best-response search against a fixed bot. The bot's policy becomes part of the environment, so this is single-agent planning. If a simple policy (rush, hoard) beats the bot, either the bot is exploitable or the game has a dominant strategy; both are worth knowing. Precedent: local best response gives cheap lower bounds on how exploitable poker bots are (Lisý & Bowling 2017).
+- **When to trust ISMCTS at all.** For hidden-information families, Long et al. (2010) measured game-tree properties (leaf correlation, disambiguation) that predict when determinization-based search, like our ISMCTS, plays well. That gives a cheap per-variant diagnostic.
+
+### P6. Luck and skill from the experimental design
+
+The luck metric depends on the evaluator: duel's luck read 0 until the evaluator was fixed. Separate luck by how games are paired instead.
+- **True duplicate chance.** Today one sequential stream feeds every chance node. Key the stream by (seat, draw number) and (roll number) instead, so a seed fixes each player's draws and dice whatever path the game takes. The share of outcome variance explained by the seed (the intraclass correlation) is then the luck share at that strength. Goodman et al. (2025) also sample random seeds to separate randomness from skill.
+- **Luck-equalised twin.** Where seats are symmetric, a transform gives both players the same chance sequence (mirror deals, shared dice).
+  - The skill gradient of the twin minus that of the game is what chance takes away.
+  - It can be read as Duersch et al.'s "coin-flip equivalent": the game plays like its twin with a share f of games replaced by coin flips, where f = (s_twin − s) / (s_twin − ½) and s is the strong player's score against the weak one.
+- Always reported as a curve over strength.
+
+### P7. Rule activation: how often does a rule change anything?
+
+A generic probe for any knob change A → B:
+1. Play games under rules A, with any policy (random play included).
+2. At every visited state, compare the legal moves and the successor states under rules B (by `stateKey`, or `view` where a family has none).
+3. Report the share of states, and of games, where rule B makes any difference.
+
+Reading the result:
+- **Exactly 0**: the knob is inert in this configuration. Guard under blocks or lanes would have been found at once.
+- **Small**: the rule matters only in rare situations. A large outcome effect from a rule that activates in 0.5% of games is a red flag. This is not a strict bound, because a searching bot reacts to rules it sees ahead.
+- **With exact values or the evaluator**: the value at stake when the rule activates.
+
+This is a state-level version of Jaffe et al.'s restricted play. It would have explained "the stalemate rule changed nothing" in one run: how often is stalemate even reachable?
+
+### P8. Predict, then confirm
+
+**Predictions.** Profiles and exact results attach predictions to metrics: a value or an interval, with its assumptions. The sweep tests them, and the report shows prediction against measurement.
+- A confirmed prediction is the strongest kind of simulation result.
+- A failed prediction is information too: the model misses something (interaction, skill), and the mismatch says where to look.
+
+**Targeted simulation.** Simulate only the variants whose prediction is uncertain or close to a brief band edge, not the whole grid. This is active learning for playtesting (Zook, Fruchter & Riedl 2014), and it merges into M4.
+
+**Evidence grades** in every report and brief check:
+- **A**: exact or proved (solver, theorem, exact probability).
+- **B**: an analysis predicted it, and simulation confirmed it at two or more strengths.
+- **C**: simulation only, confirmed on fresh seeds *and* converged across strengths (or compared at matched skill).
+- **D**: simulation only and not converged, or contradicted by a theorem. This is a hypothesis (a "watch"), never a finding.
+
+### P9. Player-relative metrics as skill curves
+
+Drama, depth and luck are reported against P5's skill unit, from weak to strong, never as one number. A rule effect that holds along the whole curve is robust. One that flips is skill-dependent, which is itself design information: a game that turns drawish with mastery, for example. Human playtests place real players on the same curve (M2 follow-up 1: ratings against metrics).
+
+## 6. Two checks made while writing this
+
+### Race without hitting
+
+Script: `npx tsx scripts/measurement/race-exact.ts race24`.
+
+Without hitting or blockades the players never interact, so each player's number of turns T is a single-player problem:
+1. Dynamic programming over token positions gives the policy that minimises expected turns.
+2. P(first mover wins) = Σ P(T = t) · P(T ≥ t), because the first mover wins ties.
+
+| race24, no hitting | exact | sweep, greedy (300 games / 600 confirmation) | sweep, ab2 (300 / 600) |
+|---|---|---|---|
+| split dice | **62.1%** | 62.7% / 66.2% [62.3–69.8] | 62.7% / 63.8% [59.9–67.6] |
+| summed dice | **62.0%** | 64.0% / 64.5% [60.6–68.2] | 63.0% / 65.0% [61.1–68.7] |
+
+- Sweep numbers are from `baselines/m1d/race-rules.json`; brackets are the confirmation runs' 95% CIs.
+- The 8 estimates are not 8 independent checks. Every condition of a sweep uses the same seeds, and without interaction the dice decide most games. So they are effectively two samples: about 63% over 300 games and 65% over 600, both within 1.5 standard errors of the exact 62%. (Shared seeds are right for comparing conditions, but they make conditions poor replicates of each other.)
+- The sweep spent 3,600 games; the computation takes a few seconds.
+- Expected game length: 11.2 turns (split) and 11.4 (summed).
+
+### Resource cards
+
+Script: `npx tsx scripts/measurement/resource-curve.ts blockade 4`.
+
+The decks are the midrange list plus 14 resource cards, 38 cards in all: the same decks as `blockade` and as the "cards" column of `duel-compensation`. The odds are exact over all draw orders, assuming no mulligan and a resource played whenever one is in hand. Position at each player's own turn 4:
+
+| compensation | on curve P1 / P2 | missed 2+ drops P1 / P2 | resources in play P1 / P2 | measured first-player share (ismcts100 / 400) |
+|---|---|---|---|---|
+| none | 32% / 32% | 36% / 36% | 2.83 / 2.83 | 66% / 73% |
+| first player skips draw | 21% / 32% | 48% / 36% | 2.52 / 2.83 | 41% / 42% |
+| second player +1 card | 32% / 44% | 36% / 26% | 2.83 / 3.09 | 40% / 47% |
+| both (preset) | 21% / 44% | 48% / 26% | 2.52 / 3.09 | 28–32% |
+
+What it predicts:
+- **The ordering the sweep found**, and why: none > skip draw ≈ +1 card > both. With resource cards, compensation works through resource development, and either single card is worth about 0.3 resources by turn 4.
+- **Not the size.** That needs a tempo model (P4's goldfish race model) or a sweep.
+- **Something no sweep reported: these decks are resource-light.** Even with no compensation, a player has missed two or more resource drops by turn 4 in 36% of games. That fits the luck effect measured with resource cards: the luckier player wins 63–69% of games (confirmed at ismcts100 only). It is a deck-design question, not a bot question.
+
+### How the open duel questions would be answered
+
+- **"Is the low skill gradient with resource cards luck or weak bots?"**
+  - Layer 1 already shows a large luck lever in the rules (above).
+  - P6 measures the luck share at ismcts100, 400 and 1600 on true duplicate draws.
+  - P5 tests whether the gradient converges with budget, and audits ISMCTS on open-hand miniatures.
+  - If the luck share stays high at every strength while the gradient has converged, it is the rules. If the gradient keeps rising with budget, it is the bots.
+- **"Which compensation is fair for each resource system and combat model?"**
+  - P1 and P4 predict the first-player share per setting.
+  - The sweep then runs only the settings predicted to be in band, at two strengths, instead of the full compensation × resources × combat grid.
+- **M3b's matchup matrix.**
+  - A matchup measured by a weak bot is a matchup between two *bot-played* decks. Each cell needs a convergence check, and cells that fail it are marked bot-limited.
+  - M3b's Nash meta is an empirical game in Wellman's sense, so it is only as good as the strategies explored (EGTA survey, 2025). The exploit search of P5 is that exploration.
+  - Nash averaging (Balduzzi et al. 2018) gives deck ratings that redundant or weak entries can't skew.
+
+## 7. Order of work
+
+Sizes are relative: S = small, M = medium, L = large.
+
+**Phase A (before M3b):**
+1. Number kinds and evidence grades in the report, plus the convergence test (P5, P8). Analysis code only; it runs on existing records. **S–M**
+2. Duel profile (P1): resource development, castability, cost-model outliers, inert-knob lint, goldfish clock and its seat-share prediction. Shown in the ruleset editor. **M**
+3. Race profile (P1, P4): move `race-exact.ts` into the family; exact numbers for races without interaction. **S**
+4. Lines theorems and certificates (P3): strategy stealing, the pie bound, Erdős–Selfridge, pairing. **S–M**
+5. Rule-activation probe (P7): a CLI and a panel on the Rulesets page. **M**
+6. True duplicate chance streams and a luck-share metric (P6). RNG consumption changes, so compare against baselines within CIs. **M**
+
+**Phase B (the exact layer):**
+1. Exact adjudication in the runner (P4): `lines` and `race` first. **M**
+2. Chesslike retrograde tablebases (P4): mating potential, depth to mate, piece-value checks, adjudication. **L**
+3. Error audits on solvable positions and matched-skill comparisons (P5). **M**
+4. Open-hand solving: double-dummy for `tricks`, `duel` miniatures. Needs `stateKey` for both. **M–L**
+5. Trace queries (P2): earliest win, loops, reachability. **M**
+
+**Phase C (the pipeline; merges with M4):**
+1. Predictions in experiments, and prediction-vs-measurement in the report (P8). **M**
+2. Targeted simulation around band edges and uncertain predictions (P8). **M**
+3. Player-relative metrics as skill curves, anchored by playtests (P9). **M**
+
+**Not now:**
+- Per-variant AlphaZero-style training: the most thorough self-play, at very large compute per variant (Tomašev et al. 2020).
+- CFR on full-size duel: the game tree is far too large.
+- External model checkers such as PRISM-games: they need a separate modelling language, and the `Game` interface plus exact search covers the small cases.
+- LLM-played games: noisier and more expensive than our bots, so the opposite of what is needed.
+
+## Sources
+
+- Smith, Nelson & Mateas, [Computational Support for Play Testing Game Sketches (BIPED), AIIDE 2009](https://ojs.aaai.org/index.php/AIIDE/article/view/12368); [Ludocore, CIG 2010](https://www.kmjn.org/publications/Ludocore_CIG10-abstract.html)
+- Piette, Stephenson, Soemers & Browne, [General Board Game Concepts, CoG 2021](https://arxiv.org/abs/2107.01078); Stephenson et al., [Measuring Board Game Distance](https://ar5iv.labs.arxiv.org/html/2301.03913) (compilation vs playout concepts)
+- Goodman, Perez-Liebana & Lucas, [Seeding for Success: Skill and Stochasticity in Tabletop Games, IEEE ToG 2025](https://arxiv.org/abs/2503.02686)
+- Duersch, Lambrecht & Oechssler, [Measuring skill and chance in games, EER 2020](https://ideas.repec.org/a/eee/eecrev/v127y2020ics0014292120301045.html); Gilbert & Wells, [Ludometrics: Luck, and How to Measure It, JQAS 2019](https://arxiv.org/abs/1811.00673)
+- [Maker-Breaker games and the Erdős–Selfridge criterion](https://en.wikipedia.org/wiki/Maker-Breaker_game); [Positional Games (survey)](https://arxiv.org/pdf/1404.2731); [Strategy-stealing argument](https://en.wikipedia.org/wiki/Strategy-stealing_argument)
+- H.G. Muller, [FairyGen (endgame tables with fairy pieces)](https://chessvariants.org/page/fairygen), [EGTB notes](https://home.hccnet.nl/h.g.muller/EGTB.html)
+- Mhalla & Prost, [Gardner's Minichess Variant is Solved, 2013](https://arxiv.org/pdf/1307.7118v1.pdf); Neller & Presser on Pig, [summary](https://www.sciencenews.org/article/playing-pig-optimally)
+- Isaksen, Ismail, Brams & Nealen, [Catch-Up: A Game in Which the Lead Alternates, 2015](https://ideas.repec.org/p/pra/mprapa/108784.html)
+- [DDS double-dummy solver](https://github.com/dds-bridge/dds); Zinkevich et al., [Regret Minimization in Games with Incomplete Information (CFR), NeurIPS 2007](https://proceedings.nips.cc/paper_files/paper/2007/file/08d98638c6fcd194a4b1e6992063e944-Paper.pdf)
+- Long, Sturtevant, Buro & Furtak, [Understanding the Success of Perfect Information Monte Carlo Sampling, AAAI 2010](https://ojs.aaai.org/index.php/AAAI/article/view/7562)
+- Regan & Haworth, [Intrinsic Chess Ratings, AAAI 2011](https://ojs.aaai.org/index.php/AAAI/article/view/7951); Lisý & Bowling, [Equilibrium Approximation Quality of Current No-Limit Poker Bots (local best response)](https://arxiv.org/abs/1612.07547)
+- Wellman, Tuyls & Greenwald, [Empirical Game-Theoretic Analysis: A Survey, JAIR 2025](https://arxiv.org/abs/2403.04018); Balduzzi et al., [Re-evaluating Evaluation (Nash averaging), NeurIPS 2018](https://arxiv.org/abs/1806.02643)
+- Zook, Fruchter & Riedl, [Automatic Playtesting for Game Parameter Tuning via Active Learning, FDG 2014](https://arxiv.org/abs/1908.01417)
+- Hypergeometric deck maths in practice: [MTGGoldfish, Hypergeometric distribution in deck building](https://www.mtggoldfish.com/articles/brewer-s-minute-hypergeometric-distribution-in-deck-building)
+- Agent-dependent metrics in recent work: [GAVEL, NeurIPS 2024](https://arxiv.org/pdf/2407.09388); [RuleSmith, 2026](https://arxiv.org/html/2602.06232v1)
+- Considered, not adopted: [PRISM-games](https://www.cs.ox.ac.uk/david.parker/papers/sttt-pg2.pdf)

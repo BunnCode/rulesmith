@@ -186,8 +186,9 @@ Deviations from the original M2 bullets (decided with the user, see the M2 secti
    - **Consequence for the presets:** `skirmish` and `lanes` (any card) and `blockade`/`colours` (resource cards) use the default "both", so their seats are unfair by design. That is kept on purpose as a measurable example until M3b; switch the defaults when the matchup tools need fair seats.
 
 **Pick up here (handoff, 2026-12-14).**
-- **Repo state.** Branch `m1a-core-v2` (not pushed, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`) and M3a ("M3a: duel card family …"). Typecheck is clean and all 130 tests pass. See warning 11 if vitest fails on every suite.
+- **Repo state.** Branch `m1a-core-v2` (not pushed, not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`) and the measurement proposal ("Measurement proposal: …"). Typecheck is clean and all 130 tests pass. See warning 11 if vitest fails on every suite.
 - **Running it.** `npm run app`, then open http://localhost:5178. The server doesn't hot-reload server code (`src/node`, and engine code the server uses for analysis): restart it after changing those. Page code (`src/app`) reloads live. See warning 14 about stopping it on Windows.
+- **Proposal pending (2026-12-18): measuring rules without trusting the bots**, [docs/measurement-strategy.md](docs/measurement-strategy.md). Every number today comes from bot self-play, and confirmation runs fix noise, not bot bias. The proposal adds static rule profiles, exact solving (miniatures, endgames, relaxations), theorem checks and measured bot error, with simulation used to confirm predictions. Two checks are in `scripts/measurement/`: an exact race-without-hitting first-mover share (62% vs 63–66% measured) and exact resource-card draw odds per compensation setting. It recommends its phase A before M3b; the user decides (open question 8).
 - **Next milestone: M3b (decks and the meta)**, see the M3 section:
   - seat-swapped matchups: each deck pair on one seed, both seatings, like skill games (seat bias is large here, so a matchup measured from one seating is meaningless);
   - matchup matrix, its Nash equilibrium and meta diversity;
@@ -550,8 +551,9 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 5. **Compute budget:** local only (24 cores), or are cloud CPU runs acceptable for large sweeps?
 6. **Results sharing:** local files only, or shareable with collaborators/playtesters?
 7. **LLM-in-the-loop (M4):** should the tool call an LLM API to propose variants (costs money per run), or keep LLM use to interactive sessions like this one?
+8. **Measurement strategy (2026-12-18):** adopt [docs/measurement-strategy.md](docs/measurement-strategy.md), and do its phase A (evidence grades, convergence test, duel/race/lines profiles, rule-activation probe, duplicate chance streams) before M3b?
 
-## Sources (beyond docs/research.md and docs/game-types.md)
+## Sources (beyond docs/research.md, docs/game-types.md and docs/measurement-strategy.md)
 
 - [Lantz et al., Depth in Strategic Games (2017)](https://researchr.org/publication/LantzIJNT17); [Stephenson et al., Game Complexity vs Strategic Depth (2019)](https://www.um.edu.mt/library/oar/bitstream/123456789/82108/1/Game_Complexity_vs_Strategic_Depth_2019.pdf)
 - [GAVEL: Generating Games via Evolution and Language Models (NeurIPS 2024)](https://arxiv.org/abs/2407.09388)

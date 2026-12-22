@@ -72,6 +72,8 @@ Design briefs (target band per metric) are `"default"` (built in, `src/analysis/
 
 Test rulesets use generic, original mechanics. Don't recreate commercial games (names, characters, card text, art, distinctive layouts), even renamed.
 
+**Exception: local test data** (the user, 2026-12-22). Real cards, decklists and results may be used on this PC to check the tool against reality. They live only in git-ignored folders (`rulesets/battle/local-*/`, `results/`). Never commit, publish or ship them, never save a run with them as a baseline, and never put printed card text or art in the app. Committed rulesets stay generic and original.
+
 ## Housekeeping
 
 - `results/` is gitignored scratch output; `baselines/` is committed reference output.

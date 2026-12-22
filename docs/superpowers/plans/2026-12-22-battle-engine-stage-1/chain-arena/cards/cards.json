@@ -1,0 +1,43 @@
+{
+  "Novice": {
+    "type": "hero", "life": 20, "handSize": 4
+  },
+  "Training Blade": {
+    "type": "weapon", "power": 2,
+    "slots": { "weapon": 1 },
+    "abilities": [{
+      "timing": "main", "pay": { "action": 1, "effort": 1 }, "limit": "oncePerTurn", "do": [{ "attack": "this" }]
+    }]
+  },
+  "Wooden Shield": {
+    "type": "gear", "defence": 1,
+    "slots": { "shield": 1 },
+    "keywords": ["wears out"]
+  },
+  "Long Swing": {
+    "type": "strike", "cost": { "effort": 2 }, "power": 5, "defence": 2, "worth": 1
+  },
+  "Quick Jab": {
+    "type": "strike", "cost": {}, "power": 2, "defence": 2, "worth": 3,
+    "keywords": ["flowing"]
+  },
+  "Low Kick": {
+    "type": "strike", "cost": { "effort": 1 }, "power": 3, "defence": 2, "worth": 2,
+    "keywords": ["narrow"]
+  },
+  "Catch Your Breath": {
+    "type": "plan", "cost": { "effort": 2 }, "defence": 2, "worth": 2,
+    "do": [{ "gainLife": 3 }]
+  },
+  "Deep Breath": {
+    "type": "plan", "cost": {}, "defence": 2, "worth": 3,
+    "do": [{ "draw": 1 }]
+  },
+  "Twist the Grip": {
+    "type": "boost", "cost": { "effort": 1 }, "defence": 2, "worth": 2,
+    "do": [{ "give": { "power": 2 }, "to": { "target": { "attacking": true } }, "until": "endOfTurn" }]
+  },
+  "Sidestep": {
+    "type": "parry", "cost": {}, "defence": 3, "worth": 1
+  }
+}

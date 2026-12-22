@@ -1,0 +1,99 @@
+[
+  {
+    "name": "Sunstrike stops the charger",
+    "start": {
+      "you": { "table": ["Dawn Charger"] },
+      "opponent": { "table": ["Sunlit Field", "Sunlit Field"], "hand": ["Sunstrike"] }
+    },
+    "moves": ["go to combat", "attack with Dawn Charger", "play Sunstrike > P1 Dawn Charger"],
+    "expect": { "you": { "table": [], "discard": ["Dawn Charger"] }, "opponent": { "life": 20 } }
+  },
+  {
+    "name": "Paying 2 saves the captain",
+    "start": {
+      "you": { "table": ["Sunlit Field", "Sunlit Field", "Sunlit Field", "Sunlit Field"], "hand": ["Field Captain"] },
+      "opponent": { "table": ["Moonlit Pool", "Moonlit Pool"], "hand": ["Undo the Knot"] }
+    },
+    "moves": ["play Field Captain", "play Undo the Knot > P1 Field Captain", "yes"],
+    "expect": { "you": { "table": 5 }, "opponent": { "discard": ["Undo the Knot"] } }
+  },
+  {
+    "name": "Without 2 to pay the captain is cancelled",
+    "start": {
+      "you": { "table": ["Sunlit Field", "Sunlit Field", "Sunlit Field"], "hand": ["Field Captain"] },
+      "opponent": { "table": ["Moonlit Pool", "Moonlit Pool"], "hand": ["Undo the Knot"] }
+    },
+    "moves": ["play Field Captain", "play Undo the Knot > P1 Field Captain"],
+    "expect": { "you": { "table": 3, "discard": ["Field Captain"] } }
+  },
+  {
+    "name": "Nobody can answer a land",
+    "start": {
+      "you": { "hand": ["Sunlit Field"] },
+      "opponent": { "table": ["Moonlit Pool", "Moonlit Pool"], "hand": ["Undo the Knot"] }
+    },
+    "moves": ["play Sunlit Field"],
+    "legal": ["go to combat"],
+    "expect": { "you": { "table": 1 }, "opponent": { "hand": 1 } }
+  },
+  {
+    "name": "Ebb sends a giant home",
+    "start": { "you": { "table": ["Moonlit Pool"], "hand": ["Ebb"] }, "opponent": { "table": ["Tide Giant"] } },
+    "moves": ["play Ebb > P2 Tide Giant"],
+    "expect": { "opponent": { "table": [], "hand": ["Tide Giant"] } }
+  },
+  {
+    "name": "A token sent home is gone",
+    "start": { "you": { "table": ["Moonlit Pool"], "hand": ["Ebb"] }, "opponent": { "table": ["Villager"] } },
+    "moves": ["play Ebb > P2 Villager"],
+    "expect": { "opponent": { "table": [], "hand": 0, "discard": 0 } }
+  },
+  {
+    "name": "A star card goes to the bottom",
+    "start": { "you": { "table": ["Moonlit Pool"], "hand": ["Read the Stars"], "deck": ["Night Moth", "Grey Owl"] } },
+    "moves": [
+      "play Read the Stars",
+      "P1 finds Night Moth on top",
+      "P1 finds Grey Owl on top",
+      "choose Night Moth",
+      "done"
+    ],
+    "expect": { "you": { "hand": ["Grey Owl"], "deck": ["Night Moth"] } }
+  },
+  {
+    "name": "Both stay, in a new order",
+    "start": { "you": { "table": ["Moonlit Pool"], "hand": ["Read the Stars"], "deck": ["Night Moth", "Grey Owl"] } },
+    "moves": [
+      "play Read the Stars",
+      "P1 finds Night Moth on top",
+      "P1 finds Grey Owl on top",
+      "done",
+      "choose Grey Owl"
+    ],
+    "expect": { "you": { "hand": ["Grey Owl"], "deck": ["Night Moth"] } }
+  },
+  {
+    "name": "Marsh Fisher swaps a card",
+    "start": { "you": { "table": ["Marsh Fisher"], "hand": ["Ebb"] } },
+    "moves": ["go to combat", "attack with Marsh Fisher", "yes", "discard Ebb"],
+    "expect": { "you": { "hand": 1, "discard": ["Ebb"] }, "opponent": { "life": 18 } }
+  },
+  {
+    "name": "Tide Giant taps a blocker",
+    "start": {
+      "you": {
+        "table": ["Moonlit Pool", "Moonlit Pool", "Moonlit Pool", "Moonlit Pool", "Moonlit Pool"],
+        "hand": ["Tide Giant"]
+      },
+      "opponent": { "table": ["Grey Owl"] }
+    },
+    "moves": ["play Tide Giant", "choose P2 Grey Owl"],
+    "expect": { "cards": { "P2 Grey Owl": { "ready": false } } }
+  },
+  {
+    "name": "The village answers",
+    "start": { "you": { "table": ["Sunlit Field", "Sunlit Field", "Sunlit Field"], "hand": ["Call the Village"] } },
+    "moves": ["play Call the Village"],
+    "expect": { "you": { "table": ["Sunlit Field", "Sunlit Field", "Sunlit Field", "Villager", "Villager"] } }
+  }
+]

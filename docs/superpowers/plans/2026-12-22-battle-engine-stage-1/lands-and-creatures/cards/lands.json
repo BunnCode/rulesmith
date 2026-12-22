@@ -1,0 +1,10 @@
+{
+  "Sunlit Field": {
+    "type": "land", "tag": ["Basic"],
+    "abilities": [{ "pay": { "tap": "this" }, "whilePaying": true, "do": [{ "gain": { "sun": 1 } }] }]
+  },
+  "Moonlit Pool": {
+    "type": "land", "tag": ["Basic"],
+    "abilities": [{ "pay": { "tap": "this" }, "whilePaying": true, "do": [{ "gain": { "moon": 1 } }] }]
+  }
+}

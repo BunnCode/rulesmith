@@ -1,0 +1,88 @@
+[
+  {
+    "name": "Five damage",
+    "start": { "you": { "action": 1, "hand": ["Long Swing", "Quick Jab"] } },
+    "moves": ["play Long Swing", "pay with Quick Jab"],
+    "expect": { "you": { "effort": 1, "discard": ["Long Swing"] }, "opponent": { "life": 15 } }
+  },
+  {
+    "name": "A flowing attack leads to the next",
+    "start": { "you": { "action": 1, "hand": ["Long Swing", "Quick Jab", "Quick Jab"] } },
+    "moves": ["play Quick Jab", "play Long Swing", "pay with Quick Jab"],
+    "expect": { "opponent": { "life": 13 } }
+  },
+  {
+    "name": "While the chain is open you can only attack",
+    "start": { "you": { "action": 1, "hand": ["Quick Jab", "Quick Jab", "Deep Breath"] } },
+    "moves": ["play Quick Jab"],
+    "legal": ["play Quick Jab", "stop attacking"],
+    "notLegal": ["play Deep Breath", "end turn"]
+  },
+  {
+    "name": "After the chain other cards work again",
+    "start": { "you": { "action": 1, "hand": ["Quick Jab", "Quick Jab", "Deep Breath"] } },
+    "moves": ["play Quick Jab", "stop attacking"],
+    "legal": ["play Deep Breath", "end turn"]
+  },
+  {
+    "name": "A shield defends once in a chain, then wears out",
+    "start": {
+      "you": { "action": 1, "hand": ["Long Swing", "Quick Jab", "Deep Breath"] },
+      "opponent": { "hand": ["Low Kick"], "gear": ["Wooden Shield"] }
+    },
+    "moves": ["play Quick Jab", "defend with Wooden Shield", "play Long Swing", "pay with Deep Breath"],
+    "legal": ["defend with Low Kick"],
+    "notLegal": ["defend with Wooden Shield"],
+    "expect": { "opponent": { "life": 14 }, "cards": { "P2 Wooden Shield": { "defence": 0 } } }
+  },
+  {
+    "name": "Grip against sidestep",
+    "start": {
+      "you": { "action": 1, "hand": ["Long Swing", "Quick Jab", "Twist the Grip"] },
+      "opponent": { "hand": ["Low Kick", "Sidestep"] }
+    },
+    "moves": [
+      "play Long Swing",
+      "pay with Quick Jab",
+      "defend with Low Kick",
+      "play Twist the Grip > Long Swing",
+      "play Sidestep"
+    ],
+    "expect": { "opponent": { "life": 18 } }
+  },
+  {
+    "name": "A parry waits for the reactions",
+    "start": { "you": { "action": 1, "hand": ["Quick Jab"] }, "opponent": { "hand": ["Low Kick", "Sidestep"] } },
+    "moves": ["play Quick Jab"],
+    "legal": ["defend with Low Kick"],
+    "notLegal": ["defend with Sidestep"]
+  },
+  {
+    "name": "A boost is for the attacker",
+    "start": {
+      "you": { "action": 1, "hand": ["Quick Jab"] },
+      "opponent": { "effort": 1, "hand": ["Low Kick", "Twist the Grip", "Sidestep"] }
+    },
+    "moves": ["play Quick Jab", "done"],
+    "legal": ["play Sidestep"],
+    "notLegal": ["play Twist the Grip > P1 Quick Jab"]
+  },
+  {
+    "name": "Narrow: one card from hand, but gear may join",
+    "start": {
+      "you": { "action": 1, "effort": 1, "hand": ["Low Kick"] },
+      "opponent": { "hand": ["Long Swing", "Quick Jab", "Sidestep"], "gear": ["Wooden Shield"] }
+    },
+    "moves": ["play Low Kick", "defend with Long Swing"],
+    "legal": ["defend with Wooden Shield"],
+    "notLegal": ["defend with Quick Jab"],
+    "expect": { "opponent": { "life": 19, "hand": 2 } }
+  },
+  {
+    "name": "The blade attacks once a turn",
+    "start": { "you": { "action": 2, "hand": ["Low Kick"], "gear": ["Training Blade"] } },
+    "moves": ["use Training Blade", "pay with Low Kick"],
+    "notLegal": ["use Training Blade"],
+    "expect": { "you": { "action": 1, "effort": 1, "gear": ["Training Blade"] }, "opponent": { "life": 18 } }
+  }
+]

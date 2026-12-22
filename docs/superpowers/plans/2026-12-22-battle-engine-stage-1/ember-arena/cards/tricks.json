@@ -1,0 +1,25 @@
+{
+  "Smoke Screen": {
+    "type": "trick", "cost": { "energy": 1 }, "defence": 3,
+    "do": [{ "give": { "power": -2 }, "to": { "target": { "attacking": true } }, "until": "endOfTurn" }]
+  },
+  "Flare Up": {
+    "type": "trick", "cost": { "energy": 1 }, "defence": 2,
+    "do": [{
+      "give": { "power": 2, "keywords": ["swift"] }, "to": { "target": { "of": "you", "type": "fighter" } },
+      "until": "endOfTurn"
+    }]
+  },
+  "Fire Dart": {
+    "type": "trick", "cost": { "energy": 2 }, "defence": 2,
+    "do": [{ "damage": 3, "to": { "target": "any" } }]
+  },
+  "Warm Hearth": {
+    "type": "trick", "cost": { "energy": 2 }, "defence": 3,
+    "do": [{ "gainLife": 4 }]
+  },
+  "Burn to Ash": {
+    "type": "trick", "cost": { "energy": 4 }, "defence": 2,
+    "do": [{ "destroy": { "target": { "type": "fighter" } } }]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "Village Guard": {
+    "type": "creature", "cost": { "sun": 1 }, "power": 1, "health": 2
+  },
+  "Swift Courier": {
+    "type": "creature", "cost": { "sun": 1 }, "power": 1, "health": 1,
+    "keywords": ["eager"]
+  },
+  "Field Captain": {
+    "type": "creature", "cost": { "any": 1, "sun": 1 }, "power": 2, "health": 2,
+    "abilities": [{
+      "always": true, "give": { "power": 1 }, "to": { "each": { "of": "you", "type": "creature", "other": true } }
+    }]
+  },
+  "Tower Sentinel": {
+    "type": "creature", "cost": { "any": 2, "sun": 1 }, "power": 2, "health": 4,
+    "keywords": ["watchful"]
+  },
+  "Dawn Charger": {
+    "type": "creature", "cost": { "any": 3, "sun": 1 }, "power": 4, "health": 3,
+    "keywords": ["eager"]
+  },
+  "Villager": {
+    "type": "creature", "power": 1, "health": 1, "token": true
+  },
+  "Night Moth": {
+    "type": "creature", "cost": { "moon": 1 }, "power": 1, "health": 1,
+    "keywords": ["soaring"]
+  },
+  "Grey Owl": {
+    "type": "creature", "cost": { "any": 1, "moon": 1 }, "power": 1, "health": 3,
+    "keywords": ["soaring"]
+  },
+  "Marsh Fisher": {
+    "type": "creature", "cost": { "any": 2, "moon": 1 }, "power": 2, "health": 2,
+    "keywords": ["soaring"],
+    "abilities": [{ "when": "hits", "do": [{ "may": [{ "draw": 1 }], "then": [{ "discard": 1 }] }] }]
+  },
+  "Quiet Watcher": {
+    "type": "creature", "cost": { "any": 1, "moon": 1 }, "power": 2, "health": 1,
+    "keywords": ["sudden"]
+  },
+  "Tide Giant": {
+    "type": "creature", "cost": { "any": 4, "moon": 1 }, "power": 5, "health": 5,
+    "abilities": [{ "when": "enters", "do": [{ "tap": { "target": { "type": "creature" } } }] }]
+  }
+}

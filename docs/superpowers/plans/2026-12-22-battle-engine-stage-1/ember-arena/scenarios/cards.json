@@ -1,0 +1,51 @@
+[
+  {
+    "name": "A dart does nothing once its target is gone",
+    "start": {
+      "you": { "energy": 2, "hand": ["Fire Dart"] },
+      "opponent": { "energy": 2, "hand": ["Fire Dart"], "table": ["Spark Runner"] }
+    },
+    "moves": ["play Fire Dart > P2 Spark Runner", "play Fire Dart > Spark Runner"],
+    "expect": {
+      "you": { "energy": 0, "discard": 1 }, "opponent": { "life": 20, "energy": 0, "table": [], "discard": 2 }
+    }
+  },
+  {
+    "name": "A new fighter can't attack yet",
+    "start": { "you": { "energy": 2, "hand": ["Spark Runner"] } },
+    "moves": ["play Spark Runner"],
+    "notLegal": ["attack with Spark Runner"],
+    "expect": { "you": { "energy": 0, "table": ["Spark Runner"] } }
+  },
+  {
+    "name": "Kiln Keeper taps to shoot",
+    "start": { "you": { "energy": 2, "table": ["Kiln Keeper"] } },
+    "moves": ["use Kiln Keeper > P2"],
+    "notLegal": ["use Kiln Keeper > P2", "attack with Kiln Keeper"],
+    "expect": { "you": { "energy": 1 }, "opponent": { "life": 19 }, "cards": { "Kiln Keeper": { "ready": false } } }
+  },
+  {
+    "name": "Flame Dancer picks a target as it enters",
+    "start": { "you": { "energy": 3, "hand": ["Flame Dancer"] } },
+    "moves": ["play Flame Dancer", "choose P2"],
+    "expect": { "opponent": { "life": 19 } }
+  },
+  {
+    "name": "A dying Coal Hatchling leaves an Ember",
+    "start": { "you": { "energy": 2, "hand": ["Fire Dart"] }, "opponent": { "table": ["Coal Hatchling"] } },
+    "moves": ["play Fire Dart > P2 Coal Hatchling"],
+    "expect": { "opponent": { "table": ["Ember"], "discard": ["Coal Hatchling"] } }
+  },
+  {
+    "name": "Warm Hearth heals",
+    "start": { "you": { "life": 15, "energy": 2, "hand": ["Warm Hearth"] } },
+    "moves": ["play Warm Hearth"],
+    "expect": { "you": { "life": 19 } }
+  },
+  {
+    "name": "Burn to Ash destroys any fighter",
+    "start": { "you": { "energy": 4, "hand": ["Burn to Ash"] }, "opponent": { "table": ["Smoulder Giant"] } },
+    "moves": ["play Burn to Ash > P2 Smoulder Giant"],
+    "expect": { "opponent": { "table": [], "discard": ["Smoulder Giant"] } }
+  }
+]

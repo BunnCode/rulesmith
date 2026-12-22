@@ -1,0 +1,15 @@
+{
+  "name": "Lesson One",
+  "cards": {
+    "Novice": 1,
+    "Training Blade": 1,
+    "Wooden Shield": 1,
+    "Long Swing": 4,
+    "Quick Jab": 4,
+    "Low Kick": 4,
+    "Catch Your Breath": 2,
+    "Deep Breath": 2,
+    "Twist the Grip": 2,
+    "Sidestep": 2
+  }
+}

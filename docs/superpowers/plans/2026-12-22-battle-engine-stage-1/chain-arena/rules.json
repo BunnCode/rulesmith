@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "name": "Chain Arena",
+  "note": "For tests only: heroes, gear, paying with cards from hand, and chains of attacks.",
+  "players": { "life": { "from": "hero" }, "handSize": { "from": "hero" } },
+  "resources": {
+    "kinds": ["effort", "action"],
+    "income": { "action": { "first": 1 } },
+    "emptyAt": "turnEnds",
+    "paying": "chosen"
+  },
+  "zones": {
+    "paid": { "label": "Paid", "seenBy": "everyone" },
+    "reserve": { "label": "Reserve", "seenBy": "owner", "max": 1, "playFrom": true },
+    "gear": { "label": "Gear", "seenBy": "everyone", "inPlay": true, "slots": { "weapon": 1, "shield": 1 } }
+  },
+  "types": {
+    "hero": { "startsIn": "hero", "stats": ["life", "handSize"] },
+    "strike": {
+      "play": "main", "alsoPay": { "action": 1 }, "goesTo": "combat", "stats": ["power", "defence", "worth"]
+    },
+    "plan": { "play": "main", "alsoPay": { "action": 1 }, "goesTo": "discard", "stats": ["defence", "worth"] },
+    "boost": { "play": "reaction", "by": "attacker", "goesTo": "discard", "stats": ["defence", "worth"] },
+    "parry": { "play": "reaction", "by": "defender", "goesTo": "combat", "stats": ["defence", "worth"] },
+    "gear": { "startsIn": "gear", "stats": ["defence"] },
+    "weapon": { "startsIn": "gear", "stats": ["power"] }
+  },
+  "setup": { "openingHand": "handSize", "mulligan": "none" },
+  "turn": [
+    { "phase": "start" },
+    { "phase": "action", "act": true, "respond": true },
+    {
+      "phase": "end",
+      "do": [
+        { "may": [{ "move": { "choose": { "of": "you", "zone": "hand" } }, "to": "reserve", "faceDown": true }] },
+        {
+          "as": "eachPlayer",
+          "do": [{ "move": { "each": { "of": "you", "zone": "paid" } }, "to": "deck", "position": "bottom" }]
+        },
+        { "ready": { "each": { "of": "you" } } },
+        { "draw": { "upTo": "handSize" } },
+        {
+          "if": { "compare": "turn", "atMost": 1 },
+          "then": [{ "as": "opponent", "do": [{ "draw": { "upTo": "handSize" } }] }]
+        }
+      ]
+    }
+  ],
+  "responses": true,
+  "combat": {
+    "attackers": "one at a time",
+    "canAttack": ["opponent"],
+    "defence": { "style": "add up", "stat": "defence", "from": ["hand", "gear"] },
+    "reactions": true,
+    "damage": { "style": "difference", "power": "power" },
+    "usedCards": "stay until combat ends"
+  },
+  "keywords": {
+    "flowing": { "when": "resolved", "now": true, "do": [{ "gain": { "action": 1 } }] },
+    "narrow": { "always": true, "give": { "cannot": { "be defended": { "from": "hand", "moreThan": 1 } } } },
+    "wears out": {
+      "when": "combatEnds", "if": { "happened": "defends", "who": "this", "since": "combatStarts" },
+      "do": [{ "addCounters": "-1 defence", "to": "this" }]
+    }
+  },
+  "gameRules": [
+    {
+      "from": "hand", "whilePaying": true, "if": { "this": { "worth": { "atLeast": 1 } } },
+      "do": [{ "move": "this", "to": "paid" }, { "gain": { "effort": "worth" } }]
+    }
+  ],
+  "loses": [{ "you": { "life": { "atMost": 0 } } }],
+  "maxTurns": 60,
+  "deckRules": { "size": 20, "copies": 4 },
+  "seats": ["Lesson One", "Lesson Two"]
+}

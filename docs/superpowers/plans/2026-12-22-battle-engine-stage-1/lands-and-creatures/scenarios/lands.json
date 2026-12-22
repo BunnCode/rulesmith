@@ -1,0 +1,47 @@
+[
+  {
+    "name": "Two fields pay for a captain",
+    "start": { "you": { "table": ["Sunlit Field", "Sunlit Field"], "hand": ["Field Captain", "Village Guard"] } },
+    "moves": ["play Field Captain"],
+    "notLegal": ["play Village Guard"],
+    "expect": { "you": { "table": 3 } }
+  },
+  {
+    "name": "The pool pays the part that any land can pay",
+    "start": { "you": { "table": ["Moonlit Pool", "Sunlit Field"], "hand": ["Field Captain"] } },
+    "moves": ["play Field Captain"],
+    "expect": { "you": { "table": 3 } }
+  },
+  {
+    "name": "Pools give no sun",
+    "start": { "you": { "table": ["Moonlit Pool", "Moonlit Pool"], "hand": ["Field Captain"] } },
+    "moves": [],
+    "notLegal": ["play Field Captain"]
+  },
+  {
+    "name": "One land a turn",
+    "start": { "you": { "hand": ["Sunlit Field", "Moonlit Pool"] } },
+    "moves": ["play Sunlit Field"],
+    "notLegal": ["play Moonlit Pool"],
+    "expect": { "you": { "table": ["Sunlit Field"] } }
+  },
+  {
+    "name": "Eight cards are one too many",
+    "start": {
+      "you": {
+        "hand": [
+          "Dawn Charger",
+          "Dawn Charger",
+          "Dawn Charger",
+          "Dawn Charger",
+          "Dawn Charger",
+          "Dawn Charger",
+          "Dawn Charger",
+          "Dawn Charger"
+        ]
+      }
+    },
+    "moves": ["go to combat", "discard Dawn Charger"],
+    "expect": { "you": { "hand": 7, "discard": ["Dawn Charger"] } }
+  }
+]

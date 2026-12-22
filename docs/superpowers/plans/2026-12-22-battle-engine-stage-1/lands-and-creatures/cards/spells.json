@@ -1,0 +1,29 @@
+{
+  "Call the Village": {
+    "type": "ritual", "cost": { "any": 2, "sun": 1 },
+    "do": [{ "create": "Villager", "count": 2 }]
+  },
+  "Harvest Feast": {
+    "type": "ritual", "cost": { "any": 1, "sun": 1 },
+    "do": [{ "gainLife": 4 }, { "draw": 1 }]
+  },
+  "Read the Stars": {
+    "type": "ritual", "cost": { "moon": 1 },
+    "do": [{ "foresee": 2 }, { "draw": 1 }]
+  },
+  "Sunstrike": {
+    "type": "charm", "cost": { "any": 1, "sun": 1 },
+    "do": [{ "damage": 3, "to": { "target": { "anyOf": [{ "attacking": true }, { "defending": true }] } } }]
+  },
+  "Undo the Knot": {
+    "type": "charm", "cost": { "any": 1, "moon": 1 },
+    "do": [{
+      "may": [{ "pay": { "any": 2 } }], "who": { "controllerOf": { "target": { "zone": "stack" } } },
+      "else": [{ "cancel": "it" }]
+    }]
+  },
+  "Ebb": {
+    "type": "charm", "cost": { "moon": 1 },
+    "do": [{ "move": { "target": { "type": "creature" } }, "to": "hand" }]
+  }
+}

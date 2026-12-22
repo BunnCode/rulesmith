@@ -1,0 +1,6 @@
+{
+  "name": "Swift lets a fighter attack twice",
+  "start": { "you": { "table": ["Spark Runner"] }, "opponent": { "life": 20, "hand": [] } },
+  "moves": ["attack with Spark Runner", "attack with Spark Runner"],
+  "expect": { "opponent": { "life": 16 }, "you": { "hand": 2 } }
+}

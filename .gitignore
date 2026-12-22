@@ -1,3 +1,5 @@
 node_modules/
 results/
+# Real cards and decks: local test data only (CLAUDE.md, "Content rule")
+rulesets/battle/local-*/
 dist/

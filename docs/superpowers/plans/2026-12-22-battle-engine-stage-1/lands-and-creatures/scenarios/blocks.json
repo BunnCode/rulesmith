@@ -1,0 +1,75 @@
+[
+  {
+    "name": "Two guards stop a charger",
+    "start": { "you": { "table": ["Dawn Charger"] }, "opponent": { "table": ["Village Guard", "Village Guard"] } },
+    "moves": [
+      "go to combat",
+      "attack with Dawn Charger",
+      "block with Village Guard > P1 Dawn Charger",
+      "block with Village Guard #2 > P1 Dawn Charger"
+    ],
+    "expect": {
+      "you": { "table": ["Dawn Charger"] }, "opponent": { "life": 20, "table": [], "discard": 2 },
+      "cards": { "Dawn Charger": { "damage": 2 } }
+    }
+  },
+  {
+    "name": "Only the soaring stop the soaring",
+    "start": { "you": { "table": ["Night Moth"] }, "opponent": { "table": ["Village Guard", "Grey Owl"] } },
+    "moves": ["go to combat", "attack with Night Moth"],
+    "legal": ["block with Grey Owl > P1 Night Moth", "done"],
+    "notLegal": ["block with Village Guard > P1 Night Moth"],
+    "expect": { "opponent": { "life": 19 } }
+  },
+  {
+    "name": "The watchful attack and stay ready",
+    "start": { "you": { "table": ["Tower Sentinel"] } },
+    "moves": ["go to combat", "attack with Tower Sentinel"],
+    "expect": { "opponent": { "life": 18 }, "cards": { "Tower Sentinel": { "ready": true } } }
+  },
+  {
+    "name": "Damage is gone after the turn",
+    "start": { "you": { "table": ["Tower Sentinel"] }, "opponent": { "table": ["Grey Owl"] } },
+    "moves": ["go to combat", "attack with Tower Sentinel", "block with Grey Owl > P1 Tower Sentinel", "end turn"],
+    "expect": {
+      "opponent": { "life": 20 }, "cards": { "Tower Sentinel": { "damage": 0 }, "P2 Grey Owl": { "damage": 0 } }
+    }
+  },
+  {
+    "name": "Only the eager attack in the turn they arrive",
+    "start": { "you": { "table": ["Sunlit Field", "Sunlit Field"], "hand": ["Village Guard", "Swift Courier"] } },
+    "moves": ["play Village Guard", "play Swift Courier", "go to combat"],
+    "legal": ["attack with Swift Courier"],
+    "notLegal": ["attack with Village Guard"],
+    "expect": { "opponent": { "life": 20 } }
+  },
+  {
+    "name": "All together",
+    "start": { "you": { "table": ["Field Captain", "Village Guard"] } },
+    "moves": ["go to combat", "attack with Field Captain", "attack with Village Guard"],
+    "expect": { "opponent": { "life": 16 } }
+  },
+  {
+    "name": "Quiet Watcher jumps in the way",
+    "start": {
+      "you": { "table": ["Dawn Charger"] },
+      "opponent": { "table": ["Moonlit Pool", "Moonlit Pool"], "hand": ["Quiet Watcher"] }
+    },
+    "moves": [
+      "go to combat",
+      "attack with Dawn Charger",
+      "play Quiet Watcher",
+      "block with Quiet Watcher > P1 Dawn Charger"
+    ],
+    "expect": {
+      "opponent": { "life": 20, "discard": ["Quiet Watcher"] }, "cards": { "Dawn Charger": { "damage": 2 } }
+    }
+  },
+  {
+    "name": "What isn't spent is gone after the phase",
+    "start": { "you": { "sun": 2, "table": ["Village Guard"], "hand": ["Field Captain"] } },
+    "moves": ["go to combat", "attack with Village Guard"],
+    "notLegal": ["play Field Captain"],
+    "expect": { "you": { "sun": 0 }, "opponent": { "life": 19 } }
+  }
+]

@@ -1,0 +1,42 @@
+{
+  "Cinder Pup": {
+    "type": "fighter", "cost": { "energy": 1 }, "power": 2, "health": 1
+  },
+  "Spark Runner": {
+    "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 2,
+    "keywords": ["swift"],
+    "abilities": [{ "when": "hits", "do": [{ "draw": 1 }] }]
+  },
+  "Coal Hatchling": {
+    "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 1,
+    "abilities": [{ "when": "dies", "do": [{ "create": "Ember" }] }]
+  },
+  "Torch Bearer": {
+    "type": "fighter", "cost": { "energy": 2 }, "power": 1, "health": 3,
+    "abilities": [{
+      "always": true, "give": { "power": 1 }, "to": { "each": { "of": "you", "type": "fighter", "other": true } }
+    }]
+  },
+  "Flame Dancer": {
+    "type": "fighter", "cost": { "energy": 3 }, "power": 3, "health": 2,
+    "abilities": [{ "when": "enters", "do": [{ "damage": 1, "to": { "target": "any" } }] }]
+  },
+  "Pack Howler": {
+    "type": "fighter", "cost": { "energy": 3 }, "power": 2, "health": 3,
+    "abilities": [{ "while": { "count": { "of": "you", "type": "fighter" }, "atLeast": 3 }, "give": { "power": 2 } }]
+  },
+  "Kiln Keeper": {
+    "type": "fighter", "cost": { "energy": 3 }, "power": 1, "health": 4,
+    "abilities": [{ "pay": { "energy": 1, "tap": "this" }, "do": [{ "damage": 1, "to": { "target": "any" } }] }]
+  },
+  "Ash Guard": {
+    "type": "fighter", "cost": { "energy": 4 }, "power": 3, "health": 6
+  },
+  "Smoulder Giant": {
+    "type": "fighter", "cost": { "energy": 6 }, "power": 6, "health": 6,
+    "abilities": [{ "when": "attacks", "do": [{ "draw": 1 }] }]
+  },
+  "Ember": {
+    "type": "fighter", "power": 1, "health": 1, "token": true
+  }
+}

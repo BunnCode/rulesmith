@@ -1,0 +1,53 @@
+[
+  {
+    "name": "Cards from hand hold the giant back",
+    "start": { "you": { "table": ["Smoulder Giant"] }, "opponent": { "hand": ["Smoke Screen", "Fire Dart"] } },
+    "moves": ["attack with Smoulder Giant", "defend with Smoke Screen", "defend with Fire Dart"],
+    "expect": { "you": { "hand": 1 }, "opponent": { "life": 19, "hand": 0, "discard": 2 } }
+  },
+  {
+    "name": "No damage, no card, but still ready",
+    "start": { "you": { "table": ["Spark Runner"] }, "opponent": { "hand": ["Smoke Screen"] } },
+    "moves": ["attack with Spark Runner", "defend with Smoke Screen"],
+    "expect": { "you": { "hand": 0 }, "opponent": { "life": 20 }, "cards": { "Spark Runner": { "ready": true } } }
+  },
+  {
+    "name": "Only the fighter under attack takes damage",
+    "start": { "you": { "table": ["Cinder Pup"] }, "opponent": { "table": ["Ash Guard"] } },
+    "moves": ["attack with Cinder Pup > P2 Ash Guard"],
+    "expect": {
+      "opponent": { "life": 20 }, "cards": { "Cinder Pup": { "damage": 0 }, "P2 Ash Guard": { "damage": 2 } }
+    }
+  },
+  {
+    "name": "Smoke Screen wears off",
+    "start": { "you": { "table": ["Ash Guard"] }, "opponent": { "energy": 1, "hand": ["Smoke Screen"] } },
+    "moves": ["attack with Ash Guard", "play Smoke Screen > P1 Ash Guard", "end turn"],
+    "expect": { "opponent": { "life": 19 }, "cards": { "Ash Guard": { "power": 3 } } }
+  },
+  {
+    "name": "Without Torch Bearer the others weaken at once",
+    "start": { "you": { "table": ["Torch Bearer", "Cinder Pup"] }, "opponent": { "energy": 2, "hand": ["Fire Dart"] } },
+    "moves": ["attack with Cinder Pup", "play Fire Dart > P1 Torch Bearer"],
+    "expect": { "you": { "table": ["Cinder Pup"] }, "opponent": { "life": 18 } }
+  },
+  {
+    "name": "Pack Howler counts itself",
+    "start": { "you": { "table": ["Pack Howler", "Cinder Pup", "Cinder Pup"] } },
+    "moves": [],
+    "expect": { "cards": { "Pack Howler": { "power": 4 } } }
+  },
+  {
+    "name": "Two fighters aren't a pack",
+    "start": { "you": { "table": ["Pack Howler", "Cinder Pup"] } },
+    "moves": [],
+    "expect": { "cards": { "Pack Howler": { "power": 2 } } }
+  },
+  {
+    "name": "Flare Up gives power and swift",
+    "start": { "you": { "energy": 1, "table": ["Ash Guard"], "hand": ["Flare Up"] } },
+    "moves": ["play Flare Up > Ash Guard", "attack with Ash Guard", "attack with Ash Guard"],
+    "notLegal": ["attack with Ash Guard"],
+    "expect": { "opponent": { "life": 10 } }
+  }
+]

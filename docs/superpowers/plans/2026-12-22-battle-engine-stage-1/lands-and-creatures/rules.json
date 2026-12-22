@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "name": "Lands and Creatures",
+  "note": "Play a land each turn, tap lands to pay for cards, and attack with all your creatures at once.",
+  "players": { "life": 20 },
+  "resources": { "kinds": ["sun", "moon"], "emptyAt": "phaseEnds", "paying": "automatic" },
+  "types": {
+    "land": { "play": "main", "perTurn": 1, "respond": false, "goesTo": "table" },
+    "creature": { "play": "main", "goesTo": "table", "stats": ["power", "health"] },
+    "ritual": { "play": "main", "goesTo": "discard" },
+    "charm": { "play": "anytime", "goesTo": "discard" }
+  },
+  "setup": { "openingHand": 7, "mulligan": "redraw, then put one card back per redraw", "firstPlayerSkipsDraw": true },
+  "turn": [
+    { "phase": "start", "do": [{ "ready": { "each": { "of": "you" } } }, { "draw": 1 }] },
+    { "phase": "main", "act": true, "respond": true },
+    { "phase": "combat", "combat": true, "respond": true },
+    { "phase": "second main", "act": true, "respond": true },
+    { "phase": "end", "respond": true },
+    {
+      "phase": "cleanup",
+      "do": [
+        { "discard": { "downTo": 7 } },
+        { "removeCounters": "damage", "count": "all", "from": { "each": { "type": "creature" } } }
+      ]
+    }
+  ],
+  "responses": true,
+  "combat": {
+    "attackers": "together",
+    "who": {
+      "type": "creature", "ready": true, "anyOf": [{ "here": "since your turn began" }, { "keyword": "eager" }]
+    },
+    "tapToAttack": { "unless": { "keyword": "watchful" } },
+    "canAttack": ["opponent"],
+    "defence": { "style": "block", "who": { "type": "creature", "ready": true }, "perAttacker": "any" },
+    "damage": { "style": "fight", "power": "power" }
+  },
+  "keywords": {
+    "soaring": {
+      "always": true, "give": { "cannot": { "be defended": { "by": { "not": { "keyword": "soaring" } } } } }
+    },
+    "eager": {},
+    "watchful": {},
+    "sudden": { "always": true, "give": { "timing": "anytime" } }
+  },
+  "verbs": {
+    "foresee": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
+  },
+  "gameRules": [
+    { "asSoonAs": { "each": { "type": "creature", "damage": { "atLeast": "health" } } }, "do": [{ "destroy": "it" }] }
+  ],
+  "loses": [{ "you": { "life": { "atMost": 0 } } }, { "happened": "emptyDraw", "who": "you" }],
+  "maxTurns": 60,
+  "deckRules": { "size": { "min": 40 }, "copies": 4, "anyNumberOf": { "tag": "Basic" } },
+  "seats": ["Dawn Riders", "Night Court"]
+}

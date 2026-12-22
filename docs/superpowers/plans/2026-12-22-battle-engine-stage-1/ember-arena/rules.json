@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "name": "Ember Arena",
+  "note": "A small example: attack one fighter at a time, defend with cards from your hand.",
+  "players": { "life": 20 },
+  "resources": {
+    "kinds": ["energy"],
+    "income": { "energy": { "first": 1, "growsBy": 1, "max": 8 } },
+    "emptyAt": "yourTurnStarts"
+  },
+  "types": {
+    "fighter": { "play": "main", "goesTo": "table", "stats": ["power", "health"] },
+    "trick": { "play": "anytime", "goesTo": "discard", "stats": ["defence"] }
+  },
+  "setup": { "openingHand": 5, "mulligan": "redraw once", "secondPlayerExtraCards": 1 },
+  "turn": [
+    { "phase": "start", "do": [{ "ready": { "each": { "of": "you" } } }, { "draw": 1 }] },
+    { "phase": "main", "act": true, "combat": "any time" },
+    { "phase": "end" }
+  ],
+  "responses": true,
+  "combat": {
+    "attackers": "one at a time",
+    "who": { "type": "fighter", "ready": true, "here": "since your turn began" },
+    "tapToAttack": true,
+    "canAttack": ["opponent", { "type": "fighter" }],
+    "defence": { "style": "add up", "stat": "defence", "from": ["hand"] },
+    "damage": { "style": "difference", "power": "power" }
+  },
+  "keywords": {
+    "swift": { "when": "attacks", "limit": "firstEachTurn", "do": [{ "ready": "this" }] }
+  },
+  "gameRules": [
+    { "asSoonAs": { "each": { "type": "fighter", "damage": { "atLeast": "health" } } }, "do": [{ "destroy": "it" }] }
+  ],
+  "loses": [{ "you": { "life": { "atMost": 0 } } }, { "happened": "emptyDraw", "who": "you" }],
+  "maxTurns": 50,
+  "deckRules": { "size": 30, "copies": 3 },
+  "seats": ["Quick Sparks", "Slow Burn"]
+}

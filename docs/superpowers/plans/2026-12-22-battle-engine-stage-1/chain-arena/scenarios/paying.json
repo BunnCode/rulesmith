@@ -1,0 +1,47 @@
+[
+  {
+    "name": "A card from hand pays",
+    "start": { "you": { "action": 1, "hand": ["Catch Your Breath", "Quick Jab"] } },
+    "moves": ["play Catch Your Breath", "pay with Quick Jab"],
+    "expect": {
+      "you": { "life": 23, "action": 0, "effort": 1, "paid": ["Quick Jab"], "discard": ["Catch Your Breath"] }
+    }
+  },
+  {
+    "name": "A card can't pay for itself",
+    "start": { "you": { "action": 1, "hand": ["Catch Your Breath", "Sidestep"] } },
+    "moves": [],
+    "notLegal": ["play Catch Your Breath"]
+  },
+  {
+    "name": "One action a turn",
+    "start": { "you": { "action": 1, "hand": ["Deep Breath", "Deep Breath"] } },
+    "moves": ["play Deep Breath"],
+    "notLegal": ["play Deep Breath"],
+    "expect": { "you": { "hand": 2 } }
+  },
+  {
+    "name": "The first turn ends: both refill",
+    "start": { "you": { "hand": ["Long Swing", "Sidestep"], "paid": ["Quick Jab"] } },
+    "moves": ["end turn", "choose Sidestep"],
+    "expect": { "you": { "hand": 4, "reserve": ["Sidestep"], "paid": 0 }, "opponent": { "hand": 4 } }
+  },
+  {
+    "name": "Later only you refill",
+    "start": { "you": {}, "turn": 3 },
+    "moves": ["end turn"],
+    "expect": { "you": { "hand": 4 }, "opponent": { "hand": 0 } }
+  },
+  {
+    "name": "The reserve plays but doesn't pay",
+    "start": { "you": { "action": 1, "hand": ["Catch Your Breath"], "reserve": ["Deep Breath"] } },
+    "moves": ["play Deep Breath [from reserve]"],
+    "expect": { "you": { "hand": 2, "reserve": 0 } }
+  },
+  {
+    "name": "Nothing in the reserve pays",
+    "start": { "you": { "action": 1, "hand": ["Catch Your Breath"], "reserve": ["Quick Jab"] } },
+    "moves": [],
+    "notLegal": ["play Catch Your Breath"]
+  }
+]

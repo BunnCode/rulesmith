@@ -17,7 +17,7 @@ export function metricsWithData(s: Snapshot): Set<string> {
   return out;
 }
 
-export const FOREST_METRICS = ["firstPlayerShare", "firstSeatResult", "lastSeatResult", "drawRate", "lengthMedian", "lengthMean", "branchingMean", "decisionDensity",
+export const FOREST_METRICS = ["firstPlayerShare", "firstSeatResult", "lastSeatResult", "drawRate", "lengthMedian", "lengthMean", "turnsMedian", "branchingMean", "decisionDensity",
   "leadChanges", "comebackRate", "mopUpFraction", "earlyLeaderWins", "luckyWinRate", "luckShare", "skill", "duplicateLuck"];
 
 /** A vertical rule + tooltip that follows the mouse over a chart's plot area. */

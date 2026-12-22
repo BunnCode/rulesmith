@@ -56,6 +56,8 @@ export interface AnalyzeInput {
   brief: Brief;
   alpha: number;
   records: TaggedRecord[];
+  /** What the rulesets simplify (Family.notes), every variant's notes, each once. */
+  notes?: string[];
   /** Seeds the ladder and Nash bootstraps. */
   seed: number;
   /** The game family (card impact reads move texts through its `content` parser). Absent in runs before M3b. */
@@ -146,6 +148,8 @@ export interface SweepReport {
   agents: string[];
   variants: VariantReport[];
   findings: Finding[];
+  /** What the rulesets simplify (AnalyzeInput.notes). */
+  notes?: string[];
   /**
    * Conditions that would need a confirmation run but have none (e.g. confirm disabled).
    * stage "luck": the luck stage at that strength (luck metrics); "meta": the meta stage at
@@ -182,6 +186,14 @@ function countReasons(rs: GameRecord[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rs) out[r.reason] = (out[r.reason] ?? 0) + 1;
   return out;
+}
+
+/** "3 of 100 games stopped by a limit (…)" from a condition's ending reasons; null if none was. */
+export function limitLine(reasons: Record<string, number>): string | null {
+  const limits = Object.entries(reasons).filter(([k]) => k === "safety-cap" || k === "effect-loop" || k.endsWith("-limit"));
+  if (!limits.length) return null;
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+  return `${sum(limits.map(([, n]) => n))} of ${sum(Object.values(reasons))} games stopped by a limit (${limits.map(([k, n]) => `${k} ${n}`).join(", ")})`;
 }
 
 const fmtNum = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 1 ? x.toFixed(1) : x.toFixed(2));
@@ -470,6 +482,7 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
     findings: [...cands, ...(meta?.candidates ?? [])].map((x) => x.finding)
       .sort((a, b) => order[a.status] - order[b.status] || byGrade(a) - byGrade(b)),
     pendingConfirmations: [...pending.values()],
+    ...(input.notes?.length ? { notes: input.notes } : {}),
     ...(meta ? { meta: meta.report } : {}),
     ...(cards ? { cards } : {}),
   };

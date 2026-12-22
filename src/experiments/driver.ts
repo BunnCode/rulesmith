@@ -105,6 +105,7 @@ export function analyzeInput(exp: Experiment, variants: Variant[], brief: Brief,
     ladder: exp.ladder ? { agents: exp.ladder.agents } : undefined,
     brief, alpha: exp.alpha, records, seed,
     family: exp.family,
+    notes: fam.notes ? [...new Set(variants.flatMap((v) => fam.notes!(v.rules)))] : undefined,
     meta: exp.meta && fam.meta ? { entries: metaEntries(exp, variants), noun: fam.meta.noun } : undefined,
     lineups: fam.meta ? variants.map((v) => fam.meta!.lineup(v.rules)) : undefined,
   };

@@ -1,5 +1,5 @@
 import { GRADES, NUMBER_KINDS, type Grade } from "../../analysis/evidence.js";
-import type { BriefCheck, Finding, VariantReport } from "../../analysis/report.js";
+import { limitLine, type BriefCheck, type Finding, type VariantReport } from "../../analysis/report.js";
 import type { GameFilters, MetricInfo, Snapshot } from "../lib/api.js";
 import { esc, fmtMetric, isNum, KIND_LABEL, pct, shortName } from "../lib/format.js";
 import { agentColor } from "../ui/chart.js";
@@ -38,7 +38,7 @@ export function VariantTable({ s, M, selected, onSelect, showGames }: { s: Snaps
   const have = metricsWithData(s);
   // Seat balance: first-player share in two-sided games, else the first seat's mean result.
   const seat = have.has("firstPlayerShare") || !have.has("firstSeatResult") ? "firstPlayerShare" : "firstSeatResult";
-  const cols = ["drawRate", "lengthMedian", "branchingMean", "decisionDensity", "leadChanges", "mopUpFraction", "luckyWinRate", "luckShare"]
+  const cols = ["drawRate", "lengthMedian", "turnsMedian", "branchingMean", "decisionDensity", "leadChanges", "mopUpFraction", "luckyWinRate", "luckShare"]
     .filter((m) => M[m] && (have.has(m) || ["drawRate", "lengthMedian", "branchingMean"].includes(m)));
   const anyFlag = r.variants.some((v) => v.conditions.some((c) => c.checks.some((k) => k.status !== "in")));
   return (
@@ -99,6 +99,10 @@ export function VariantTable({ s, M, selected, onSelect, showGames }: { s: Snaps
         </table>
       </div>
       {anyFlag && <p className="muted small">▲ flag = outside the design brief band and significant after Holm correction (still needs confirmation); ● watch = outside the band, not significant.</p>}
+      {r.variants.flatMap((v) => v.conditions.map((c) => {
+        const line = limitLine(c.reasons);
+        return line && <p key={`${v.variant}|${c.key}`} className="muted small">{shortName(v.variant)} | {c.key}: {line}</p>;
+      }))}
     </>
   );
 }

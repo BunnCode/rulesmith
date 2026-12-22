@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sampleChance, type AnyGame } from "../../core/game.js";
+import { DEFAULT_MAX_PLIES, sampleChance, type AnyGame } from "../../core/game.js";
 import { deriveSeed, makeRng } from "../../core/rng.js";
 import { randomAgent } from "../../agents/agents.js";
 import { FAMILIES, getFamily } from "../../games/registry.js";
@@ -60,7 +60,7 @@ export interface Sanity {
 }
 
 /** A few random playouts: do games end, and are move texts unique? (A conformance check, not a metric.) */
-export function sanityCheck(game: AnyGame, games = 8, maxPlies = 1000): Sanity {
+export function sanityCheck(game: AnyGame, games = 8, maxPlies = game.maxPlies ?? DEFAULT_MAX_PLIES): Sanity {
   const t0 = performance.now();
   const agents = new Array(game.numPlayers).fill(randomAgent);
   const out = Array.from({ length: games }, (_, g) => {

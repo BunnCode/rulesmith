@@ -1,4 +1,4 @@
-import { chanceDistribution, results, sampleChance, winnerOf, type Game, type PlayerId } from "../core/game.js";
+import { chanceDistribution, DEFAULT_MAX_PLIES, results, sampleChance, winnerOf, type Game, type PlayerId } from "../core/game.js";
 import { deriveSeed, keyedStreams, makeRng } from "../core/rng.js";
 import type { Agent } from "../agents/agents.js";
 
@@ -26,6 +26,8 @@ export interface GameRecord {
   reason: string;
   /** All plies, including chance events. */
   plies: number;
+  /** Turns started (Game.turnOf of the last state); only for games that have it. */
+  turns?: number;
   /** Who acted at each ply: a player id, or -1 for chance. */
   actors: number[];
   /** Number of legal moves at each *player* decision (chance plies excluded). */
@@ -61,7 +63,7 @@ export function chanceLuck<S, M>(game: Game<S, M, any>, s: S, after: S): number[
 }
 
 export interface PlayOptions {
-  /** Safety cap; the ruleset should have its own end condition well before this. */
+  /** Safety cap (default: the game's maxPlies); the ruleset should have its own end condition well before this. */
   maxPlies?: number;
   /**
    * Replicate number (default 0): keeps the seed's chance streams and gives every agent a
@@ -91,7 +93,7 @@ export function playGame<S, M, O>(
   opts: PlayOptions = {},
 ): GameRecord {
   if (agents.length !== game.numPlayers) throw new Error(`${game.name} needs ${game.numPlayers} agents`);
-  const maxPlies = opts.maxPlies ?? 1000;
+  const maxPlies = opts.maxPlies ?? game.maxPlies ?? DEFAULT_MAX_PLIES;
   const rep = opts.replicate ?? 0;
   // Stream 0 = the game's chance (setup, dice, deals), split by `chanceKey` into one stream
   // per key (each player's draws, each player's dice…); stream i+1 = seat i's agent
@@ -145,6 +147,7 @@ export function playGame<S, M, O>(
     winner: outcome ? winnerOf(outcome, game.teams) : null,
     reason: outcome ? outcome.reason : "safety-cap",
     plies: ply,
+    ...(game.turnOf ? { turns: game.turnOf(s) } : {}),
     actors,
     branching,
     evalTrace,

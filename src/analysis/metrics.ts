@@ -116,6 +116,11 @@ export const METRICS: MetricDef[] = [
     values: (rs) => rs.map((r) => r.plies),
   },
   {
+    id: "turnsMedian", label: "turns", stat: "median", source: "self", kind: "player", format: "num",
+    description: "Median game length in turns started. Only for games that count turns.",
+    values: (rs) => rs.flatMap((r) => (r.turns === undefined ? [] : [r.turns])),
+  },
+  {
     id: "branchingMean", label: "branch", stat: "mean", source: "self", kind: "player", format: "num",
     description: "Mean number of legal moves per player decision (per-game mean, averaged over games).",
     values: (rs) => rs.filter((r) => r.branching.length).map((r) => mean(r.branching)),

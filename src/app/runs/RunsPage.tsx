@@ -195,6 +195,11 @@ function RunBody({ s, run, request, showGames }: { s: Snapshot; run: string; req
           <VariantTable s={s} M={M} selected={sel} onSelect={setSelected} showGames={showGames} />
         </Card>
       )}
+      {s.report.notes && (
+        <Card title="What this game simplifies">
+          <ul className="small">{s.report.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </Card>
+      )}
       {hasSelf && <CompareVariants s={s} M={M} selected={sel} onSelect={setSelected} />}
       {s.report.meta && <MetaPanel {...pick} />}
       {s.report.cards && s.report.cards.conditions.length > 0 && <CardsPanel {...pick} meta={!!s.report.meta} />}

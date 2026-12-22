@@ -15,6 +15,8 @@ export interface Family<R = any> {
   presets: Record<string, R>;
   /** Build a game from a ruleset that has already passed `schema`. */
   create(rules: R): AnyGame;
+  /** What this ruleset simplifies compared with the game it stands for; every report lists it. */
+  notes?(rules: R): string[];
   /** Named, parameterised rule edits usable from declarative experiments. */
   transforms: Record<string, Transform<R>>;
   /**

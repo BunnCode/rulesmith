@@ -16,6 +16,9 @@ export interface Outcome {
   reason: string;
 }
 
+/** The most plies a game may take unless it sets its own `maxPlies`: the runner then stops it as a draw. */
+export const DEFAULT_MAX_PLIES = 1000;
+
 export interface MoveHints {
   /** Changes material or is otherwise tactical (capture, promotion): searched in quiescence. */
   noisy?: boolean;
@@ -44,6 +47,8 @@ export interface Game<S, M, Obs = S> {
   readonly numPlayers: number;
   /** Players who share a result, e.g. [[0, 2], [1, 3]]. Omit for free-for-all. */
   readonly teams?: PlayerId[][];
+  /** The runner's ply limit for this game (default DEFAULT_MAX_PLIES). */
+  readonly maxPlies?: number;
 
   /** Deterministic. Random setup is expressed as chance moves after this state. */
   initialState(): S;
@@ -67,6 +72,8 @@ export interface Game<S, M, Obs = S> {
   applyMove(s: S, m: M): S;
   /** null while the game is running. */
   outcome(s: S): Outcome | null;
+  /** How many turns have started, counting from 1. For games that have turns. */
+  turnOf?(s: S): number;
 
   observe?(s: S, p: PlayerId): Obs;
   /** Sample a full state consistent with what `p` observes. Required if `observe` exists. */

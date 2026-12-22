@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { GRADES, type Grade } from "../analysis/evidence.js";
 import { METRIC_BY_ID } from "../analysis/metrics.js";
-import type { Finding, SweepReport } from "../analysis/report.js";
+import { limitLine, type Finding, type SweepReport } from "../analysis/report.js";
 
 const pct = (x: number) => (Number.isFinite(x) ? (x * 100).toFixed(0) + "%" : "-");
 const num = (x: number, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : "-");
@@ -27,6 +27,7 @@ export function printReport(r: SweepReport): void {
   const cols: { id: string; head: string; w: number; d?: number }[] = [
     { id: "drawRate", head: "draw", w: 5 },
     { id: "lengthMedian", head: "len(med)", w: 8, d: 0 },
+    ...(has("turnsMedian") ? [{ id: "turnsMedian", head: "turns", w: 5, d: 0 }] : []),
     { id: "branchingMean", head: "branch", w: 6 },
     ...(has("decisionDensity") && has("luckyWinRate") ? [{ id: "decisionDensity", head: "choice", w: 6 }] : []),
     ...(has("leadChanges") ? [{ id: "leadChanges", head: "leadchg", w: 7, d: 2 }] : []),
@@ -58,6 +59,13 @@ export function printReport(r: SweepReport): void {
     }
   }
   console.log(selfConds.some((c) => c.games > 0 || c.luckGames) ? "(* = baseline)" : "(no self-play of the rulesets' own seats: see the meta stage below)");
+  for (const v of r.variants) {
+    for (const c of v.conditions) {
+      const line = limitLine(c.reasons);
+      if (line) console.log(`${v.variant} | ${c.key}: ${line}`);
+    }
+  }
+  if (r.notes) console.log(`\nWhat this game simplifies:\n${r.notes.map((n) => `  - ${n}`).join("\n")}`);
 }
 
 export function printLadders(r: SweepReport): void {

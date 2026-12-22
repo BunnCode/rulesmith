@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DEFAULT_MAX_PLIES } from "../../core/game.js";
 import { getFamily } from "../../games/registry.js";
 import { libraryApi, type LibraryList, type RulesetEntry } from "../lib/api.js";
 import { jsonSchemaOf, sampleStart, sanityCheck, validateRules, type Sanity } from "../lib/engine.js";
@@ -221,7 +222,7 @@ function Editor({ family, name, onSaved, lib }: { family: string; name: string; 
               {!sanity ? <p className="muted small">running…</p> : (
                 <div className="small">
                   {sanity.capped > 0
-                    ? <div className="errors">{sanity.capped} of {sanity.games.length} random games hit the 1,000-ply safety cap: the rules may not always end. Add or tighten an end condition.</div>
+                    ? <div className="errors">{sanity.capped} of {sanity.games.length} random games hit the {(game.maxPlies ?? DEFAULT_MAX_PLIES).toLocaleString("en-GB")}-ply safety cap: the rules may not always end. Add or tighten an end condition.</div>
                     : <div>All {sanity.games.length} random games ended (lengths {Math.min(...sanity.games.map((g) => g.plies))}–{Math.max(...sanity.games.map((g) => g.plies))} plies; endings: {[...new Set(sanity.games.map((g) => g.reason))].join(", ")}).</div>}
                   {sanity.collisions.length > 0
                     ? <div className="errors">Move texts are not unique, so saved games could not be replayed: {sanity.collisions.slice(0, 3).join("; ")}</div>

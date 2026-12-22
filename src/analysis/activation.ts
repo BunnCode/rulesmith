@@ -1,5 +1,5 @@
 import { agentFromSpec } from "../agents/agents.js";
-import { chanceDistribution, sampleChance, type AnyGame } from "../core/game.js";
+import { chanceDistribution, DEFAULT_MAX_PLIES, sampleChance, type AnyGame } from "../core/game.js";
 import { deriveSeed, makeRng } from "../core/rng.js";
 import { makeGame } from "../games/registry.js";
 import { wilson } from "./stats.js";
@@ -70,7 +70,7 @@ export function probeActivation(family: string, rulesA: unknown, rulesB: unknown
     let sA = gA.initialState(), sB = gB.initialState();
     let diff: Map<DiffKind, string> | null = null;
     let ply = 0;
-    for (; ply < (opts.maxPlies ?? 1000); ply++) {
+    for (; ply < (opts.maxPlies ?? gA.maxPlies ?? DEFAULT_MAX_PLIES); ply++) {
       const d = compare(gA, sA, gB, sB);
       if (d.kinds.size) { diff = d.kinds; break; }
       const actor = gA.actor(sA);

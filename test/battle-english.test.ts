@@ -81,8 +81,6 @@ describe("battle: cards as sentences", () => {
     expect(does({ damage: 1, to: { each: {} } })).toBe("When this dies, deal 1 damage to all cards.");
     expect(does({ destroy: { each: { of: "opponent", type: "fighter" } } })).toBe("When this dies, destroy the opponent's fighters.");
     expect(does({ destroy: { target: { of: "opponent" } } })).toBe("When this dies, destroy target card the opponent has.");
-    expect(always("opponent")).toBe("The opponent gets +1 power.");
-    expect(always("you")).toBe("You get +1 power.");
     expect(does({ damage: 20, to: ["you", "opponent"] })).toBe("When this dies, deal 20 damage to you and the opponent.");
     expect(does({ destroy: ["this", FIGHTER, { each: { of: "you" } }] })).toBe("When this dies, destroy it, target fighter and your cards.");
     expect(does({ give: { power: 1 }, to: ["this", FIGHTER] })).toBe("When this dies, it and target fighter get +1 power.");

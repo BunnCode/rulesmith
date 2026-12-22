@@ -92,8 +92,12 @@ export type Step =
   | { t: "defend"; p: Player }
   /** The card whose effects have just happened leaves the stack. */
   | { t: "putAway" }
-  /** Effects (their places in `Battle.effects`) in order, from number `at` on. */
-  | { t: "do"; effects: number[]; at: number; f: Frame };
+  /**
+   * Effects (their places in `Battle.effects`) in order, from number `at` on. What a standing rule does
+   * for several cards has a frame for each: every effect happens for all of them, from number `turn` on,
+   * before the next effect does.
+   */
+  | { t: "do"; effects: number[]; at: number; frames: Frame[]; turn: number };
 
 /** A card that was played, or an ability that was used or set off, before it happens. */
 export interface StackItem {
@@ -161,7 +165,7 @@ export interface BState {
   steps: number;
   outcome: Outcome | null;
   _legal?: BMove[];
-  /** Dropped by whatever changes a card, and by the engine after each step that changed anything. */
+  /** Dropped by whatever changes a card, and by the engine after each step that changed anything, such as life or resources. */
   _now?: Now;
 }
 
@@ -208,7 +212,7 @@ export function change(s: BState, ref: Ref, to: Partial<BCard>): void {
   s._now = undefined;
 }
 
-/** Damage to a player or a card. */
+/** Damage to a player or a card. Life can stay in `_now` as it was: `settle` drops that before anybody asks again. */
 export function hurt(s: BState, ref: Ref, n: number): void {
   if (ref >= 0) change(s, ref, { damage: s.cards[ref]!.damage + n });
   else s.sides[playerOf(ref)].life -= n;

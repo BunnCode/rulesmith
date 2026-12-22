@@ -85,7 +85,7 @@ function applyMove(b: Battle, before: BState, m: BMove): BState {
  */
 export function settle(b: Battle, s: BState, changed = true): void {
   while (!s.outcome) {
-    if (changed) s._now = undefined;
+    if (changed) s._now = undefined;                                             // conditions may ask for life or resources, too
     if (++s.steps > STEPS_PER_TURN) {
       s.outcome = drawOutcome(2, "step-limit");
     } else if (s.queue.length) {
@@ -146,20 +146,33 @@ function takeStep(b: Battle, s: BState): boolean {
 // ---------------------------------------------------------------------------------------------
 // Effects, and what they set off
 
-/** The steps that do a script. */
-function stepsOf(b: Battle, script: number, f: Frame): Step[] {
+/** The steps that do a script, for each of these frames. */
+function stepsOf(b: Battle, script: number, ...frames: Frame[]): Step[] {
   const { effects } = b.scripts[script];
-  return effects.length ? [{ t: "do", effects, at: 0, f }] : [];
+  return effects.length && frames.length ? [{ t: "do", effects, at: 0, frames, turn: 0 }] : [];
 }
 
-/** Does the effect at the queue's head. What it adds there comes before the effects after it. Says whether it happened. */
+/** Does the effect at the queue's head, for one frame or for all. What it adds there comes before the rest. Says whether it happened. */
 function perform(b: Battle, s: BState): boolean {
-  const head = s.queue.shift() as Extract<Step, { t: "do" }>, waiting = s.queue.length;
-  const { block, node } = b.effects[head.effects[head.at]];
-  const r = new Doing(b, s, head.f, node);
-  block.run!(r);
-  if (head.at + 1 < head.effects.length) s.queue.splice(s.queue.length - waiting, 0, { ...head, at: head.at + 1, f: r.f });
-  return r.f.did;
+  const head = s.queue.shift() as Extract<Step, { t: "do" }>, waiting = s.queue.length, { effects, at, turn } = head;
+  const { block, node } = b.effects[effects[at]], several = head.frames.length > 1;
+  let { frames } = head, did: boolean;
+  if (several && block.together) {
+    const r = new DoingTogether(b, s, frames, node);
+    block.run!(r);
+    frames = r.frames;
+    did = frames.some((f) => f.did);
+  } else {
+    const r = new Doing(b, s, frames[turn], node);
+    block.run!(r);
+    frames = several ? frames.map((f, i) => (i === turn ? r.f : f)) : [r.f];
+    did = r.f.did;
+  }
+  const more = !block.together && turn + 1 < frames.length;
+  if (more || at + 1 < effects.length) {
+    s.queue.splice(s.queue.length - waiting, 0, { t: "do", effects, at: more ? at : at + 1, frames, turn: more ? turn + 1 : 0 });
+  }
+  return did;
 }
 
 class Doing implements Run {
@@ -194,11 +207,32 @@ class Doing implements Run {
   }
 
   next(effects: number[], f: Partial<Frame> = {}): void {
-    this.s.queue.unshift({ t: "do", effects, at: 0, f: { ...this.f, ...f } });
+    this.s.queue.unshift({ t: "do", effects, at: 0, frames: [{ ...this.f, ...f }], turn: 0 });
   }
 
   done(it: Ref[] | number, happened = typeof it === "number" ? it > 0 : it.length > 0): void {
     this.f = { ...this.f, ...(typeof it === "number" ? { it: [], n: it } : { it }), did: happened };
+  }
+}
+
+/** An effect that happens for several frames at the same moment. It deals with each card once, and "it" is for each frame what it meant. */
+class DoingTogether extends Doing {
+  private meant: Ref[][] = [];
+
+  constructor(b: Battle, s: BState, public frames: Frame[], node: any) {
+    super(b, s, frames[0], node);
+  }
+
+  override at(field: string): Ref[] {
+    this.meant = this.frames.map((f) => refsOf(this.node[field], f, this.s, this.b));
+    return [...new Set(this.meant.flat())];
+  }
+
+  override done(it: Ref[]): void {
+    this.frames = this.frames.map((f, i) => {
+      const own = it.filter((ref) => this.meant[i].includes(ref));
+      return { ...f, it: own, did: own.length > 0 };
+    });
   }
 }
 
@@ -310,9 +344,9 @@ function redraw(s: BState): void {
 // The turn, and the rules that always apply
 
 function nextPhase(b: Battle, s: BState): void {
-  if (s.phase === b.phases.length - 1) {
-    s.phase++;
-    endOfTurn(s);                                                                // the rules see that before the next turn begins
+  // The rules see what has ended before the next turn begins. What they set off may give such changes again: these end, too.
+  if (s.phase >= b.phases.length - 1 && (endOfTurn(s) || s.phase < b.phases.length)) {
+    s.phase = b.phases.length;
     return;
   }
   if (s.turn === 0 || s.phase === b.phases.length) {
@@ -325,12 +359,11 @@ function nextPhase(b: Battle, s: BState): void {
   s.queue.push(...stepsOf(b, b.phases[s.phase].script, frame(s.active, playerRef(s.active))));
 }
 
-/** What was given until the end of the turn is over. */
-function endOfTurn(s: BState): void {
-  for (const ref of inPlay(s)) {
-    const { given } = s.cards[ref]!;
-    if (given.some((g) => g.until)) change(s, ref, { given: given.filter((g) => !g.until) });
-  }
+/** What was given until the end of the turn is over. Says whether there was anything. */
+function endOfTurn(s: BState): boolean {
+  const changed = inPlay(s).filter((ref) => s.cards[ref]!.given.some((g) => g.until));
+  for (const ref of changed) change(s, ref, { given: s.cards[ref]!.given.filter((g) => !g.until) });
+  return changed.length > 0;
 }
 
 function startTurn(b: Battle, s: BState): void {
@@ -353,13 +386,11 @@ function checkRules(b: Battle, s: BState): void {
   else if (first || second) s.outcome = winOutcome(2, first ? 1 : 0, (first ?? second)!);
   if (s.outcome) return;
   const cards = inPlay(s), players = [frame(0, playerRef(0)), frame(1, playerRef(1))];
-  for (const rule of b.asSoonAs) {
-    // In a rule of the game, "you" is the card's owner.
-    for (const ref of cards) queueStanding(b, s, rule, players[s.cards[ref]!.owner], ref);
-  }
+  for (const rule of b.asSoonAs) queueStanding(b, s, rule, cards, players);       // in a rule of the game, "you" is the card's owner
   for (const source of cards) {
     for (const { asSoonAs } of abilitiesOf(b, s, source)) for (const rule of asSoonAs) {
-      for (const ref of cards) queueStanding(b, s, rule, frame(s.cards[source]!.owner, source), ref);
+      const f = frame(s.cards[source]!.owner, source);
+      queueStanding(b, s, rule, cards, [f, f]);
     }
   }
 }
@@ -370,6 +401,12 @@ function lossOf(b: Battle, s: BState, p: Player): string | undefined {
   for (const { reason, when } of b.loses) if (holds(when, f, s, b)) return reason;
 }
 
-function queueStanding(b: Battle, s: BState, { each, script }: StandingDef, f: Frame, ref: Ref): void {
-  if (matches(b, s, ref, each, f)) s.queue.push(...stepsOf(b, script, { ...f, that: ref, it: [ref] }));
+/** Queues what a rule does for all cards that it finds, so that those it destroys die at the same moment. `by`: the frame for each owner's cards. */
+function queueStanding(b: Battle, s: BState, { each, script }: StandingDef, cards: Ref[], by: Frame[]): void {
+  const found: Frame[] = [];
+  for (const ref of cards) {
+    const f = by[s.cards[ref]!.owner];
+    if (matches(b, s, ref, each, f)) found.push({ ...f, that: ref, it: [ref] });
+  }
+  s.queue.push(...stepsOf(b, script, ...found));
 }

@@ -52,7 +52,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "destroy", text: "Destroy something in play", value: (w) => w.schema.pick,
+    group: "effect", word: "destroy", together: true, text: "Destroy something in play", value: (w) => w.schema.pick,
     say: (node, t) => `${t.does("destroy")} ${t.pick(node.destroy)}`,
     compile: (node, c) => ({ destroy: c.pick(node.destroy) }),
     run: (r) => {

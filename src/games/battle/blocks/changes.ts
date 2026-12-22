@@ -5,7 +5,7 @@ import { joined, numeral } from "./words.js";
 /** Who is changed, and how: "your other fighters get +1 power". Left out, `to` is this card. */
 export function gets(node: { give: object; to?: any }, t: Teller): string {
   const to = node.to ?? "this";
-  const several = (pick: any): boolean => (Array.isArray(pick) ? pick.length > 1 || several(pick[0]) : pick === "you" || Object.hasOwn(pick, "each"));
+  const several = (pick: any): boolean => (Array.isArray(pick) ? pick.length > 1 || several(pick[0]) : Object.hasOwn(pick, "each"));
   const many = several(to);
   return `${t.pick(to)} ${many ? "get" : "gets"} ${t.changes(node.give) || "nothing"}`;
 }

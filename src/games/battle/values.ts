@@ -156,11 +156,15 @@ function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
   for (let i = 0; i < sources.length; i++) {
     const source = sources[i], { self, you, def } = source;
     if (!def.change.keywords.length) continue;
-    // Two cards with the same ability reach all that it can reach, even if each leaves itself out.
-    if (def.each && teachers.filter((t) => t.def === def && t.you === you).length === 2) continue;
-    if (!isOn(b, s, source)) continue;
-    if (def.each) teachers.push(source);
-    for (const ref of refsOf(def.to, frame(you, self), s, b)) if (ref >= 0) teach(b, s, ref, def.change, sources, later);
+    // Two cards with the same ability reach all others that it can reach, even if each leaves itself out.
+    const reached = !def.each.length || teachers.filter((t) => t.def === def && t.you === you).length === 2;
+    if ((reached && !def.self) || !isOn(b, s, source)) continue;
+    if (def.self) teach(b, s, self, def.change, sources, later);
+    if (reached) continue;
+    teachers.push(source);
+    for (const filter of def.each) for (const ref of cardsLike(b, s, filter, you).refs) {
+      if (!filter.other || ref !== self) teach(b, s, ref, def.change, sources, later);
+    }
   }
   // Many cards may have the same ability: what it reaches is looked for once, not once for each of them.
   for (const source of sources) {
@@ -172,10 +176,16 @@ function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
   }
   const added = now.added.slice();
   for (const { you, def, selves } of groups) {
-    if (def.each) {
-      const own = def.each.other ? new Set(selves) : null;
-      for (const ref of cardsLike(b, s, def.each, you).refs) add(added, ref, def.change, selves.length - (own?.has(ref) ? 1 : 0));
-    } else for (const self of selves) for (const ref of refsOf(def.to, frame(you, self), s, b)) if (ref >= 0) add(added, ref, def.change, 1);
+    // Each card counts once for each source: for the others if any filter fits it, for itself if one that fits doesn't leave it out.
+    const having = new Set(selves), itself = new Set(def.self ? selves : []), reached = new Set<Ref>();
+    for (const filter of def.each) for (const ref of cardsLike(b, s, filter, you).refs) {
+      reached.add(ref);
+      if (!filter.other && having.has(ref)) itself.add(ref);
+    }
+    for (const ref of new Set([...reached, ...itself])) {
+      const others = reached.has(ref) ? selves.length - (having.has(ref) ? 1 : 0) : 0;
+      add(added, ref, def.change, others + (itself.has(ref) ? 1 : 0));
+    }
   }
   now.added = added;
   now.like = [];                                                                 // filters may ask for the numbers that have just changed

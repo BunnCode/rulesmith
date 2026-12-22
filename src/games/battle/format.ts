@@ -397,6 +397,12 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       out.push({ path, message: 'nobody is asked for a "target" here; "each" means all cards like this' });
     }
   };
+  const forCards = (path: Path, node: any) => {
+    if (!Object.hasOwn(obj(node), "give")) return;
+    for (const pick of new Set([node.to].flat())) {
+      if (pick === "you" || pick === "opponent") out.push({ path, message: `"${pick}" is a player, and only cards have numbers and keywords` });
+    }
+  };
   /** `asked`: there is a moment at which the player chooses targets. */
   const effects = (path: Path, node: any, asked: boolean) => list(obj(node).do).forEach((effect, i) => {
     const at = [...path, "do", i], { type } = obj(obj(r.cards)[obj(effect).create]);
@@ -404,10 +410,12 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       out.push({ path: at, message: `"${effect.create}" can't come into play: cards of type "${type}" go to the discard pile` });
     }
     if (!asked) unasked(at, Object.values(obj(effect)).flat());
+    forCards(at, effect);
   });
   const ability = (path: Path, node: any) => {
     effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
     unasked(path, obj(node).to);                                                   // "while" and "always"
+    forCards(path, node);
   };
   for (const name of w.cards) {
     const card = obj(r.cards[name]), path = ["cards", name];

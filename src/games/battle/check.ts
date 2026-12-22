@@ -99,6 +99,10 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
       }
     }
   }
+  const { tapToAttack, who } = rules.combat;
+  if (!tapToAttack || who.ready !== true) {
+    warn(["combat"], 'a card can attack again and again in one turn; "tapToAttack": true and "ready": true in "who" prevent that');
+  }
   const { size, copies } = rules.deckRules ?? {};
   for (const [name, deck] of Object.entries(rules.decks)) {
     const total = Object.values(deck.cards).reduce((a, b) => a + b, 0);

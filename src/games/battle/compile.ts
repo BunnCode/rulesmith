@@ -86,11 +86,11 @@ export interface ChangeDef { numbers: [name: string, by: number][]; keywords: nu
 export interface OngoingDef {
   /** Only while this is true. */
   when?: Compiled;
-  to: PickDef[];
-  /** Set if `to` is all cards like this and nothing else. */
-  each?: Filter;
+  /** Whether it changes its own card, and all cards like which it changes. */
+  self: boolean;
+  each: Filter[];
   change: ChangeDef;
-  /** `when` or `to` asks for a number that changes can change. */
+  /** `when` or `each` asks for a number that changes can change. */
   asksNumbers: boolean;
 }
 
@@ -176,7 +176,7 @@ export function compileBattle(rules: BattleRules): Battle {
     const tests: Test[] = [], c = compilerFor([], tests);
     const when = a.while && compiled("condition", a.while, c), to = c.pick(a.to ?? "this");
     return {
-      when, to, each: to.length === 1 ? to[0].node.each : undefined, change: changeOf(a.give),
+      when, self: to.some(({ block }) => block.word === "this"), each: to.flatMap(({ node }) => node.each ?? []), change: changeOf(a.give),
       asksNumbers: tests.some(({ what, than }) => numbers.has(what) || typeof than === "string"),
     };
   };

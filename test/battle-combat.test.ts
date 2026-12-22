@@ -221,6 +221,22 @@ describe("battle: changes", () => {
     const lone = createBattle(withRules({ turn: [{ phase: "main", act: true, combat: "any time" }] }));        // no phase after the main phase
     expect(after(lone, { you: { energy: 1, hand: ["Flare Up"], table: ["Ash Guard"] } }, "play Flare Up > Ash Guard", "end turn").state).toMatchObject({ turn: 2, phase: 0 });
   });
+  it("ends a change that is given while the turn ends with that turn, too", () => {
+    const brave = { give: { power: 5 }, to: { each: { type: "fighter" } }, until: "endOfTurn" };
+    const cards = { Martyr: fighter({ when: "dies", do: [brave] }), Brew: trick({ give: { health: 3 }, to: FIGHTER, until: "endOfTurn" }, { damage: 1, to: "it" }) };
+    const start = { you: { hand: ["Brew"], table: ["Martyr", "Ash Guard"] }, opponent: { table: ["Ash Guard"] } }, moves = ["play Brew > Martyr"];
+    const guards = (power: number) => ({ "Ash Guard": { power }, "P2 Ash Guard": { power } });
+    for (const responses of [true, false]) {
+      const game = withCards(cards, { responses });
+      passes(game, { start, moves, expect: { you: { table: 2 }, cards: guards(3) } });
+      passes(game, { start, moves: [...moves, "end turn"], expect: { you: { table: ["Ash Guard"] }, cards: guards(3) } });
+    }
+    // A ghost lives until its health drops back, and then leaves another one: the turn never ends.
+    const ghost = { ...fighter({ when: "dies", do: [{ create: "Ghost" }, { give: { health: 1 }, to: "it", until: "endOfTurn" }] }), health: 0, token: true };
+    const haunted = withCards({ Ghost: ghost, Summon: trick({ create: "Ghost" }, { give: { health: 1 }, to: "it", until: "endOfTurn" }) });
+    passes(haunted, { start: { you: { hand: ["Summon"] } }, moves: ["play Summon"], legal: ["end turn"], expect: { you: { table: 1 } } });
+    passes(haunted, { start: { you: { hand: ["Summon"] } }, moves: ["play Summon", "end turn"], expect: { winner: "draw", ending: "step-limit" } });
+  });
   it("keeps a change without an end until the card leaves play", () => {
     const game = withCards({ Train: trick({ give: { power: 2, health: 2 }, to: FIGHTER }) });
     const start = { you: { energy: 4, hand: ["Train", "Burn to Ash"], table: ["Ash Guard"] } };
@@ -274,6 +290,19 @@ describe("battle: changes", () => {
     const game = withCards({ Wall: trick({ give: { defence: 2 }, to: FIGHTER }, { destroy: { each: { defence: { atLeast: 0 } } } }) });
     passes(game, { start: { you: { hand: ["Wall"], table: ["Ash Guard"] } }, moves: ["play Wall > Ash Guard"], expect: { you: { table: 1 } } });
   });
+  it("counts a card once for each source, even if several of its picks mean it", () => {
+    const others = { each: { of: "you", type: "fighter", other: true } }, ready = { each: { of: "you", ready: true } };
+    const power = (to: unknown, ...table: unknown[]) => {
+      const game = withCards({ Band: fighter({ always: true, give: { power: 1 }, to }) });
+      const { state } = after(game, { you: { table: ["Ash Guard", ...table] } });
+      return state.sides[0].table.map((ref) => num(game.battle, state, ref, "power"));
+    };
+    expect(power(["this", others], "Band")).toEqual([4, 2]);
+    expect(power(["this", others], "Band", "Band")).toEqual([5, 3, 3]);
+    expect(power([others, ready], "Band", { card: "Band", ready: false })).toEqual([5, 3, 2]);
+    expect(power(["this", ready], "Band", { card: "Band", ready: false })).toEqual([5, 3, 2]);
+    expect(power([others, "this", ready, YOURS], "Band")).toEqual([4, 2]);
+  });
   it("looks at numbers that a change asks for after all changes that ask for none, in whatever order the cards came", () => {
     const proud = fighter({ while: { count: { of: "you", power: { atLeast: 4 } }, atLeast: 1 }, give: { power: 3, keywords: ["swift"] } });
     const strong = fighter({ always: true, give: { health: 1 }, to: { each: { power: { atLeast: 4 } } } });
@@ -307,6 +336,31 @@ describe("battle: keywords that a card was given", () => {
     passes(game, { start, moves: ["play Learn vengeful > Cinder Pup", "pass", "play Fire Dart > Cinder Pup #2"], expect: { opponent: { life: 20 } } });
     const later = { ...start, you: { ...start.you, energy: 0 } };
     passes(game, { start: later, moves: ["play Learn vengeful > Cinder Pup", "end turn", "end turn", "play Fire Dart > Cinder Pup"], expect: { opponent: { life: 20 } } });
+  });
+  it("destroys at the same moment all that a rule finds, whatever their order", () => {
+    const teacher = fighter({ always: true, give: { keywords: ["vengeful"] }, to: { each: { of: "you", type: "fighter", other: true } } });
+    const all = { damage: 1, to: { each: { type: "fighter" } } };
+    const school = withCards({ Teacher: teacher, Blaze: trick(all), Zap: trick({ damage: 1, to: FIGHTER }, all), Moth: { ...fighter(), health: 2 } }, { keywords });
+    const life = (card: string, table: string[], move = `play ${card}`) => after(school, { you: { hand: [card], table } }, move).state.sides[1].life;
+    expect([life("Blaze", ["Teacher", "Cinder Pup"]), life("Blaze", ["Cinder Pup", "Teacher"])]).toEqual([18, 18]);
+    expect(life("Blaze", ["Cinder Pup", "Teacher", "Cinder Pup"])).toBe(16);
+    // So it makes no difference which of two like cards on either side of the teacher is hit, and one is offered.
+    const start = { you: { hand: ["Zap"], table: ["Moth", "Teacher", "Moth"] } }, { state, legal } = after(school, start);
+    expect(legal.filter((t) => t.startsWith("play"))).toEqual(["play Zap > Moth", "play Zap > Teacher"]);
+    const [first, , last] = state.sides[0].table, [zap] = state.sides[0].hand;
+    const lives = [first, last].map((ref) => (school.applyMove(state, { k: "play", ref: zap, targets: [ref] }) as BState).sides[1].life);
+    expect(lives).toEqual([18, 18]);
+  });
+  it("does the rest of such a rule once for each card, for its owner", () => {
+    const rule = (...effects: object[]) => withCards({ Blaze: trick({ damage: 1, to: { each: { type: "fighter" } } }) }, { keywords, gameRules: [{ asSoonAs: ember().gameRules[0].asSoonAs, do: effects }] });
+    const start = { you: { hand: ["Blaze"], table: ["Cinder Pup", "Ash Guard", "Cinder Pup"] }, opponent: { table: ["Cinder Pup"] } }, moves = ["play Blaze"];
+    const expected = { you: { life: 18, hand: 2, table: ["Ash Guard"], discard: 3 }, opponent: { life: 19, hand: 1, discard: 1 } };
+    const each = [{ draw: 1 }, { damage: 1, to: "you" }];
+    passes(rule({ destroy: "it" }, ...each), { start, moves, expect: expected });
+    passes(rule(...each, { destroy: { each: { type: "fighter", damage: { atLeast: "health" } } } }), { start, moves, expect: expected });
+    // "it" is for each what the effect before dealt with for them.
+    const { state } = after(rule({ destroy: "it" }, { create: "Cinder Pup" }, { give: { power: 1 }, to: "it" }), start, ...moves);
+    expect(state.sides.map((side) => side.table.map((ref) => state.cards[ref]!.given.length))).toEqual([[0, 1, 1], [1]]);
   });
   it("counts the first time in a turn from its start, not from when the keyword came", () => {
     const restless = withCards({}, { combat: { tapToAttack: false, who: { ready: null } } });
@@ -349,10 +403,10 @@ describe("battle: keywords that a card was given", () => {
 });
 
 describe("battle: attacks and changes in play", () => {
-  it("ends loops quickly among cards that change each other", () => {                 // within the time a test may take
-    const others = { each: { of: "you", type: "fighter", other: true } };
+  const others = { each: { of: "you", type: "fighter", other: true } };
+  it.each<[unknown]>([[others], [["this", others]], [[{ each: { ready: true } }, others, "this"]]])("ends loops quickly among cards that change %j", (to) => {        // within the time a test may take
     const crowd = { count: { of: "you", attacking: true, other: true }, atLeast: 1 };
-    const echo = { ...fighter({ when: "enters", do: [{ create: "Echo" }] }, { always: true, give: { power: 1, health: 1, keywords: ["swift"] }, to: others }, { while: crowd, give: { power: 1 }, to: others }), token: true };
+    const echo = { ...fighter({ when: "enters", do: [{ create: "Echo" }] }, { always: true, give: { power: 1, health: 1, keywords: ["swift"] }, to }, { while: crowd, give: { power: 1 }, to }), token: true };
     const game = withCards({ Echo: echo, Shout: trick({ create: "Echo" }) });
     const start = { you: { hand: ["Shout"] }, opponent: { energy: 2, hand: ["Fire Dart"] } };
     passes(game, { start, moves: ["play Shout"], expect: { winner: "draw", ending: "step-limit" } });

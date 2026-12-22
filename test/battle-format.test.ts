@@ -179,6 +179,9 @@ it.each<[string[], object]>([
   [['gameRules › rule 1: "always" lasts as long as its card is in play, and a rule of the game stands on none'], { gameRules: [{ always: true, give: { power: 1 }, to: { each: {} } }] }],
   [['gameRules › rule 1: "while" lasts as long as its card is in play, and a rule of the game stands on none'], { gameRules: [{ while: { you: { life: 1 } }, give: { power: 1 }, to: { each: {} } }] }],
   [['cards › Ash Guard › ability 1: nobody is asked for a "target" here; "each" means all cards like this'], { cards: { "Ash Guard": { abilities: [{ always: true, give: { power: 1 }, to: ["this", { target: {} }] }] } } }],
+  [['cards › Flare Up › effect 1: "you" is a player, and only cards have numbers and keywords'], { cards: { "Flare Up": { do: [{ give: { power: 1 }, to: "you" }] } } }],
+  [['cards › Ash Guard › ability 1: "opponent" is a player, and only cards have numbers and keywords'], { cards: { "Ash Guard": { abilities: [{ always: true, give: { power: 1 }, to: ["this", "opponent"] }] } } }],
+  [['keywords › swift: "you" is a player, and only cards have numbers and keywords'], { keywords: { swift: { when: null, limit: null, do: null, while: { you: { life: 1 } }, give: { power: 1 }, to: "you" } } }],
   [['turn › start › effect 2: nobody is asked for a "target" here; "each" means all cards like this'], { turn: [{ phase: "start", do: [{ draw: 1 }, { destroy: { target: {} } }] }, { phase: "main", act: true, combat: "any time" }] }],
   [['gameRules › rule 1 › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { gameRules: [{ asSoonAs: { each: {} }, do: [{ damage: 1, to: ["you", { target: "any" }] }] }] }],
   [['cards › Ash Guard › ability 1 › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { cards: { "Ash Guard": { abilities: [{ asSoonAs: { each: {} }, do: [{ ready: { target: {} } }] }] } } }],
@@ -199,6 +202,12 @@ it("takes a list of picks, and says which of them is wrong", () => {
   const cards = z.fromJSONSchema(battleJsonSchemas().cards as any);
   const fits = (to: unknown) => cards.safeParse({ "Fire Dart": { type: "trick", do: [{ damage: 1, to }] } }).success;
   expect([fits(["you", "opponent"]), fits("you"), fits(["you", 3])]).toEqual([true, true, false]);
+});
+it("warns if nothing keeps a card from attacking again and again", () => {
+  const warnings = (combat: object) => checkBattle(mergePatch(ember(), { combat })).warnings.map(issueText);
+  const forever = 'combat: a card can attack again and again in one turn; "tapToAttack": true and "ready": true in "who" prevent that';
+  for (const combat of [{ tapToAttack: false }, { tapToAttack: null }, { who: { ready: null } }, { who: { ready: false } }]) expect(warnings(combat)).toEqual([forever]);
+  expect(warnings({})).toEqual([]);
 });
 it("warns about a token in a deck", () => {
   const c = checkBattle(mergePatch(ember(), { decks: { "Slow Burn": { cards: { "Fire Dart": null, Ember: 3 } } } }));

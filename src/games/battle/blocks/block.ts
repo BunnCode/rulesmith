@@ -44,6 +44,8 @@ export interface Block {
   compile?(node: any, c: Compiler): any;
   /** Effects: do it. */
   run?(r: Run): void;
+  /** Effects: what a rule does for several cards happens for all of them at the same moment, not for one after another. */
+  together?: true;
   /** Conditions: whether it is true. */
   holds?(node: any, f: Frame, s: BState, b: Battle): boolean;
   /** Picks: every card or player it could mean. */

@@ -90,7 +90,8 @@ function makeWords(raw: unknown, open: boolean): Words {
   s.ability = oneOf(w, "ability");
   s.effects = z.array(oneOf(w, "effect"));
   s.condition = oneOf(w, "condition");
-  s.pick = oneOf(w, "pick");
+  const pick = oneOf(w, "pick");
+  s.pick = named("picks", z.union([pick, z.array(pick).min(1)]));
   const bound = z.union([amount, s.number]).optional();
   const compared = named("number", z.union([
     amount, s.number, z.strictObject({ atLeast: bound, atMost: bound, exactly: bound, note }),
@@ -338,6 +339,12 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
       if (name === "") out.push({ path, word: true, message: `a ${what}'s name can't be empty` });
       else if (name !== name.trim()) out.push({ path, word: true, message: `a ${what}'s name can't start or end with a space, as "${name}" does` });
       else if (/[#>[\]]/.test(name)) out.push({ path, message: `a ${what}'s name can't contain #, >, [ or ]` });
+      // Moves are found by their texts: "choose P2", "play X > P2 Y" and "use X (2)" must mean one thing each.
+      else if (what === "card" && /^P[12]( |$)/.test(name)) {
+        out.push({ path, message: "a card's name can't be P1 or P2, or start with one of them: that is what moves call the players" });
+      } else if (what === "card" && / \(\d+\)$/.test(name)) {
+        out.push({ path, message: "a card's name can't end with a number in brackets: that is how moves count abilities" });
+      }
     }
   }
   // "__proto__" is no ordinary name in JavaScript: what goes by it is skipped unchecked, or not found.

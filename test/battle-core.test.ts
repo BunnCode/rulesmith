@@ -4,7 +4,7 @@ import { checkBattle, issueText } from "../src/games/battle/check.js";
 import { createBattle } from "../src/games/battle/engine.js";
 import { runScenario, startPosition } from "../src/games/battle/scenario.js";
 import { playGame } from "../src/sim/runner.js";
-import { cardsIn, ember, expectScenarios, passer, plain, playTexts, statesOf, withRules } from "./battle-helpers.js";
+import { cardsIn, ember, expectScenarios, passer, plain, playTexts, statesOf, withoutUnbuilt, withRules } from "./battle-helpers.js";
 
 const game = createBattle(withRules({}));
 it("deals 5 and 6 cards, then offers each player one redraw", () => {
@@ -33,6 +33,7 @@ it("runs scenarios and explains failures", () => {
   expect(runScenario(game, { name: "x", moves: ["attack with Ash Guard"] })).toEqual(['move 1: "attack with Ash Guard" isn\'t legal; legal: end turn']);
 });
 it("hides what a player can't know, and never changes a state in place", () => {
+  const game = createBattle(withoutUnbuilt());
   for (const s of statesOf(game, 2, 120)) for (const p of [0, 1]) {
     const obs = game.observe!(s, p), before = plain(s);
     for (const seed of [1, 2]) expect(plain(game.observe!(game.determinize!(obs, p, makeRng(seed)), p))).toBe(plain(obs));
@@ -151,17 +152,18 @@ it.each<[string, object]>([
 ])("a scenario reports its own mistake: %s", (message, scenario) => {
   expect(runScenario(game, { name: "x", moves: [], ...scenario } as any)).toEqual([message]);
 });
-it("starts only in a phase where the player can act", () => {
-  expect(runScenario(game, { name: "x", start: { phase: "start" }, moves: [] })).toEqual(['start: a scenario can\'t start in phase "start", because nobody can act there']);
+it("starts only in a phase where the player can act or attack", () => {
+  expect(runScenario(game, { name: "x", start: { phase: "start" }, moves: [] })).toEqual(['start: a scenario can\'t start in phase "start", because nobody can act or attack there']);
   expect(runScenario(phases(), { name: "x", start: { phase: "second main" }, moves: [], legal: ["end turn"] })).toEqual([]);
+  expect(runScenario(phases(), { name: "x", start: { phase: "battle" }, moves: [], legal: ["go to second main"] })).toEqual([]);
 });
 it("says which move reached something that can't be played yet", () => {
-  const lifeline = createBattle(withRules({ turn: [{ phase: "start", do: [{ draw: 1 }, { gainLife: 1 }] }, ...ember().turn.slice(1)] }));
-  expect(runScenario(lifeline, { name: "x", moves: ["end turn", "end turn"] })).toEqual(['move 1 ("end turn"): battle: the engine can\'t play "gainLife" yet']);
+  const stronger = createBattle(withRules({ turn: [{ phase: "start", do: [{ draw: 1 }, { give: { power: 1 }, to: { each: {} } }] }, ...ember().turn.slice(1)] }));
+  expect(runScenario(stronger, { name: "x", moves: ["end turn", "end turn"] })).toEqual(['move 1 ("end turn"): battle: the engine can\'t play "give" yet']);
 });
 it("refuses cards in play whose abilities would do nothing", () => {                // until they are built
   const table = (card: string) => runScenario(game, { name: "x", start: { you: { table: ["Cinder Pup", card] } }, moves: [] });
   expect(table("Torch Bearer")).toEqual(['start: battle: the engine can\'t play "always" yet']);
-  expect(table("Spark Runner")).toEqual(['start: battle: the engine can\'t play "swift" yet']);
-  expect(table("Ash Guard")).toEqual([]);
+  expect(table("Pack Howler")).toEqual(['start: battle: the engine can\'t play "while" yet']);
+  for (const card of ["Ash Guard", "Spark Runner", "Kiln Keeper"]) expect(table(card)).toEqual([]);
 });

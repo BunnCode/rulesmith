@@ -1,10 +1,9 @@
 import { sampleChance } from "../../core/game.js";
 import { deriveSeed, keyedStreams } from "../../core/rng.js";
-import { blocksOf } from "./blocks/block.js";
 import { checkScenario } from "./check.js";
-import { notBuilt } from "./compile.js";
 import { settle, type BattleGame } from "./engine.js";
 import type { Scenario } from "./format.js";
+import { notBuilt } from "./mistakes.js";
 import { refText } from "./moves.js";
 import { change, EVERYONE, emptyState, newCard, putInHand, putOnTable, type BState, type Player } from "./state.js";
 import { inPlay, namesIn, num, type Zone } from "./values.js";
@@ -27,7 +26,7 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
   s.phase = b.phases.findIndex((phase) => (start.phase === undefined ? phase.act : phase.name === start.phase));
   if (s.phase < 0) throw new Error(`unknown phase "${start.phase}"`);
   // The game would move on at once, and what the phase does as it starts would be left out.
-  if (!b.phases[s.phase].act) throw new Error(`a scenario can't start in phase "${start.phase}", because nobody can act there`);
+  if (!b.phases[s.phase].act && !b.phases[s.phase].combat) throw new Error(`a scenario can't start in phase "${start.phase}", because nobody can act or attack there`);
   for (const [seat, p] of SEATS) {
     const side = s.sides[p];
     for (const [key, value] of Object.entries<any>(start[seat] ?? {})) {
@@ -44,10 +43,9 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
       } else if (key === "table") {
         for (const item of value) {
           const { card, ready = true, damage = 0, new: fresh = false } = typeof item === "string" ? { card: item } : item;
-          const ref = newCard(s, p, defOf(card), EVERYONE), { keywords = [], abilities = [] } = game.rules.cards[card];
-          // Better refused than silently without them.
-          if (keywords.length || abilities.length) throw notBuilt(keywords[0] ?? blocksOf("ability").find((a) => a.word in abilities[0])!.word);
-          putOnTable(s, p, ref);
+          const ref = newCard(s, p, defOf(card), EVERYONE), { unbuilt } = b.cards[defOf(card)];
+          if (unbuilt) throw notBuilt(unbuilt);
+          putOnTable(s, ref);
           change(s, ref, { ready, damage, arrived: fresh ? s.turn : 0 });
         }
       } else throw new Error(`unknown field "${key}"`);

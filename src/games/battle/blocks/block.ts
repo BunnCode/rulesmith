@@ -1,5 +1,7 @@
 import type { z } from "zod";
+import type { Battle, Filter, PickDef, Test } from "../compile.js";
 import type { BattleRules, Words } from "../format.js";
+import type { BState, Frame, Ref } from "../state.js";
 import { abilities } from "./abilities.js";
 import { changes } from "./changes.js";
 import { conditions } from "./conditions.js";
@@ -33,6 +35,48 @@ export interface Block {
    * word itself if it stands alone); costs and changes get an object with their own key only.
    */
   say(node: any, t: Teller): string;
+  /** A pick that the player makes beforehand: as the card is played, the ability used or the trigger lined up. */
+  chosen?: true;
+  /**
+   * Translates the node once, before play, into what the functions below get. Left out: it stays as
+   * it is. Notes are gone already.
+   */
+  compile?(node: any, c: Compiler): any;
+  /** Effects: do it. */
+  run?(r: Run): void;
+  /** Conditions: whether it is true. */
+  holds?(node: any, f: Frame, s: BState, b: Battle): boolean;
+  /** Picks: every card or player it could mean. */
+  refs?(node: any, f: Frame, s: BState, b: Battle): Ref[];
+}
+
+/** How blocks translate their parts. */
+export interface Compiler {
+  /** One pick or a list of them. */
+  pick(p: any): PickDef[];
+  filter(f: any): Filter;
+  /** Numbers and how they are compared. */
+  tests(numbers: any): Test[];
+  /** The place of a card in `Battle.cards`. */
+  card(name: string): number;
+}
+
+/** An effect as it happens. Its picks and amounts are settled before: an effect never asks. */
+export interface Run {
+  b: Battle;
+  /** May be changed until the effect is over, like any `copy` of a state. */
+  s: BState;
+  f: Frame;
+  node: any;
+  /** The cards and players that this word or field means now. */
+  at(field: string): Ref[];
+  num(field: string): number;
+  /** Something has happened to `who`: this sets abilities off. */
+  emit(event: string, who: Ref, more?: { amount?: number; other?: Ref }): void;
+  /** Do these (places in `Battle.effects`) right after this effect. */
+  next(effects: number[], f?: Partial<Frame>): void;
+  /** What the effect dealt with, which becomes `it`, and whether it happened: if left out, whether that is anything. */
+  done(it: Ref[] | number, happened?: boolean): void;
 }
 
 /** How blocks say their parts. */
@@ -57,4 +101,9 @@ export const BLOCKS: Block[] = [...abilities, ...effects, ...events, ...changes,
 
 export function blocksOf(group: Group): Block[] {
   return BLOCKS.filter((b) => b.group === group);
+}
+
+/** The block of this group that a node is written with: a word alone, or the object that holds it. */
+export function blockOf(group: Group, node: any): Block {
+  return blocksOf(group).find((b) => (typeof node === "string" ? b.word === node : !b.alone && Object.hasOwn(node, b.word)))!;
 }

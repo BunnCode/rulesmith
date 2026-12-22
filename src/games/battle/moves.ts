@@ -1,32 +1,77 @@
 import type { Battle } from "./compile.js";
-import type { BMove, BState, Player, Ref } from "./state.js";
+import { canPay } from "./pay.js";
+import { frame, type BMove, type BState, type Frame, type Player, type Ref, type StackItem } from "./state.js";
+import { distinct, optionsOf } from "./values.js";
 
 /** Who acts, what they can do, and how moves are written. All but `legalMoves` are plain reads. */
 
 export function actorOf(s: BState): Player | "chance" | null {
   if (s.outcome) return null;
   const head = s.queue[0];
-  if (!head) return s.active;
-  return head.t === "mulligan" ? head.p : "chance";
+  if (!head) return s.stack.length ? answerer(s) : s.active;
+  return head.t === "mulligan" ? head.p : head.t === "target" ? head.item.f.you : "chance";
 }
 
-export function legalMoves(s: BState): BMove[] {
+/** Whose turn it is to answer what is on the stack. */
+export const answerer = (s: BState): Player => (s.passes === 0 ? s.active : 1 - s.active) as Player;
+
+export function legalMoves(b: Battle, s: BState): BMove[] {
   if (s.outcome) return [];
-  return (s._legal ??= listMoves(s));
+  return (s._legal ??= listMoves(b, s));
 }
 
-function listMoves(s: BState): BMove[] {
+function listMoves(b: Battle, s: BState): BMove[] {
   const head = s.queue[0];
-  if (!head) return [{ k: "leave" }];
+  if (!head) {
+    if (s.stack.length) return [...actions(b, s, answerer(s), true), { k: "pass" }];
+    return [...(b.phases[s.phase].act ? actions(b, s, s.active, false) : []), { k: "leave" }];
+  }
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
+  if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
   if (head.t !== "draw") throw new Error(`battle: nobody can act on "${head.t}"`);
   return s.sides[head.p].deck.flatMap((n, def): BMove[] => (n > 0 ? [{ k: "draw", def }] : []));
 }
 
+/** The cards p can play and the abilities p can use, with all their targets. Cards that are alike are offered once. */
+export function actions(b: Battle, s: BState, p: Player, answering: boolean): BMove[] {
+  const out: BMove[] = [], { hand, table } = s.sides[p];
+  hand.forEach((ref, i) => {
+    const { def } = s.cards[ref]!, card = b.cards[def];
+    if (i > 0 && s.cards[hand[i - 1]]!.def === def) return;                         // hands are in file order
+    if (answering && !card.anytime) return;
+    const f = frame(p, ref);
+    if (!canPay(b, s, p, card.cost, f)) return;
+    for (const targets of targetChoices(b, s, card.script, f)) out.push({ k: "play", ref, targets });
+  });
+  for (const ref of distinct(s, table.filter((r) => b.cards[s.cards[r]!.def].uses.length), [])) {
+    const f = frame(p, ref);
+    b.cards[s.cards[ref]!.def].uses.forEach(({ cost, script }, at) => {
+      if (!canPay(b, s, p, cost, f)) return;
+      for (const targets of targetChoices(b, s, script, f)) out.push({ k: "use", ref, at, targets });
+    });
+  }
+  return out;
+}
+
+/** Every way to choose the targets of a script: none if one of them can't be chosen. */
+function targetChoices(b: Battle, s: BState, script: number, f: Frame): Ref[][] {
+  let out: Ref[][] = [[]];
+  for (const pick of b.scripts[script].targets) {
+    const options = optionsOf(pick, f, s, b);
+    out = out.flatMap((chosen) => distinct(s, options, [f.self, ...chosen]).map((ref) => [...chosen, ref]));
+  }
+  return out;
+}
+
+/** What the next target of a trigger could be. */
+function targetsFor(b: Battle, s: BState, { script, f }: StackItem): Ref[] {
+  return distinct(s, optionsOf(b.scripts[script].targets[f.targets.length], f, s, b), []);
+}
+
 /** How often each outcome of a chance step comes up: a card as often as the deck holds it. */
-export function chanceWeights(s: BState): number[] {
+export function chanceWeights(b: Battle, s: BState): number[] {
   const { deck } = s.sides[drawer(s)];
-  return legalMoves(s).map((m) => deck[(m as { def: number }).def]);
+  return legalMoves(b, s).map((m) => deck[(m as { def: number }).def]);
 }
 
 /** One stream per player, so that a seed fixes each player's draws whatever the other does. */
@@ -36,14 +81,18 @@ export const chanceKey = (s: BState): string => `draw:${drawer(s)}`;
 const drawer = (s: BState): Player => (s.queue[0] as { p: Player }).p;
 
 export function moveText(b: Battle, s: BState, m: BMove): string {
+  const text = (ref: Ref) => refText(b, s, ref, actorOf(s) as Player);
   switch (m.k) {
-    case "keep": case "redraw": return m.k;
+    case "keep": case "redraw": case "pass": return m.k;
     case "leave": return b.phases[s.phase].leave;
+    case "play": return [`play ${text(m.ref)}`, ...m.targets.map(text)].join(" > ");
+    case "use": return [`use ${text(m.ref)}${m.at > 0 ? ` (${m.at + 1})` : ""}`, ...m.targets.map(text)].join(" > ");
+    case "choose": return `choose ${text(m.ref)}`;
     case "draw": return `P${drawer(s) + 1} draws ${b.cards[m.def].name}`;
   }
 }
 
-/** A card in play or a player, as p's moves write it: p's own cards stand bare. */
+/** A card or a player, as p's moves write it: p's own cards stand bare. */
 export function refText(b: Battle, s: BState, ref: Ref, p: Player): string {
   if (ref < 0) return `P${-ref}`;
   const { def, owner, nr } = s.cards[ref]!;

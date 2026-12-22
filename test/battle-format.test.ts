@@ -165,6 +165,24 @@ it("refuses names that are empty or have spaces around them", () => {
     'decks: a deck\'s name can\'t start or end with a space, as "Slow " does',
   ]);
 });
+it.each(["P1", "P2", "P1 Pup", "P2 Ash Guard"])("refuses %j as a card's name, because moves call the players so", (name) => {
+  expect(problems(mergePatch(ember(), { cards: { [name]: { type: "trick" } } }))).toEqual([`cards › ${name}: a card's name can't be P1 or P2, or start with one of them: that is what moves call the players`]);
+});
+it("refuses a name that ends as moves count abilities, but no name that only looks alike", () => {
+  expect(problems(mergePatch(ember(), { cards: { "Pup (2)": { type: "trick" } } }))).toEqual(["cards › Pup (2): a card's name can't end with a number in brackets: that is how moves count abilities"]);
+  const cards = Object.fromEntries(["P1ston", "P3", "Old P2", "Pup (red)", "(2) Pups"].map((name) => [name, { type: "trick" }]));
+  expect(problems(mergePatch(ember(), { cards }))).toEqual([]);
+});
+it("takes a list of picks, and says which of them is wrong", () => {
+  const dart = (to: unknown) => problems(mergePatch(ember(), { cards: { "Fire Dart": { do: [{ damage: 3, to }] } } }));
+  expect(dart(["you", "opponent", { target: "any" }, { each: { type: "fighter", note: "x" } }])).toEqual([]);
+  expect(dart(["you", "oponent"])).toEqual(['cards › Fire Dart › effect 1: unknown pick "oponent". Did you mean "opponent"?']);
+  expect(dart(["you", { each: { type: "figther" } }])).toEqual(['cards › Fire Dart › effect 1 › to 2 › each: unknown type "figther". Did you mean "fighter"?']);
+  expect(dart([])).toEqual(["cards › Fire Dart › effect 1 › to: Too small: expected array to have >=1 items"]);
+  const cards = z.fromJSONSchema(battleJsonSchemas().cards as any);
+  const fits = (to: unknown) => cards.safeParse({ "Fire Dart": { type: "trick", do: [{ damage: 1, to }] } }).success;
+  expect([fits(["you", "opponent"]), fits("you"), fits(["you", 3])]).toEqual([true, true, false]);
+});
 it("warns about a token in a deck", () => {
   const c = checkBattle(mergePatch(ember(), { decks: { "Slow Burn": { cards: { "Fire Dart": null, Ember: 3 } } } }));
   expect([c.problems, c.warnings.map(issueText)]).toEqual([[], ['decks › Slow Burn: "Ember" is a token; tokens don\'t belong in a deck']]);

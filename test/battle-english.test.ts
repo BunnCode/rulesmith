@@ -26,6 +26,7 @@ function owl(card: object, patch: Record<string, any> = {}): string {
   const rules = withRules({ ...patch, cards: { ...patch.cards, Owl: { type: "fighter", ...card } } });
   return readCard(rules, "Owl").replace(/^Owl\. Fighter(\. |, |\.$)/, "");
 }
+const FIGHTER = { target: { type: "fighter" } };
 const does = (...effects: object[]) => owl({ abilities: [{ when: "dies", do: effects }] });
 const always = (to: object | string, give: object = { power: 1 }) => owl({ abilities: [{ always: true, give, to }] });
 
@@ -82,6 +83,9 @@ describe("battle: cards as sentences", () => {
     expect(does({ destroy: { target: { of: "opponent" } } })).toBe("When this dies, destroy target card the opponent has.");
     expect(always("opponent")).toBe("The opponent gets +1 power.");
     expect(always("you")).toBe("You get +1 power.");
+    expect(does({ damage: 20, to: ["you", "opponent"] })).toBe("When this dies, deal 20 damage to you and the opponent.");
+    expect(does({ destroy: ["this", FIGHTER, { each: { of: "you" } }] })).toBe("When this dies, destroy it, target fighter and your cards.");
+    expect(owl({ abilities: [{ always: true, give: { power: 1 }, to: ["this", FIGHTER] }] })).toBe("This and target fighter get +1 power.");
     expect(owl({ abilities: [{ always: true, give: { power: -1, health: 0, keywords: ["swift"] } }] }))
       .toBe("This gets −1 power, +0 health and swift.");
   });

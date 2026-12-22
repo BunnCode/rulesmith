@@ -27,6 +27,9 @@ export interface Mistake {
   otherKind?: boolean;
 }
 
+/** What the format accepts and the engine can't play yet: better an error than a rule that is silently ignored. */
+export const notBuilt = (word: string): Error => new Error(`battle: the engine can't play "${word}" yet`);
+
 /** The known word closest to this one: edit distance at most 2, else null. */
 export function nearest(word: string, known: string[]): string | null {
   let best: string | null = null, least = 3;

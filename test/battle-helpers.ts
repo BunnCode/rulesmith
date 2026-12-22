@@ -43,6 +43,12 @@ export function withRules(patch: object): BattleRules {
   return load(EMBER, patch);
 }
 
+/** Ember Arena without the cards that need what Task 7 builds. */
+export function withoutUnbuilt(): BattleRules {
+  const cards = { "Torch Bearer": null, "Pack Howler": null, "Smoke Screen": null, "Flare Up": null };
+  return withRules({ decks: { "Quick Sparks": { cards }, "Slow Burn": { cards } } });
+}
+
 const textsOf = (game: AnyGame, s: any): string[] => game.legalMoves(s).map((m) => game.moveToString(s, m));
 
 /**

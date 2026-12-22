@@ -1,4 +1,4 @@
-import { blocksOf, type Block, type Group, type Teller } from "./blocks/block.js";
+import { blockOf, blocksOf, type Group, type Teller } from "./blocks/block.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
 import type { BattleRules, CardRules } from "./format.js";
 
@@ -9,11 +9,6 @@ import type { BattleRules, CardRules } from "./format.js";
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const sentence = (s: string): string => (/[.!?]$/.test(s) ? capital(s) : `${capital(s)}.`);
-
-/** The block of this group that a node is written with: a word alone, or the object that holds it. */
-function blockOf(group: Group, node: any): Block {
-  return blocksOf(group).find((b) => (typeof node === "string" ? b.word === node : !b.alone && Object.hasOwn(node, b.word)))!;
-}
 
 /** Costs and changes are objects whose every key is said by a block: its own, or the game's words' block. */
 function partsOf(group: Group, node: any, t: Teller): { own: string[]; fixed: string[] } {
@@ -60,7 +55,7 @@ function teller(rules: BattleRules, names: Record<string, string> = {}): Teller 
     }).join(", then ") || "nothing happens",
     ability: (a) => blockOf("ability", a).say(a, t),
     condition: (c) => blockOf("condition", c).say(c, t),
-    pick: (p) => (typeof p === "string" && names[p]) || blockOf("pick", p).say(p, t),
+    pick: (p) => (Array.isArray(p) ? joined(p.map(t.pick)) : (typeof p === "string" && names[p]) || blockOf("pick", p).say(p, t)),
     filter: (f, many = false) => filterWords(f, many),
     cost: (c) => {
       const { own, fixed } = partsOf("cost", c, t);

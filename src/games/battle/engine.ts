@@ -10,7 +10,7 @@ import {
   copy, counted, discard, emptyState, frame, newCard, playerOf, playerRef, putInHand, putOnTable, queueDraws, takeFromHand,
   type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
-import { holds, inPlay, matches, optionsOf, refsOf } from "./values.js";
+import { holds, inPlay, isOwn, matches, optionsOf, refsOf } from "./values.js";
 
 /**
  * The engine of the `battle` family. Everything automatic goes through one loop (`settle`), which
@@ -58,7 +58,11 @@ function applyMove(b: Battle, before: BState, m: BMove): BState {
     case "leave": nextPhase(b, s); break;
     case "play": play(b, s, m.ref, m.targets); break;
     case "use": use(b, s, m.ref, m.at, m.targets); break;
-    case "pass": s.passes++; break;
+    case "pass":
+      // Being asked took a step. Without this, `steps` would tell the other player who could have answered.
+      s.steps--;
+      s.passes++;
+      break;
     case "choose": chooseTarget(b, s, m.ref); break;
     case "keep": s.queue.shift(); break;
     case "redraw": redraw(s); break;
@@ -120,7 +124,7 @@ function takeStep(b: Battle, s: BState): boolean {
     s.queue.shift();
     const item = nextUp(b, s);
     takeOffStack(s, item);
-    discard(s, item.f.self);
+    discard(b, s, item.f.self);
   }
   return true;
 }
@@ -159,9 +163,10 @@ class Doing implements Run {
   emit(event: string, who: Ref, more: { amount?: number; other?: Ref } = {}): void {
     const { b, s } = this;
     const setOff = (rules: TriggerDef[], you: Player, self: Ref, order: number) => {
+      const f = { ...frame(you, self), that: more.other ?? who, n: more.amount ?? 0 };
       for (const { events, firstEachTurn, script } of rules) {
-        if (!events.includes(event) || (firstEachTurn && s.happened.some((h) => h.who === who && events.includes(h.event)))) continue;
-        s.triggers = [...s.triggers, { script, order, f: { ...frame(you, self), that: more.other ?? who, n: more.amount ?? 0 } }];
+        if (!events.includes(event) || (firstEachTurn && s.happened.some((h) => events.includes(h.event) && isOwn(h.who, f)))) continue;
+        s.triggers = [...s.triggers, { script, order, f }];
       }
     };
     // A card's event sets off its own abilities; a player's event those of their cards, and the rules of the game.
@@ -254,7 +259,7 @@ function resolve(b: Battle, s: BState): void {
   const staysUntilDone = item.card && b.cards[s.cards[self]!.def].goesTo === "discard";
   if (!staysUntilDone || gone) takeOffStack(s, item);
   if (gone) {
-    if (item.card) discard(s, self);
+    if (item.card) discard(b, s, self);
     return;
   }
   const f = { ...item.f, targets: left };

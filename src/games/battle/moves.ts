@@ -43,7 +43,7 @@ export function actions(b: Battle, s: BState, p: Player, answering: boolean): BM
     if (!canPay(b, s, p, card.cost, f)) return;
     for (const targets of targetChoices(b, s, card.script, f)) out.push({ k: "play", ref, targets });
   });
-  for (const ref of distinct(s, table.filter((r) => b.cards[s.cards[r]!.def].uses.length), [])) {
+  for (const ref of distinct(b, s, table.filter((r) => b.cards[s.cards[r]!.def].uses.length), [])) {
     const f = frame(p, ref);
     b.cards[s.cards[ref]!.def].uses.forEach(({ cost, script }, at) => {
       if (!canPay(b, s, p, cost, f)) return;
@@ -58,14 +58,14 @@ function targetChoices(b: Battle, s: BState, script: number, f: Frame): Ref[][] 
   let out: Ref[][] = [[]];
   for (const pick of b.scripts[script].targets) {
     const options = optionsOf(pick, f, s, b);
-    out = out.flatMap((chosen) => distinct(s, options, [f.self, ...chosen]).map((ref) => [...chosen, ref]));
+    out = out.flatMap((chosen) => distinct(b, s, options, [f.self, ...chosen]).map((ref) => [...chosen, ref]));
   }
   return out;
 }
 
 /** What the next target of a trigger could be. */
 function targetsFor(b: Battle, s: BState, { script, f }: StackItem): Ref[] {
-  return distinct(s, optionsOf(b.scripts[script].targets[f.targets.length], f, s, b), []);
+  return distinct(b, s, optionsOf(b.scripts[script].targets[f.targets.length], f, s, b), []);
 }
 
 /** How often each outcome of a chance step comes up: a card as often as the deck holds it. */

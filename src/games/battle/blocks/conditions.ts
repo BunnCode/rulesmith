@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Test } from "../compile.js";
-import { playerRef } from "../state.js";
-import { inPlay, matches, ownerOf, passes } from "../values.js";
+import { inPlay, isOwn, matches, ownerOf, passes } from "../values.js";
 import type { Block } from "./block.js";
 import { eventSays } from "./events.js";
 import { compared, said } from "./words.js";
@@ -24,9 +23,8 @@ export const conditions: Block[] = [
     value: (w) => w.schema.event,
     fields: () => ({ who: z.enum(["you", "opponent"]).optional() }),
     say: (node, t) => eventSays(node.happened, t, node),
-    // Without `who`, a card event means this card, and a player's event means you.
     holds: (node, f, s) => s.happened.some(({ event, who }) => event === node.happened
-      && (node.who ? (ownerOf(s, who) === f.you) === (node.who === "you") : who === f.self || who === playerRef(f.you))),
+      && (node.who ? (ownerOf(s, who) === f.you) === (node.who === "you") : isOwn(who, f))),
   },
   {
     group: "condition", word: "you", text: "Your life or resources are like this", value: (w) => w.schema.player,

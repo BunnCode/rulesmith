@@ -173,6 +173,20 @@ it("refuses a name that ends as moves count abilities, but no name that only loo
   const cards = Object.fromEntries(["P1ston", "P3", "Old P2", "Pup (red)", "(2) Pups"].map((name) => [name, { type: "trick" }]));
   expect(problems(mergePatch(ember(), { cards }))).toEqual([]);
 });
+it.each<[string[], object]>([
+  [['gameRules › rule 1: "dies" happens to a card, and a rule of the game stands on none'], { gameRules: [{ when: ["emptyDraw", "dies"], do: [{ draw: 1 }] }] }],
+  [['gameRules › rule 1: "pay" needs a card whose player pays; a rule of the game stands on none'], { gameRules: [{ pay: { energy: 1 }, do: [{ draw: 1 }] }] }],
+  [['turn › start › effect 2: nobody is asked for a "target" here; "each" means all cards like this'], { turn: [{ phase: "start", do: [{ draw: 1 }, { destroy: { target: {} } }] }, { phase: "main", act: true, combat: "any time" }] }],
+  [['gameRules › rule 1 › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { gameRules: [{ asSoonAs: { each: {} }, do: [{ damage: 1, to: ["you", { target: "any" }] }] }] }],
+  [['cards › Ash Guard › ability 1 › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { cards: { "Ash Guard": { abilities: [{ asSoonAs: { each: {} }, do: [{ ready: { target: {} } }] }] } } }],
+  [['keywords › swift › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { keywords: { swift: { when: null, limit: null, asSoonAs: { each: {} }, do: [{ ready: { target: {} } }] } } }],
+  [["cards › Ash Guard › cost: a card is played from the hand, where it can't be tapped"], { cards: { "Ash Guard": { cost: { tap: "this" } } } }],
+  [['cards › Coal Hatchling › ability 1 › effect 1: "Fire Dart" can\'t come into play: cards of type "trick" go to the discard pile'], { cards: { "Coal Hatchling": { abilities: [{ when: "dies", do: [{ create: "Fire Dart" }] }] } } }],
+  [['cards › Warm Hearth › effect 1: "Warm Hearth" can\'t come into play: cards of type "trick" go to the discard pile'], { cards: { "Warm Hearth": { do: [{ create: "Warm Hearth" }] } } }],
+  [[], { gameRules: [{ when: "emptyDraw", do: [{ damage: 1, to: { target: "any" } }] }], cards: { "Ash Guard": { abilities: [{ pay: { tap: "this" }, do: [{ create: "Ember" }] }] } } }],
+])("refuses what could never be played: %j", (messages, patch) => {
+  expect(problems(mergePatch(ember(), patch))).toEqual(messages);
+});
 it("takes a list of picks, and says which of them is wrong", () => {
   const dart = (to: unknown) => problems(mergePatch(ember(), { cards: { "Fire Dart": { do: [{ damage: 3, to }] } } }));
   expect(dart(["you", "opponent", { target: "any" }, { each: { type: "fighter", note: "x" } }])).toEqual([]);

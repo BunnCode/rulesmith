@@ -172,6 +172,18 @@ it("offers cards that are alike once", () => {
   // One entered this turn, and rules may ask for that.
   const start = { turn: 3, you: { energy: 3, hand: ["Fire Dart", "Cinder Pup"], table: [{ card: "Cinder Pup", new: true }] } };
   expect(after(game, start, "play Cinder Pup", "pass").legal).toEqual(["P1", "P2", "Cinder Pup", "Cinder Pup #2"].map((t) => `play Fire Dart > ${t}`).concat("end turn"));
+  // Triggers go by order of arrival, so with another trigger between them two cards aren't the same.
+  const dies = (to: string) => fighter({ when: "dies", do: [{ damage: 20, to }] });
+  const table = (cards: object, ...names: string[]) =>
+    after(withCards({ Bad: dies("you"), Good: dies("opponent"), ...cards }), { you: { energy: 2, hand: ["Fire Dart"], table: names } }).legal.map((t) => t.split(" > ")[1]).slice(2, -1);
+  expect(table({}, "Bad", "Good", "Bad")).toEqual(["Bad", "Good", "Bad #2"]);
+  expect(table({}, "Bad", "Bad", "Bad", "Good")).toEqual(["Bad", "Good"]);
+  expect(table({}, "Bad", "Cinder Pup", "Bad")).toEqual(["Bad", "Cinder Pup"]);
+  expect(table({}, "Cinder Pup", "Good", "Cinder Pup")).toEqual(["Cinder Pup", "Good"]);
+  const watcher = { Watcher: fighter({ asSoonAs: { each: { damage: 5 } }, do: [{ damage: 1, to: "you" }] }) };
+  expect(table(watcher, "Bad", "Watcher", "Bad")).toEqual(["Bad", "Watcher"]);
+  expect(table(watcher, "Watcher", "Bad", "Watcher")).toEqual(["Watcher", "Bad"]);
+  expect(table({ ...watcher, Ender: watcher.Watcher }, "Watcher", "Ender", "Watcher")).toEqual(["Watcher", "Ender", "Watcher #2"]);
   // An ability aims at its own card or at another, and that isn't the same.
   const keepers = after(game, { you: { energy: 1, table: ["Kiln Keeper", "Kiln Keeper", "Kiln Keeper"] } }).legal;
   expect(keepers).toEqual(["use Kiln Keeper > P1", "use Kiln Keeper > P2", "use Kiln Keeper > Kiln Keeper", "use Kiln Keeper > Kiln Keeper #2", "end turn"]);
@@ -185,6 +197,11 @@ it("ends what lay on a card when it leaves play, frees its number, and lets toke
   expect(state.cards[state.sides[0].discard[0]]).toMatchObject({ damage: 0, ready: true, nr: 0 });
   expect(state.sides[0].table.map((ref) => state.cards[ref]!.nr)).toEqual([2, 1, 1]);
   passes(game, { start: { you: { energy: 2, hand: ["Fire Dart"], table } }, moves: ["play Fire Dart > Ember"], expect: { you: { table: 2, discard: ["Fire Dart"] } } });
+  // A token that was in a hand is gone, too, whether it happened or lost its targets.
+  const wish = withCards({ Wish: { ...trick({ gainLife: 1 }), token: true }, Curse: { ...trick({ destroy: FIGHTER }), token: true } });
+  passes(wish, { start: { you: { hand: ["Wish"] } }, moves: ["play Wish"], expect: { you: { life: 21, hand: 0, discard: 0 } } });
+  const start = { you: { hand: ["Curse"] }, opponent: { energy: 2, hand: ["Fire Dart"], table: ["Cinder Pup"] } };
+  passes(wish, { start, moves: ["play Curse > P2 Cinder Pup", "play Fire Dart > Cinder Pup"], expect: { you: { hand: 0, discard: 0 } } });
 });
 
 it("points at what an effect dealt with, at this card, and at nothing that has left play", () => {
@@ -205,6 +222,10 @@ it("counts the first time in a turn", () => {
   passes(mourner({}), { start, moves: ["play Read"], expect: { opponent: { life: 18 } } });
   passes(mourner({ limit: "firstEachTurn" }), { start, moves: ["play Read"], expect: { opponent: { life: 19 } } });
   passes(mourner({ limit: "firstEachTurn" }), { start, moves: ["play Read", "end turn", "end turn"], expect: { opponent: { life: 18 } } });
+  // An event of the card and one of its player count together.
+  const fresh = { ...start, you: { hand: ["Mourner", "Read"], deck: ["Ember"] } };
+  passes(mourner({}), { start: fresh, moves: ["play Mourner", "pass", "play Read"], expect: { opponent: { life: 17 } } });
+  passes(mourner({ limit: "firstEachTurn" }), { start: fresh, moves: ["play Mourner", "pass", "play Read"], expect: { opponent: { life: 19 } } });
 });
 it("lets rules of the game set off by a player happen to that player", () => {
   const rule = { when: "emptyDraw", do: [{ damage: 3, to: "you" }] };
@@ -249,6 +270,21 @@ it("doesn't tell the other player which draw a played card was", () => {
   const { state } = after(game, { turn: 2, opponent: { energy: 8, hand: a } }, "play Fire Dart > P1");
   expect(cardsIn(game, state, 1, "hand")).toEqual(["Cinder Pup", "Ash Guard", "Warm Hearth"]);
 });
+it("doesn't tell a player whether the other was asked and passed, or couldn't answer", () => {
+  const game = createBattle(withRules({}));
+  // Seen by one player: the other holds a card that could answer, or one that can't. Hand and deck together are the same.
+  const views = (viewer: 0 | 1, hand: string, deck: string, ...moves: string[]) => {
+    const holder = { energy: 3, hand: ["Cinder Pup", hand], deck: [deck] }, viewing = { energy: 2, hand: ["Cinder Pup"], deck: ["Ember"] };
+    const start = viewer === 0 ? { you: viewing, opponent: { ...holder, energy: 2 } } : { you: holder, opponent: viewing };
+    const { state } = after(game, start, "play Cinder Pup", ...moves);
+    return [state.stack.length, plain(game.observe!(state, viewer))];
+  };
+  for (const viewer of [0, 1] as const) {
+    const asked = views(viewer, "Warm Hearth", "Ash Guard", "pass"), skipped = views(viewer, "Ash Guard", "Warm Hearth");
+    expect(asked[0]).toBe(0);
+    expect(asked).toEqual(skipped);
+  }
+});
 it("shows nothing of a hand when its player could answer, and imagines hands that couldn't", () => {
   const game = createBattle(withRules({}));
   const answering = (hand: string, deck: string[]) =>
@@ -289,7 +325,4 @@ it("says what it can't play yet instead of leaving it out", () => {             
   cannot("give", { hand: ["Flare Up"], table: ["Ash Guard"] }, "play Flare Up > Ash Guard");
   cannot("attacking", { hand: ["Smoke Screen"], table: ["Ash Guard"] });
   expect(() => withCards({}, { gameRules: [{ always: true, give: { power: 1 }, to: { each: {} } }] })).toThrow('can\'t play "always" yet');
-  expect(() => withCards({}, { gameRules: [{ when: "dies", do: [{ draw: 1 }] }] })).toThrow('can\'t play "dies" yet');
-  expect(() => withCards({}, { gameRules: [{ when: "emptyDraw", do: [{ damage: 1, to: { target: "any" } }] }] })).not.toThrow();
-  expect(() => withCards({}, { gameRules: [{ asSoonAs: { each: {} }, do: [{ destroy: { target: {} } }] }] })).toThrow('can\'t play "target" yet');
 });

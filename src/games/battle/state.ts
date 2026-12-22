@@ -215,17 +215,18 @@ export function putOnTable(s: BState, ref: Ref): void {
   s.sides[owner].table = [...s.sides[owner].table, ref];
 }
 
-/** Nothing stays on a card that leaves play. A token is gone then; other cards go to the discard pile. */
+/** Nothing stays on a card that leaves play. */
 export function leaveTable(b: Battle, s: BState, ref: Ref): void {
-  const { def, owner } = s.cards[ref]!, side = s.sides[owner];
+  const side = s.sides[s.cards[ref]!.owner];
   side.table = side.table.filter((r) => r !== ref);
   change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0 });
-  if (!b.cards[def].token) discard(s, ref);
+  discard(b, s, ref);
 }
 
-export function discard(s: BState, ref: Ref): void {
-  const side = s.sides[s.cards[ref]!.owner];
-  side.discard = [...side.discard, ref];
+/** Puts a card on its owner's discard pile. A token is gone instead. */
+export function discard(b: Battle, s: BState, ref: Ref): void {
+  const { def, owner } = s.cards[ref]!, side = s.sides[owner];
+  if (!b.cards[def].token) side.discard = [...side.discard, ref];
 }
 
 /** p draws n cards after everything else that waits, or `first`. */

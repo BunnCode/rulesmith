@@ -119,24 +119,15 @@ export function compileBattle(rules: BattleRules): Battle {
     const targets: PickDef[] = [], c = compilerFor(targets);
     return scripts.push({ effects: list.map((node) => effects.push(compiled("effect", node, c)) - 1), targets }) - 1;
   };
-  /** For what happens without a moment at which its targets could be chosen. */
-  const plainScript = (list: any[]): number => {
-    const at = script(list);
-    if (scripts[at].targets.length) throw notBuilt(scripts[at].targets[0].block.word);
-    return at;
-  };
   const trigger = (a: any): TriggerDef => ({ events: [a.when].flat(), firstEachTurn: a.limit === "firstEachTurn", script: script(a.do) });
-  const standing = (a: any): StandingDef => ({ each: compileFilter(a.asSoonAs.each), script: plainScript(a.do) });
+  const standing = (a: any): StandingDef => ({ each: compileFilter(a.asSoonAs.each), script: script(a.do) });
 
   const gameRules: { asSoonAs: StandingDef[]; triggers: TriggerDef[] } = { asSoonAs: [], triggers: [] };
   for (const rule of r.gameRules ?? []) {
     const { word } = blockOf("ability", rule);
     if (word === "asSoonAs") gameRules.asSoonAs.push(standing(rule));
-    else if (word === "when") {
-      const ofCards = [rule.when].flat().find((event) => event !== "emptyDraw");          // which card's?
-      if (ofCards) throw notBuilt(ofCards);
-      gameRules.triggers.push(trigger(rule));
-    } else throw notBuilt(word);
+    else if (word === "when") gameRules.triggers.push(trigger(rule));
+    else throw notBuilt(word);
   }
   const damaged = (r.gameRules ?? []).flatMap(({ asSoonAs }) => (asSoonAs?.each.damage !== undefined ? [asSoonAs.each] : []));
 
@@ -175,7 +166,7 @@ export function compileBattle(rules: BattleRules): Battle {
     phases: r.turn.map((phase, i) => {
       const next = r.turn.slice(i + 1).find((p) => p.act || p.combat);
       return {
-        name: phase.phase, script: plainScript(phase.do ?? []), act: !!phase.act, combat: !!phase.combat,
+        name: phase.phase, script: script(phase.do ?? []), act: !!phase.act, combat: !!phase.combat,
         leave: next ? `go to ${next.phase}` : "end turn",
       };
     }),

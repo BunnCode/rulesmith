@@ -1,6 +1,6 @@
 import type { Battle, Compiled, Filter, PickDef, Test } from "./compile.js";
 import { notBuilt } from "./mistakes.js";
-import { playerOf, type BCard, type BState, type Frame, type Player, type Ref } from "./state.js";
+import { playerOf, playerRef, type BCard, type BState, type Frame, type Player, type Ref } from "./state.js";
 
 /** What holds in a state: current numbers, filters, conditions, and what picks point at. */
 
@@ -19,6 +19,9 @@ export const inPlay = (s: BState): Ref[] => [...s.sides[s.active].table, ...s.si
 export const isInPlay = (s: BState, ref: Ref): boolean => s.sides[s.cards[ref]!.owner].table.includes(ref);
 
 export const ownerOf = (s: BState, ref: Ref): Player => (ref < 0 ? playerOf(ref) : s.cards[ref]!.owner);
+
+/** Whose events an ability means if it doesn't say: this card's, and those of its player. */
+export const isOwn = (who: Ref, f: Frame): boolean => who === f.self || who === playerRef(f.you);
 
 /** Whether it has come into play since its owner's latest turn began: that turn is this one or the one before. */
 const isNew = (s: BState, card: BCard): boolean => card.arrived >= (card.owner === s.active ? s.turn : s.turn - 1);
@@ -70,12 +73,26 @@ export function refsOf(picks: PickDef[], f: Frame, s: BState, b: Battle): Ref[] 
 }
 
 /** Without those that are like an earlier one in every way. `marked` cards are like no other: something is about to happen to them. */
-export function distinct(s: BState, refs: Ref[], marked: Ref[]): Ref[] {
+export function distinct(b: Battle, s: BState, refs: Ref[], marked: Ref[]): Ref[] {
   const out: Ref[] = [];
-  for (const ref of refs) if (!out.some((earlier) => alike(s, earlier, ref, marked))) out.push(ref);
+  for (const ref of refs) if (!out.some((earlier) => alike(s, earlier, ref, marked) && isInStep(b, s, earlier, ref, marked))) out.push(ref);
   return out;
 }
 
+/**
+ * Whether it makes no difference which of these two like cards came first. Triggers, and rules that
+ * act as soon as something is true, go by order of arrival: so it does if a different card with some
+ * of the same kind stands between the two.
+ */
+function isInStep(b: Battle, s: BState, x: Ref, y: Ref, marked: Ref[]): boolean {
+  const { table } = s.sides[s.cards[x]!.owner];
+  return (["triggers", "asSoonAs"] as const).every((kind) => {
+    const has = (ref: Ref) => b.cards[s.cards[ref]!.def][kind].length > 0;
+    return !has(x) || table.slice(table.indexOf(x) + 1, table.indexOf(y)).every((ref) => !has(ref) || alike(s, x, ref, marked));
+  });
+}
+
+/** Whether two cards are the same in every way but their order. */
 function alike(s: BState, x: Ref, y: Ref, marked: Ref[]): boolean {
   if (x < 0 || y < 0) return false;
   const a = s.cards[x]!, b = s.cards[y]!;

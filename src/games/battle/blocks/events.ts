@@ -14,14 +14,21 @@ const event = (word: string, text: string, now: string, past: (who?: "you" | "op
 const card = (word: string, text: string, done: string) => event(word, text, `this ${word}`, (who) =>
   `${who === "you" ? "one of your cards" : who === "opponent" ? "one of the opponent's cards" : "this"} has ${done}`);
 
-export const events: Block[] = [
+const cardEvents: Block[] = [
   card("enters", "This comes into play", "entered"),
   card("dies", "This is destroyed", "died"),
   card("attacks", "This attacks", "attacked"),
   card("hits", "This card's attack does damage to what it attacked", "hit"),
+];
+
+export const events: Block[] = [
+  ...cardEvents,
   event("emptyDraw", "You should draw a card, but your deck is empty", "you should draw from an empty deck",
     (who) => `${who === "opponent" ? "the opponent has" : "you have"} had to draw from an empty deck`),
 ];
+
+/** Whether it happens to a card, not to a player. */
+export const isCardEvent = (word: string): boolean => cardEvents.some((e) => e.word === word);
 
 /** What the event with this word says. */
 export const eventSays = (word: string, t: Teller, node: unknown = word): string => events.find((e) => e.word === word)!.say(node, t);

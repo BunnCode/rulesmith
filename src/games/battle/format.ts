@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
+import { isCardEvent } from "./blocks/events.js";
 import { gather, labelKeys, mistakesIn, nearest, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
 
 /**
@@ -388,6 +389,40 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
       }
     }
   }
+  out.push(...neverPlayable(r, w));
+  return out;
+}
+
+/** What each part of the format allows, but what could never happen, or never be paid, where it stands. */
+function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
+  const out: Mistake[] = [];
+  /** `asked`: there is a moment at which the player chooses targets. */
+  const effects = (path: Path, node: any, asked: boolean) => list(obj(node).do).forEach((effect, i) => {
+    const at = [...path, "do", i], { type } = obj(obj(r.cards)[obj(effect).create]);
+    if (obj(obj(r.types)[type]).goesTo === "discard") {
+      out.push({ path: at, message: `"${effect.create}" can't come into play: cards of type "${type}" go to the discard pile` });
+    }
+    if (!asked && Object.values(obj(effect)).flat().some((pick) => Object.hasOwn(obj(pick), "target"))) {
+      out.push({ path: at, message: 'nobody is asked for a "target" here; "each" means all cards like this' });
+    }
+  });
+  const ability = (path: Path, node: any) => effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
+  for (const name of w.cards) {
+    const card = obj(r.cards[name]), path = ["cards", name];
+    if (obj(card.cost).tap === "this") {
+      out.push({ path: [...path, "cost"], message: "a card is played from the hand, where it can't be tapped" });
+    }
+    effects(path, card, true);
+    list(card.abilities).forEach((a, i) => ability([...path, "abilities", i], a));
+  }
+  for (const [name, keyword] of Object.entries(w.keywords)) ability(["keywords", name], keyword);
+  list(r.turn).forEach((phase, i) => effects(["turn", i], phase, false));
+  list(r.gameRules).forEach((rule, i) => {
+    const path = ["gameRules", i], event = [obj(rule).when].flat().find(isCardEvent);
+    if (event) out.push({ path, message: `"${event}" happens to a card, and a rule of the game stands on none` });
+    if (Object.hasOwn(obj(rule), "pay")) out.push({ path, message: '"pay" needs a card whose player pays; a rule of the game stands on none' });
+    ability(path, rule);
+  });
   return out;
 }
 

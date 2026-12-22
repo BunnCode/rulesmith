@@ -723,7 +723,14 @@
       "description": "This happened this turn"
     },
     "event": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "enters",
+        "dies",
+        "attacks",
+        "hits",
+        "emptyDraw"
+      ]
     },
     "condition.you": {
       "type": "object",

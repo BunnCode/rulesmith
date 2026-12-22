@@ -386,3 +386,41 @@ details > summary { cursor: pointer; font-size: 13px; color: var(--text-secondar
 .kv dt { color: var(--text-secondary); } .kv dd { margin: 0; }
 .subform.with-extra { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 14px; align-items: start; }
 .subform.with-extra .field { grid-template-columns: 150px minmax(0, 1fr); }
+
+/* The editor of a battle game: files as text with notes at their lines (TextFile.tsx knows the 18px and 8px). */
+.battle-tabs { position: sticky; top: 50px; z-index: 4; background: var(--surface-1); }
+.ft { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+.ft.alone { grid-template-columns: 1fr; }
+.ft.alone .ft-side { display: none; }
+main:has(.ft) { max-width: 1720px; }
+.ft-text { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+.ft-nums { padding-top: 9px; text-align: right; color: var(--text-secondary); font: 12px/18px ui-monospace, "Cascadia Code", Consolas, monospace; user-select: none; }
+.ft-nums .bad { color: var(--critical); font-weight: 700; }
+textarea.in.ft-box { display: block; width: 100%; padding: 8px; font: 12px/18px ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre; overflow: auto hidden; resize: none; tab-size: 2; }
+.ft-side { position: relative; }
+.ft-note { font-size: 12.5px; line-height: 1.35; border-left: 3px solid var(--axis); padding: 0 0 0 8px; }
+.ft-side .ft-note { position: absolute; left: 0; right: 0; }
+.ft-note.old { color: var(--text-secondary); }
+.ft-note.problem { border-color: var(--critical); }
+.ft-note.warning { border-color: var(--warning); }
+.ft-file { margin: 14px 0 18px; }
+.finding { font-size: 13px; padding: 2px 0; }
+.finding .link { text-align: left; }
+.decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.decks .wide { grid-column: 1 / -1; }
+.decks .form.compact .field:not(.nested) { grid-template-columns: 170px minmax(0, 1fr); padding: 4px 0; }
+.decks .form.compact .field > .fctl > input.in { min-width: 0 !important; }
+.decks .form.compact .field .row-gap > .muted { display: none; }
+.form.compact .field > .fctl { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+.form.compact .field > .fctl > input.in:not(.num) { flex: 1 1 260px; }
+.form.compact .field > .fctl > .fctl, .form.compact .field > .fctl > .fchoice, .form.compact .field > .fctl > .ferr { flex: 1 1 100%; }
+select.in.bad { border-color: var(--critical); }
+.fadd { padding: 4px 0; }
+.fadd select, .fchoice > select { max-width: 100%; }
+.fadd select { color: var(--text-secondary); }
+.fchoice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.fchoice > :not(select) { align-self: stretch; }
+@media (max-width: 900px) {
+  .ft { grid-template-columns: 1fr; }
+  .ft-side .ft-note { position: static; margin-bottom: 6px; }
+}

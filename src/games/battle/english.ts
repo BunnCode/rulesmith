@@ -74,6 +74,9 @@ function teller(rules: BattleRules, names: Record<string, string> = {}): Teller 
   return t;
 }
 
+/** What these effects do, in order: "deal 1 damage to any target". */
+export const effectsText = (rules: BattleRules, list: any[]): string => teller(rules).effects(list);
+
 /** What a card costs, in words; "" if nothing. */
 export const costText = (rules: BattleRules, cost: NonNullable<CardRules["cost"]>): string => teller(rules).cost(cost);
 

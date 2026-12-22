@@ -8,7 +8,7 @@ import { FAMILIES, getFamily, makeGame, parseRules } from "../../games/registry.
 import { PlaytestSchema, type Playtest } from "../../sim/playtest.js";
 import { replayMoves } from "../../sim/replay.js";
 import { readFolder } from "../rulesets.js";
-import { builtInFiles, deleteFolder, folderSummary, isBuiltIn, isFile, isFolder, lookAt, misnamed, saveFolder, singleFile } from "./game-folders.js";
+import { builtInFiles, checkGameName, deleteFolder, folderSummary, isBuiltIn, isFile, isFolder, lookAt, misnamed, saveFolder, singleFile } from "./game-folders.js";
 import { HttpError } from "./http.js";
 import { isLocalName, privateReason } from "./private-cards.js";
 
@@ -138,6 +138,7 @@ export class Library {
   saveRuleset(family: string, name: string, rules: unknown): { family: string; name: string } {
     checkFamily(family);
     checkName(name);
+    if (family === "battle") checkGameName(name);
     if (getFamily(family).presets[name]) throw new HttpError(409, `"${name}" is a built-in preset; save under another name`);
     if (this.gameFolder(family, name)) throw new HttpError(409, `"${name}" is a game's folder; save its files, or use another name`);
     validated(() => makeGame({ family, rules }));

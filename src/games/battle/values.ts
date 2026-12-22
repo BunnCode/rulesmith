@@ -215,6 +215,15 @@ export function distinct(b: Battle, s: BState, refs: Ref[], marked: Ref[]): Ref[
   return out;
 }
 
+/** The other cards that are like this one in every way, where it lies: any of them could stand for all. */
+export function othersLike(b: Battle, s: BState, ref: Ref): Ref[] {
+  if (ref < 0) return [];
+  const { def, owner } = s.cards[ref]!, { hand } = s.sides[owner];
+  if (hand.includes(ref)) return hand.filter((r) => r !== ref && s.cards[r]!.def === def);
+  const kinds = kindsOf(b, s, owner, []);
+  return inPlayOf(s, owner).filter((r) => r !== ref && kinds.get(r) === kinds.get(ref));
+}
+
 /** Whether two of these cards are p's and have the same name. */
 function hasNamesakes(s: BState, refs: Ref[], p: Player): boolean {
   const names: number[] = [];

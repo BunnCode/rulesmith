@@ -100,6 +100,11 @@ export interface Game<S, M, Obs = S> {
    * replayed by matching these strings (see src/sim/replay.ts).
    */
   moveToString(s: S, m: M): string;
+  /**
+   * The line that `viewer` may read about a move in a log, for games in which its text could tell them
+   * something they can't know; "" if they mustn't even notice it. Omit = `moveToString`.
+   */
+  logText?(s: S, m: M, viewer: PlayerId): string;
   render?(s: S): string;
   /**
    * What to draw for this state, as plain data (the app draws it with no family code).
@@ -124,13 +129,16 @@ export interface CardRef {
  * The parts of a view a move touches. `from` / `to` are cells as in the view's `marks`
  * (grid: row-major index; track: 0 = start, 1..length, length + 1 = finish). `card` is a
  * card in a zones view; `targets` are the cards (or empty slots) clicked after it, in
- * order (e.g. "this unit attacks that one", "this card goes to that lane").
+ * order (e.g. "this unit attacks that one", "this card goes to that lane"). `alike`: for `card` and
+ * each of the `targets`, the other cards that may be clicked instead, because they are alike in every
+ * way and only one of them is offered.
  */
 export interface MoveAnchors {
   from?: number;
   to?: number;
   card?: CardRef;
   targets?: CardRef[];
+  alike?: CardRef[][];
 }
 
 /** A piece (or token) on a board cell. */

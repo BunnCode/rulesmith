@@ -49,10 +49,10 @@ const isOpen = new WeakSet<Words>();
 
 interface Choice { blocks: Map<string, z.ZodType>; bare: string[]; own: boolean }
 /** Schemas that editors get once, under "$defs". `choice`: a place for one of several blocks. */
-const shared = new WeakMap<object, { name: string; choice?: () => Choice }>();
+const shared = new WeakMap<object, { name: string; schema: z.ZodType; choice?: () => Choice }>();
 
 function named<T extends z.ZodType>(name: string, schema: T, choice?: () => Choice): T {
-  shared.set(schema._zod.def, { name, choice });
+  shared.set(schema._zod.def, { name, schema, choice });
   return schema;
 }
 
@@ -538,7 +538,7 @@ function jsonSchema(schema: z.ZodType): any {
         if (!def || !c.path.length) return;
         const { description } = c.jsonSchema;
         for (const k of Object.keys(c.jsonSchema)) delete (c.jsonSchema as any)[k];
-        const make = () => (def.choice ? choices(def.name, def.choice()) : convert(c.zodSchema as unknown as z.ZodType));
+        const make = () => (def.choice ? choices(def.name, def.choice()) : convert(def.schema));
         Object.assign(c.jsonSchema, define(def.name, make), description && { description });
       },
     });

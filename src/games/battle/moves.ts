@@ -97,6 +97,15 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
   }
 }
 
+/** The line that this player may read about a move. */
+export function logText(b: Battle, s: BState, m: BMove, viewer: number): string {
+  const mover = m.k === "draw" ? drawer(s) : actorOf(s);
+  if (mover === viewer) return moveText(b, s, m);
+  // Players who could only pass aren't asked, so these would tell that there was something to answer or to defend with.
+  if (m.k === "pass" || m.k === "done") return "";
+  return m.k === "draw" ? `P${drawer(s) + 1} draws a card` : moveText(b, s, m);
+}
+
 /** Each target after its own " > ". */
 function targetTexts(b: Battle, s: BState, targets: Ref[], p: Player): string {
   let out = "";

@@ -1,10 +1,10 @@
 import type { CardFace, CardRef, GameView, MoveAnchors, PlayerId, ZonesView } from "../../core/game.js";
 import type { Battle } from "./compile.js";
-import { cardText, costText, numbersText } from "./english.js";
+import { cardText, costText, effectsText, numbersText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import { refText } from "./moves.js";
 import { playerOf, playerRef, UNKNOWN, type BMove, type BState, type Player, type Ref, type StackItem } from "./state.js";
-import { current, num } from "./values.js";
+import { current, num, othersLike } from "./values.js";
 
 /**
  * What is drawn for a state, and where its moves are clicked. Both go by `layout`, the cards and
@@ -112,10 +112,19 @@ export function viewsOf(b: Battle, rules: BattleRules) {
       }),
     }));
     const phase = s.turn === 0 ? "Before turn 1" : `Turn ${s.turn} · P${s.active + 1} · ${b.phases[s.phase]?.name ?? "end of turn"}`;
+    return { kind: "zones", zones, info: [phase, ...choiceInfo(s, viewer)] };
+  }
+
+  /** What is being chosen, for whoever may know that it is. */
+  function choiceInfo(s: BState, viewer?: PlayerId): string[] {
     const head = s.queue[0];
-    // Only the player who chooses is told: whether they are asked at all depends on their hand.
-    const choosing = head?.t === "defend" && (viewer === undefined || viewer === head.p);
-    return { kind: "zones", zones, info: [phase, ...(choosing ? ["Choose from left to right."] : [])] };
+    // Only the player who defends is told: whether they are asked at all depends on their hand.
+    if (head?.t === "defend" && (viewer === undefined || viewer === head.p)) return ["Choose from left to right."];
+    if (head?.t !== "target") return [];
+    const { script, f } = head.item, { targets, written } = b.scripts[script];
+    const which = targets.length > 1 ? `target ${f.targets.length + 1} of ${targets.length}` : "a target";
+    const source = f.self < 0 ? "a rule of the game" : refText(b, s, f.self, (viewer ?? f.you) as Player);
+    return [`${viewer === f.you ? "Choose" : `P${f.you + 1} chooses`} ${which} for ${source}: ${effectsText(rules, written)}.`];
   }
 
   function moveAnchors(s: BState, m: BMove): MoveAnchors {
@@ -133,7 +142,8 @@ export function viewsOf(b: Battle, rules: BattleRules) {
     if (path.some((ref, i) => ref === path[i - 1])) return {};
     const [card, ...rest] = path.map(place);
     if (!card || rest.includes(undefined)) return {};
-    return { card, ...(rest.length && { targets: rest as CardRef[] }) };
+    const alike = path.map((ref) => othersLike(b, s, ref).flatMap((r) => place(r) ?? []));
+    return { card, ...(rest.length && { targets: rest as CardRef[] }), ...(alike.some((refs) => refs.length) && { alike }) };
   }
 
   return { view, moveAnchors };

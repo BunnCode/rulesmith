@@ -13,7 +13,7 @@ import { Card, ErrorBox, Seg, SeatDot, useLoad, useTicker } from "../ui/common.j
 import { MoveList } from "../runs/GameViewer.js";
 import type { BotReply, BotRequest } from "./bot.worker.js";
 import {
-  choicesAt, cardKey, clickCell, clickModel, clickOnCard, current, moveByText, playMove, startLine, undoLine,
+  askedInSecret, choicesAt, cardKey, clickCell, clickModel, clickOnCard, current, logOf, moveByText, playMove, startLine, undoLine,
   type Choice, type Line,
 } from "./session.js";
 
@@ -157,6 +157,11 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   const getWorker = () => (workerRef.current ??= new Worker(new URL("./bot.worker.ts", import.meta.url), { type: "module" }));
   useEffect(() => () => workerRef.current?.terminate(), []);
 
+  const hidden = !!game.observe && !showAll && humans.length > 0 && !outcome;
+  const lastHuman = [...line.actors].reverse().find((a) => humanSet.has(a));
+  const viewer = hidden ? (humanToAct ? (actor as number) : (lastHuman ?? humans[0])) : undefined;
+  const secret = useMemo(() => askedInSecret(game, s, viewer), [line, viewer]);
+
   useEffect(() => {
     if (typeof actor !== "number" || seats[actor] === HUMAN || paused || seatErrors[actor]) return;
     const spec = seats[actor], seat = actor, id = ++reqId.current, since = performance.now();
@@ -171,7 +176,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
       timer = window.setTimeout(() => {
         setThinking(null);
         setLine((l) => (l === line ? playMove(l, game, moveByText(game, current(l), r.move), seed) : l));
-      }, Math.max(0, SPEED[speed] - (performance.now() - since)));
+      }, secret ? 0 : Math.max(0, SPEED[speed] - (performance.now() - since)));
     };
     w.addEventListener("message", onMessage);
     w.postMessage({ id, family, rules, moves: line.texts, spec, seat, seed } satisfies BotRequest);
@@ -185,9 +190,6 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   }, [line, seats.join(","), paused, speed]);
 
   // ---- people -------------------------------------------------------------------------
-  const hidden = !!game.observe && !showAll && humans.length > 0 && !outcome;
-  const lastHuman = [...line.actors].reverse().find((a) => humanSet.has(a));
-  const viewer = hidden ? (humanToAct ? (actor as number) : (lastHuman ?? humans[0])) : undefined;
   const cover = hidden && humans.length > 1 && humanToAct && revealed !== actor;
   const choices = useMemo(() => (humanToAct ? choicesAt(game, s) : []), [line, humanToAct]);
   const model = clickModel(choices, selected, picked);
@@ -256,14 +258,13 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
 
   useTicker(200, thinking !== null);
   const evalNow = showEval && game.evaluate && (!game.observe || showAll) && !outcome ? game.evaluate(s) : null;
-  // Chance outcomes in hidden-information games are deals and draws: they would show
-  // everyone's cards, so the log hides them while cards are hidden.
-  const logTexts = useMemo(() => (hidden ? line.texts.map((t, i) => (line.actors[i] < 0 ? "(hidden)" : t)) : line.texts), [line, hidden]);
+  const log = useMemo(() => logOf(line, game, viewer), [line, viewer]);
   const shown = filter ? choices.filter((c) => c.text.toLowerCase().includes(filter.toLowerCase())) : choices;
 
   let status: string;
   if (outcome) status = `Game over · ${outcomeText(outcome, game)} (${outcome.reason})`;
   else if (botError) status = "Stopped: a bot failed";
+  else if (secret && !paused) status = "…";
   else if (thinking) status = `${seatLabel(thinking.seat)} (${thinking.spec}) is thinking… ${((performance.now() - thinking.since) / 1000).toFixed(1)} s`;
   else if (humanToAct) status = `${seatLabel(actor as number)} to move${humans.length === 1 ? " (you)" : ""}`;
   else if (paused) status = "Paused";
@@ -317,7 +318,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
           </div>
           <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
             <div className={`status-line${outcome ? " over" : ""}`}>
-              {typeof actor === "number" && !outcome && <><SeatDot p={actor} /> </>}{status}
+              {typeof actor === "number" && !outcome && !secret && <><SeatDot p={actor} /> </>}{status}
               {outcome && <div className="muted small" style={{ fontWeight: 400 }}>scores {outcome.scores.join(" · ")} · {line.texts.length} plies · {undos} undo{undos === 1 ? "" : "s"}</div>}
             </div>
             {botError && <div className="errors">{botError} <button className="link" onClick={() => { setBotError(null); setPaused(false); }}>retry</button></div>}
@@ -354,7 +355,9 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
             )}
             <div>
               <h3 className="sub-h">Moves</h3>
-              <MoveList moves={logTexts} actors={line.actors} cur={line.texts.length} />
+              {cover && game.logText
+                ? <p className="muted small">Shown together with the cards.</p>
+                : <MoveList moves={log.texts} actors={log.actors} cur={log.texts.length} />}
             </div>
           </div>
         </div>

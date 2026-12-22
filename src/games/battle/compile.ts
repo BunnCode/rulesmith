@@ -43,6 +43,8 @@ export interface Script {
   effects: number[];
   /** What the player chooses for it beforehand. */
   targets: PickDef[];
+  /** The effects as the rules have them, to be read out. */
+  written: any[];
 }
 
 export interface CardDef {
@@ -170,7 +172,7 @@ export function compileBattle(rules: BattleRules): Battle {
   };
   const script = (list: any[]): number => {
     const targets: PickDef[] = [], c = compilerFor(targets);
-    return scripts.push({ effects: list.map((node) => effects.push(compiled("effect", node, c)) - 1), targets }) - 1;
+    return scripts.push({ effects: list.map((node) => effects.push(compiled("effect", node, c)) - 1), targets, written: list }) - 1;
   };
   const trigger = (a: any): TriggerDef => ({ events: [a.when].flat(), firstEachTurn: a.limit === "firstEachTurn", script: script(a.do) });
   const standing = (a: any): StandingDef => ({ each: compileFilter(a.asSoonAs.each), script: script(a.do) });

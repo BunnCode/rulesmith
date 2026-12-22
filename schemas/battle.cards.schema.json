@@ -503,7 +503,14 @@
       "description": "When this happens, do that. A list means any of these events"
     },
     "event": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "enters",
+        "dies",
+        "attacks",
+        "hits",
+        "emptyDraw"
+      ]
     },
     "ability.pay": {
       "type": "object",

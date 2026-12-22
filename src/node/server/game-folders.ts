@@ -27,8 +27,13 @@ const SaveSchema = z.strictObject({ files: Files, base: Files.nullable() });
 /** Windows takes "Name" and "name." for the folder of "name". */
 export const isBuiltIn = (name: string): boolean => Object.hasOwn(TEMPLATES, name.toLowerCase().replace(/\.+$/, ""));
 
-function checkGameName(name: string): void {
+function checkDots(name: string): void {
   if (name.startsWith(".") || name.endsWith(".")) throw new HttpError(400, `invalid name "${name}": it can't start or end with a dot`);
+}
+
+/** What a game may be saved as. */
+export function checkGameName(name: string): void {
+  checkDots(name);
   // "x.json" would be taken for the file of a game "x".
   if (name.toLowerCase().endsWith(".json")) throw new HttpError(400, `invalid name "${name}": a game's name can't end in .json`);
 }
@@ -122,7 +127,6 @@ export function saveFolder(root: string, name: string, body: unknown): { name: s
     const to = files.find((f) => f.path.toLowerCase() === from.toLowerCase())?.path;
     return to ? [[from, to] as const] : [];
   }));
-  if (!oneFile) mkdirSync(dir, { recursive: true });
   replaceFiles(writes.map((w) => ({ ...w, target: at(w.path) })), removed.filter((p) => !renamed.has(p)).map((p) => ({ path: p, target: at(p) })),
     [...renamed].map(([from, to]) => ({ path: from, from: at(from), target: at(to) })));
   return { name, files: read() };
@@ -141,7 +145,7 @@ function replaceFiles(
   removes: { path: string; target: string }[],
   renames: { path: string; from: string; target: string }[],
 ): void {
-  const done: string[] = [];
+  const done: string[] = [], made: string[] = [];
   let path = "";
   try {
     for (const change of [...writes, ...removes]) {
@@ -150,7 +154,7 @@ function replaceFiles(
     }
     for (const w of writes) {
       path = w.path;
-      mkdirSync(dirname(w.target), { recursive: true });
+      made.push(...makeFolder(dirname(w.target)));
       writeFileSync(temporary(w.target), w.text);
     }
     for (const r of renames) {
@@ -169,16 +173,25 @@ function replaceFiles(
       done.push(r.path);
     }
   } catch (e) {
+    for (const w of writes) rmSync(temporary(w.target), { force: true });
+    // An empty folder would stand in the way of saving a new game again.
+    if (!done.length) for (const folder of made.reverse()) rmdirSync(folder);
     const left = done.length ? `only these were changed: ${done.join(", ")}. Reload the game before you save again` : "nothing was changed";
     throw new HttpError(500, `the game could not be saved (${(e as NodeJS.ErrnoException).code} at ${path}); ${left}.`);
-  } finally {
-    for (const w of writes) rmSync(temporary(w.target), { force: true });
   }
+}
+
+/** Makes a folder and those around it that are missing; gives the ones it made, the outermost first. */
+function makeFolder(path: string): string[] {
+  if (isFolder(path)) return [];
+  const around = makeFolder(dirname(path));
+  mkdirSync(path);
+  return [...around, path];
 }
 
 /** Delete a game's folder, unless it holds anything that isn't the game's (a repository, notes…). */
 export function deleteFolder(root: string, name: string): void {
-  checkGameName(name);
+  checkDots(name);
   if (isBuiltIn(name)) throw new HttpError(409, `"${name}" is a built-in preset and can't be deleted`);
   const dir = join(root, "rulesets", "battle", name);
   const files: string[] = [], folders: string[] = [];

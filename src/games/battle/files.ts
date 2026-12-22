@@ -130,6 +130,45 @@ function read(tokens: Token[]): unknown {
   return result;
 }
 
+/**
+ * Finds lines in a text: that of the value at a path, or of the nearest thing around it that is there.
+ * In a text that can't be read, always 1.
+ */
+export function lineFinder(text: string): (path: (string | number)[]) => number {
+  if (!("value" in parseText(text))) return () => 1;
+  const tokens = tokensOf(text.replace(/^\uFEFF/, ""));
+  /** The place after the value that starts here. */
+  const after = (at: number): number => {
+    let depth = 0;
+    do {
+      if (/^[{[]$/.test(tokens[at].text)) depth++;
+      else if (/^[}\]]$/.test(tokens[at].text)) depth--;
+      at++;
+    } while (depth);
+    return at;
+  };
+  return (path) => {
+    let at = 0, { line } = tokens[0];
+    for (const key of path) {
+      const list = tokens[at].text === "[";
+      if (!list && tokens[at].text !== "{") return line;
+      let found = 0, next = at + 1;
+      for (let i = 0; !found && !/^[}\]]$/.test(tokens[next].text); i++) {
+        const value = list ? next : next + 2;                                    // after the name and ":"
+        if (list ? i === key : JSON.parse(tokens[next].text) === key) found = value;
+        else {
+          next = after(value);
+          if (tokens[next].text === ",") next++;
+        }
+      }
+      if (!found) return line;
+      line = tokens[next].line;
+      at = found;
+    }
+    return line;
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Merging
 

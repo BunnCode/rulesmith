@@ -440,7 +440,7 @@ function ValueRow({ family, v, first, knobs, knobByKey, errors, onChange, onUp }
           return (
             <div key={pathKey(path)} className="row-gap">
               <code className="small" title={k?.schema.description}>{pathKey(path)}</code> =
-              {k && value !== null ? <ValueInput schema={k.schema} value={value} onChange={(nv) => setLeaf(path, nv)} />
+              {k && value !== null ? <ValueInput schema={k.schema} root={k.root} value={value} onChange={(nv) => setLeaf(path, nv)} />
                 : <div style={{ minWidth: 200 }}><JsonInput value={value} onChange={(nv) => setLeaf(path, nv)} rows={1} /></div>}
               <button className="btn small" onClick={() => removeLeaf(path)} title="remove this change">✕</button>
             </div>

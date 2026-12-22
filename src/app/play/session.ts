@@ -73,6 +73,26 @@ export function undoLine(l: Line, humans: ReadonlySet<number>): Line | null {
   return null;
 }
 
+/**
+ * The moves so far as `viewer` may read them (undefined = everything). Moves they mustn't notice are left
+ * out. In games without a `logText` of their own, deals and draws are hidden.
+ */
+export function logOf(l: Line, game: AnyGame, viewer: number | undefined): { texts: string[]; actors: number[] } {
+  if (viewer === undefined) return l;
+  const lines = l.texts.map((text, i) => ({
+    actor: l.actors[i],
+    text: game.logText ? game.logText(l.states[i], l.played[i], viewer) : l.actors[i] < 0 ? "(hidden)" : text,
+  })).filter((x) => x.text !== "");
+  return { texts: lines.map((x) => x.text), actors: lines.map((x) => x.actor) };
+}
+
+/** Whether somebody else is deciding something that `viewer` mustn't notice they were asked. */
+export function askedInSecret(game: AnyGame, s: unknown, viewer: number | undefined): boolean {
+  const actor = game.actor(s);
+  return viewer !== undefined && !!game.logText && typeof actor === "number" && actor !== viewer
+    && game.legalMoves(s).some((m) => game.logText!(s, m, viewer) === "");
+}
+
 /** Each legal move with its text and where it touches the board. */
 export interface Choice { move: unknown; text: string; anchors: MoveAnchors }
 
@@ -95,7 +115,7 @@ export function clickModel(choices: Choice[], selected: number | null, picked: C
   if (picked.length) for (const k of clickCards(choices, picked).next) cardTargets.add(k);
   for (const c of choices) {
     const a = c.anchors;
-    if (a.card) cardTargets.add(cardKey(a.card));
+    if (a.card) for (const ref of cardsFor(a, 0)) cardTargets.add(cardKey(ref));
     else if (a.from !== undefined) clickable.add(a.from);
     else if (a.to !== undefined) clickable.add(a.to);
     else unanchored.push(c);
@@ -132,14 +152,23 @@ const sameCard = (x: CardRef, y: CardRef) => x.zone === y.zone && x.index === y.
 /** The cards a move is played by clicking, in order: its card, then its targets. */
 export const cardPath = (a: MoveAnchors): CardRef[] => (a.card ? [a.card, ...(a.targets ?? [])] : []);
 
+/** The cards that may be clicked for step `i` of a move's path: its own, and those that are alike. */
+const cardsFor = (a: MoveAnchors, i: number): CardRef[] => [cardPath(a)[i], ...(a.alike?.[i] ?? [])];
+
+/** Whether these clicks start the move's path, or that of the same move with cards that are alike: then different cards must stand for different ones. */
+function startsPath(a: MoveAnchors, picked: CardRef[]): boolean {
+  const path = cardPath(a);
+  return path.length >= picked.length && picked.every((p, i) =>
+    cardsFor(a, i).some((ref) => sameCard(ref, p)) && picked.slice(0, i).every((q, j) => sameCard(p, q) === sameCard(path[i], path[j])));
+}
+
 /** Moves whose card path starts with `picked`: the ones it completes, and the cards ("zone:index") that continue it. */
 export function clickCards(choices: Choice[], picked: CardRef[]): { complete: Choice[]; next: Set<string> } {
   const complete: Choice[] = [], next = new Set<string>();
   for (const c of choices) {
-    const path = cardPath(c.anchors);
-    if (path.length < picked.length || !picked.every((p, i) => sameCard(p, path[i]))) continue;
-    if (path.length === picked.length) complete.push(c);
-    else next.add(cardKey(path[picked.length]));
+    if (!startsPath(c.anchors, picked)) continue;
+    if (cardPath(c.anchors).length === picked.length) complete.push(c);
+    else for (const ref of cardsFor(c.anchors, picked.length)) if (startsPath(c.anchors, [...picked, ref])) next.add(cardKey(ref));
   }
   return { complete, next };
 }

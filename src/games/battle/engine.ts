@@ -5,7 +5,7 @@ import { compileBattle, type Battle, type PhaseDef, type StandingDef, type Trigg
 import { estimate } from "./estimate.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
-import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, moveText } from "./moves.js";
+import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logText, moveText } from "./moves.js";
 import { pay } from "./pay.js";
 import {
   change, copy, counted, discard, emptyState, frame, newCard, playerOf, playerRef, putInHand, putOnTable, queueDraws, takeFromHand,
@@ -44,6 +44,7 @@ export function createBattle(rules: BattleRules): BattleGame {
     evaluate: (s) => estimate(b, s),
     search: { rollout: 2, explore: 0.18 },                                       // a move changes the estimate by hundredths: more would drown that
     moveToString: (s, m) => moveText(b, s, m),
+    logText: (s, m, viewer) => logText(b, s, m, viewer),
     ...viewsOf(b, rules),
   };
 }

@@ -417,11 +417,27 @@ describe("app server: game folders, what could go wrong", () => {
     expect((await call("GET", "/api/rulesets/battle/odd")).body.problems).toEqual([
       expect.objectContaining({ place: "cards/my cards.json", message: expect.stringContaining("can't be saved") })]);
     expect((await save("mine.json", files)).status).toBe(400);
+    const { rules } = (await call("GET", "/api/rulesets/battle/ember-arena")).body;
+    expect((await call("PUT", "/api/rulesets/battle/mine.json", rules)).status).toBe(400);
+    expect(existsSync(dir("mine.json.json"))).toBe(false);
     mkdirSync(dir("hand.json"));
     const list: any[] = (await call("GET", "/api/library")).body.rulesets.filter((r: any) => r.family === "battle");
     expect(list.filter((r) => r.name === "hand")).toEqual([]);
     expect((await call("GET", "/api/rulesets/battle/hand")).status).toBe(404);
     rmSync(dir("odd"), { recursive: true });
-    rmSync(dir("hand.json"), { recursive: true });
+    // A folder that was made by hand under such a name is listed, so it can be deleted, too.
+    writeFileSync(dir("hand.json/rules.json"), "{}\n");
+    expect((await call("DELETE", "/api/rulesets/battle/hand.json")).status).toBe(200);
+    expect(existsSync(dir("hand.json"))).toBe(false);
+  });
+
+  it("leaves nothing behind when a new game can't be saved, so that the next try can work", async () => {
+    // Windows and Linux allow no file name as long as this one, so writing it fails.
+    const long = sorted([...files, { path: `scenarios/${"x".repeat(300)}.json`, text: '{ "name": "x", "moves": [] }' }]);
+    const failed = await save("fresh", long);
+    expect([failed.status, failed.body.error]).toEqual([500, expect.stringContaining("nothing was changed")]);
+    expect(existsSync(dir("fresh"))).toBe(false);
+    expect((await save("fresh", files)).status).toBe(200);
+    rmSync(dir("fresh"), { recursive: true });
   });
 });

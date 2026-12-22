@@ -189,6 +189,9 @@ it.each<[string[], object]>([
   [["cards › Ash Guard › cost: a card is played from the hand, where it can't be tapped"], { cards: { "Ash Guard": { cost: { tap: "this" } } } }],
   [['cards › Coal Hatchling › ability 1 › effect 1: "Fire Dart" can\'t come into play: cards of type "trick" go to the discard pile'], { cards: { "Coal Hatchling": { abilities: [{ when: "dies", do: [{ create: "Fire Dart" }] }] } } }],
   [['cards › Warm Hearth › effect 1: "Warm Hearth" can\'t come into play: cards of type "trick" go to the discard pile'], { cards: { "Warm Hearth": { do: [{ create: "Warm Hearth" }] } } }],
+  [['cards › Ash Guard: the keyword "swift" is here twice'], { cards: { "Ash Guard": { keywords: ["swift", "swift"] } } }],
+  [['cards › Ash Guard › ability 1: "it" is what an effect dealt with, and this ability has no effects; "this" means the card itself'], { cards: { "Ash Guard": { abilities: [{ always: true, give: { power: 1 }, to: "it" }] } } }],
+  [['keywords › swift: "it" is what an effect dealt with, and this ability has no effects; "this" means the card itself'], { keywords: { swift: { when: null, limit: null, do: null, while: { you: { life: 1 } }, give: { power: 1 }, to: ["this", "it"] } } }],
   [[], { gameRules: [{ when: "emptyDraw", do: [{ damage: 1, to: { target: "any" } }] }], cards: { "Ash Guard": { abilities: [{ pay: { tap: "this" }, do: [{ create: "Ember" }] }] } } }],
 ])("refuses what could never be played: %j", (messages, patch) => {
   expect(problems(mergePatch(ember(), patch))).toEqual(messages);

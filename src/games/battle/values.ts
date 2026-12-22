@@ -84,9 +84,11 @@ export const optionsOf = ({ block, node }: PickDef, f: Frame, s: BState, b: Batt
 
 /** What picks mean as an effect happens: each card or player once. */
 export function refsOf(picks: PickDef[], f: Frame, s: BState, b: Battle): Ref[] {
-  const meant = (pick: PickDef) => (pick.slot === undefined ? optionsOf(pick, f, s, b) : f.targets[pick.slot]);
-  return picks.length === 1 ? meant(picks[0]) : [...new Set(picks.flatMap(meant))];
+  return picks.length === 1 ? meantBy(picks[0], f, s, b) : [...new Set(picks.flatMap((pick) => meantBy(pick, f, s, b)))];
 }
+
+const meantBy = (pick: PickDef, f: Frame, s: BState, b: Battle): Ref[] =>
+  (pick.slot === undefined ? optionsOf(pick, f, s, b) : f.targets[pick.slot]);
 
 // ---------------------------------------------------------------------------------------------
 // Changes
@@ -176,15 +178,17 @@ function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
   }
   const added = now.added.slice();
   for (const { you, def, selves } of groups) {
+    const having: boolean[] = [];
+    for (const ref of selves) having[ref] = true;
     // Each card counts once for each source: for the others if any filter fits it, for itself if one that fits doesn't leave it out.
-    const having = new Set(selves), itself = new Set(def.self ? selves : []), reached = new Set<Ref>();
-    for (const filter of def.each) for (const ref of cardsLike(b, s, filter, you).refs) {
-      reached.add(ref);
-      if (!filter.other && having.has(ref)) itself.add(ref);
-    }
-    for (const ref of new Set([...reached, ...itself])) {
-      const others = reached.has(ref) ? selves.length - (having.has(ref) ? 1 : 0) : 0;
-      add(added, ref, def.change, others + (itself.has(ref) ? 1 : 0));
+    for (const ref of def.each.length ? inPlay(s) : selves) {
+      let others = false, itself = def.self;
+      for (const filter of def.each) if (cardsLike(b, s, filter, you).has[ref]) {
+        others = true;
+        if (!filter.other) itself = true;
+      }
+      const times = (others ? selves.length - (having[ref] ? 1 : 0) : 0) + (itself && having[ref] ? 1 : 0);
+      if (times) add(added, ref, def.change, times);
     }
   }
   now.added = added;

@@ -187,23 +187,26 @@ class Doing implements Run {
   }
 
   emit(event: string, who: Ref, more: { amount?: number; other?: Ref } = {}): void {
-    const { b, s } = this;
+    const { b, s } = this, about = { that: more.other ?? who, n: more.amount ?? 0 };
     s._now = undefined;
-    const setOff = (rules: TriggerDef[], you: Player, self: Ref, order: number) => {
-      const f = { ...frame(you, self), that: more.other ?? who, n: more.amount ?? 0 };
-      for (const { events, firstEachTurn, script } of rules) {
-        if (!events.includes(event) || (firstEachTurn && s.happened.some((h) => events.includes(h.event) && isOwn(h.who, f)))) continue;
-        s.triggers = [...s.triggers, { script, order, f }];
-      }
-    };
     // A card's event sets off its own abilities; a player's event those of their cards, and the rules of the game.
-    if (who < 0) setOff(b.triggers, playerOf(who), who, 0);
+    if (who < 0) this.setOff(b.triggers, event, { ...frame(playerOf(who), who), ...about }, 0);
     for (const ref of who < 0 ? inPlayOf(s, playerOf(who)) : [who]) {
       const { owner, order } = s.cards[ref]!;
-      for (const { triggers } of abilitiesOf(b, s, ref)) setOff(triggers, owner, ref, order);
+      for (const { triggers } of abilitiesOf(b, s, ref)) {
+        if (triggers.length) this.setOff(triggers, event, { ...frame(owner, ref), ...about }, order);
+      }
     }
     s.happened = [...s.happened, { event, who }];
     s._now = undefined;                                                          // conditions may ask for what has happened
+  }
+
+  private setOff(rules: TriggerDef[], event: string, f: Frame, order: number): void {
+    const { s } = this;
+    for (const { events, firstEachTurn, script } of rules) {
+      if (!events.includes(event) || (firstEachTurn && s.happened.some((h) => events.includes(h.event) && isOwn(h.who, f)))) continue;
+      s.triggers = [...s.triggers, { script, order, f }];
+    }
   }
 
   next(effects: number[], f: Partial<Frame> = {}): void {

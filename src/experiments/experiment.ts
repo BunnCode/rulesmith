@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { agentFromSpec } from "../agents/agents.js";
+import { mergePatch } from "../core/patch.js";
 import { getFamily, parseRules, resolveRules } from "../games/registry.js";
 import { METRIC_BY_ID, METRICS } from "../analysis/metrics.js";
+
+export { mergePatch };
 
 /**
  * Declarative experiments: a base ruleset + axes of variation, all plain JSON, so they
@@ -196,18 +199,6 @@ export interface Variant {
   name: string;
   labels: Record<string, string>;
   rules: any;
-}
-
-/** JSON merge patch (RFC 7386). Never mutates its inputs. */
-export function mergePatch(target: unknown, patch: unknown): unknown {
-  if (patch === null || typeof patch !== "object" || Array.isArray(patch)) return patch;
-  const out: Record<string, unknown> =
-    target !== null && typeof target === "object" && !Array.isArray(target) ? { ...(target as object) } : {};
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === null) delete out[k];
-    else out[k] = mergePatch(out[k], v);
-  }
-  return out;
 }
 
 export function valueOps(v: AxisValue): Op[] {

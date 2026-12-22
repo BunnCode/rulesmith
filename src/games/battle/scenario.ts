@@ -1,6 +1,6 @@
 import { sampleChance } from "../../core/game.js";
 import { deriveSeed, keyedStreams } from "../../core/rng.js";
-import { checkScenario } from "./check.js";
+import { checkScenario, issueText } from "./check.js";
 import { settle, type BattleGame } from "./engine.js";
 import type { Scenario } from "./format.js";
 import { refText } from "./moves.js";
@@ -55,7 +55,7 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
 
 /** Plays a scenario and says what went wrong; [] if it passed. */
 export function runScenario(game: BattleGame, scenario: Scenario): string[] {
-  const wrong = checkScenario(game.rules, scenario);
+  const wrong = checkScenario(game.rules, scenario).map(issueText);
   if (wrong.length) return wrong;
   let where = "start";
   try {

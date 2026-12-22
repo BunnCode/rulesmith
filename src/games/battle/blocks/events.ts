@@ -1,30 +1,95 @@
 import { z } from "zod";
 import type { Block, Teller } from "./block.js";
+import type { Example } from "./example.js";
 
 /**
  * `say` gets the word where the event sets an ability off ("this dies"), and the condition
  * `{ happened, who }` where it asks about this turn ("this has died this turn"). Without `who`, a
  * card event means this card.
  */
-const event = (word: string, text: string, now: string, past: (who?: "you" | "opponent") => string): Block => ({
-  group: "event", word, alone: true, text, value: () => z.literal(word),
+const event = (word: string, text: string, now: string, past: (who?: "you" | "opponent") => string, example: Example): Block => ({
+  group: "event", word, alone: true, text, examples: [example], value: () => z.literal(word),
   say: (node) => (typeof node === "string" ? now : `${past(node.who)} this turn`),
 });
 
-const card = (word: string, text: string, done: string) => event(word, text, `this ${word}`, (who) =>
-  `${who === "you" ? "one of your cards" : who === "opponent" ? "one of the opponent's cards" : "this"} has ${done}`);
+const card = (word: string, text: string, done: string, example: Example) => event(word, text, `this ${word}`, (who) =>
+  `${who === "you" ? "one of your cards" : who === "opponent" ? "one of the opponent's cards" : "this"} has ${done}`, example);
 
 const cardEvents: Block[] = [
-  card("enters", "This comes into play", "entered"),
-  card("dies", "This is destroyed", "died"),
-  card("attacks", "This attacks", "attacked"),
-  card("hits", "This card's attack does damage to what it attacked", "hit"),
+  card("enters", "This comes into play", "entered", {
+    card: { type: "figure", cost: { coin: 2 }, power: 1, health: 2, abilities: [{ when: "enters", do: [{ gainLife: 2 }] }] },
+    reads: "When this enters, gain 2 life.",
+    scenarios: [
+      {
+        name: "Played", start: { you: { coin: 2, hand: ["Example"] } },
+        moves: ["play Example"], expect: { you: { life: 22, table: ["Example"] } },
+      },
+      {
+        name: "Another card", start: { you: { coin: 1, hand: ["Scout"], table: ["Example"] } },
+        moves: ["play Scout"], expect: { you: { life: 20 } },
+      },
+    ],
+  }),
+  card("dies", "This is destroyed", "died", {
+    card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "dies", do: [{ create: "Helper" }] }] },
+    reads: "When this dies, create a Helper.",
+    scenarios: [
+      {
+        name: "Attacked and destroyed", start: { turn: 2, you: { table: ["Example"] }, opponent: { table: ["Scout"] } },
+        moves: ["attack with Scout > P1 Example"], expect: { you: { table: ["Helper"], discard: ["Example"] } },
+      },
+      {
+        name: "Another card dies", start: { turn: 2, you: { table: ["Example", "Scout"] }, opponent: { table: ["Scout"] } },
+        moves: ["attack with Scout > P1 Scout"], expect: { you: { table: ["Example"] } },
+      },
+    ],
+  }),
+  card("attacks", "This attacks", "attacked", {
+    card: { type: "figure", cost: { coin: 3 }, power: 2, health: 2, abilities: [{ when: "attacks", do: [{ damage: 1, to: "opponent" }] }] },
+    reads: "When this attacks, deal 1 damage to the opponent.",
+    scenarios: [{
+      name: "Even if the attack is held back", start: { you: { table: ["Example"] }, opponent: { hand: ["Shelter"] } },
+      moves: ["attack with Example", "defend with Shelter"], expect: { opponent: { life: 19 } },
+    }],
+  }),
+  card("hits", "This card's attack does damage to what it attacked", "hit", {
+    card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "hits", do: [{ draw: 1 }] }] },
+    reads: "When this hits, draw a card.",
+    scenarios: [
+      {
+        name: "A player", start: { you: { table: ["Example"] } },
+        moves: ["attack with Example"], expect: { you: { hand: 1 }, opponent: { life: 18 } },
+      },
+      {
+        name: "A figure", start: { you: { table: ["Example"] }, opponent: { table: ["Boulder"] } },
+        moves: ["attack with Example > P2 Boulder"], expect: { you: { hand: 1 } },
+      },
+      {
+        name: "Not if the attack is held back", start: { you: { table: ["Example"] }, opponent: { hand: ["Shelter"] } },
+        moves: ["attack with Example", "defend with Shelter"], expect: { you: { hand: 0 }, opponent: { life: 20 } },
+      },
+    ],
+  }),
 ];
 
 export const events: Block[] = [
   ...cardEvents,
   event("emptyDraw", "You should draw a card, but your deck is empty", "you should draw from an empty deck",
-    (who) => `${who === "opponent" ? "the opponent has" : "you have"} had to draw from an empty deck`),
+    (who) => `${who === "opponent" ? "the opponent has" : "you have"} had to draw from an empty deck`, {
+      card: { type: "figure", cost: { coin: 3 }, power: 2, health: 3, abilities: [{ when: "emptyDraw", do: [{ gainLife: 3 }] }] },
+      reads: "When you should draw from an empty deck, gain 3 life.",
+      rules: { loses: [{ you: { life: { atMost: 0 } } }] },                    // an empty deck isn't the end here
+      scenarios: [
+        {
+          name: "Your deck is empty", start: { you: { table: ["Example"], deck: [] } },
+          moves: ["end turn", "end turn"], expect: { you: { life: 23, hand: 0 } },
+        },
+        {
+          name: "The opponent's is", start: { you: { table: ["Example"] }, opponent: { deck: [] } },
+          moves: ["end turn"], expect: { you: { life: 20 }, opponent: { life: 20 } },
+        },
+      ],
+    }),
 ];
 
 /** Whether it happens to a card, not to a player. */

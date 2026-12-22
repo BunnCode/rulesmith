@@ -1,6 +1,9 @@
-import { blockOf, blocksOf, type Group, type Teller } from "./blocks/block.js";
+import { z } from "zod";
+import { blockOf, blocksOf, type Block, type Group, type Teller } from "./blocks/block.js";
+import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
-import type { BattleRules, CardRules } from "./format.js";
+import { layOut } from "./files.js";
+import { wordsOf, type BattleRules, type CardRules, type Words } from "./format.js";
 
 /**
  * Cards as sentences. This is how a designer who doesn't program sees whether a card does what they
@@ -94,4 +97,63 @@ export function readCard(rules: BattleRules, name: string): string {
     ...(card.do?.length ? [sentence(t.effects(card.do))] : []),
     ...(card.simplified ? [sentence(`Simplified: ${card.simplified}`)] : []),
   ].join(" ");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The help page
+
+/** The groups in the order of the page, and where their blocks stand. */
+const GROUPS: [group: Group, title: string, where: string][] = [
+  ["ability", "Abilities", "What a card can do, beside being played: in the `abilities` of a card, and in `keywords`. The `gameRules` use `when` and `asSoonAs`."],
+  ["effect", "Effects", "What happens: in every `do`, one after another."],
+  ["event", "Events", "What can set an ability off: after `when`. A condition can ask for it, too: after `happened`."],
+  ["change", "Changes", "How a card is different: in `give`. Several can stand side by side."],
+  ["condition", "Conditions", "What can be true or not: after `while`, and in `loses`."],
+  ["cost", "Costs", "What has to be paid: in the `cost` of a card, and after `pay`. All parts that stand side by side are paid."],
+  ["pick", "Picks", "Who or what is meant: after `to`, `destroy` and `ready`. A list means all of them."],
+];
+
+const INTRO = `# The building blocks of a card battle
+
+*This page is made from the tool itself: \`npm run blocks\` writes it, so changes made by hand are lost.*
+
+Cards, keywords and the rules of a game are written with the words on this page. Below each word is what it means, what can stand beside it, and a card that uses it, with the sentence that the tool reads from that card. Every example is also a test, so it works as shown.
+
+The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. If a figure is **tireless**, it becomes ready again the first time it attacks each turn.`;
+
+const json = (value: unknown, path = "") => `\`\`\`json\n${layOut(path, value)}\`\`\``;
+
+/** What can stand beside a block's word: "- `until` (can be left out; `"endOfTurn"`): when it is over". */
+function fieldLine([name, field]: [string, z.ZodType]): string {
+  const inner = field instanceof z.ZodOptional ? field.unwrap() : field;
+  const notes = [
+    field instanceof z.ZodOptional && "can be left out",
+    inner instanceof z.ZodEnum && inner.options.map((o) => `\`"${o}"\``).join(" or "),
+  ].filter(Boolean).join("; ");
+  return `- \`${name}\`${notes && ` (${notes})`}: ${field.description}`;
+}
+
+function exampleText(e: Example): string {
+  return [
+    json({ ...e.cards, Example: e.card }, "cards/example.json"),
+    ...(e.rules ? [`This example changes the rules:\n\n${json(e.rules)}`] : []),
+    `> ${readCard(exampleGame(e).rules, "Example")}`,
+  ].join("\n\n");
+}
+
+function blockText(b: Block, w: Words): string {
+  const fields = Object.entries(b.fields?.(w) ?? {});
+  return [
+    `### ${b.own ? b.word : `\`${b.word}\``}`,
+    `${b.text}.`,
+    ...(fields.length ? [`Beside it:\n\n${fields.map(fieldLine).join("\n")}`] : []),
+    ...b.examples.map(exampleText),
+  ].join("\n\n");
+}
+
+/** `docs/battle-blocks.md`: every block with its examples, for people who design games. */
+export function blocksPage(): string {
+  const words = wordsOf(EXAMPLE_RULES);
+  const groups = GROUPS.map(([group, title, where]) => [`## ${title}`, where, ...blocksOf(group).map((b) => blockText(b, words))].join("\n\n"));
+  return `${[INTRO, ...groups].join("\n\n")}\n`;
 }

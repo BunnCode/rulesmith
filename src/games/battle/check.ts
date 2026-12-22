@@ -60,8 +60,10 @@ function perFile(m: Mistake, origin?: Origin): Mistake[] {
 const definedIn = (file: string): string[] =>
   file.startsWith("cards/") ? ["cards"] : file.startsWith("decks/") ? ["decks"] : file === "rules.json" ? ["types", "resources", "keywords", "verbs"] : [];
 
+const lostSections = (origin?: Origin) => new Set([...(origin?.unread ?? []).flatMap(definedIn), ...(origin?.lost ?? [])]);
+
 export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRules | null; problems: Issue[]; warnings: Issue[] } {
-  const unread = origin?.unread ?? [], lost = new Set([...unread.flatMap(definedIn), ...(origin?.lost ?? [])]);
+  const unread = origin?.unread ?? [], lost = lostSections(origin);
   const parsed = BattleSchema.safeParse(raw);
   const mistakes = (parsed.error?.issues ?? []).map((i) => ({ ...(i as unknown as { params: Mistake }).params, path: i.path as Path }));
   const problems = mistakes.flatMap((mistake) => perFile(mistake, origin)).flatMap((m) => {
@@ -74,11 +76,15 @@ export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRule
   return { battle, problems, warnings: battle ? warningsOf(battle, origin) : [] };
 }
 
-/** Everything wrong with a scenario for this game, before it is played. */
-export function checkScenario(rules: BattleRules, scenario: unknown): string[] {
-  return scenarioMistakes(rules, scenario).map((m) => {
+/**
+ * Everything wrong with a scenario for this game, before it is played. The ruleset may have problems, too:
+ * a word is not called unknown if what should define it is missing or couldn't be read.
+ */
+export function checkScenario(rules: BattleRules, scenario: unknown, origin?: Origin): Issue[] {
+  const lost = lostSections(origin);
+  return scenarioMistakes(rules, scenario).filter(({ from }) => from === undefined || (Object.hasOwn(rules, from) && !lost.has(from))).map((m) => {
     const path = m.word ? holder(m.path) : m.path;
-    return `${path.length ? placeOf(path, scenario) : "scenario"}: ${m.message}`;
+    return { path, place: path.length ? placeOf(path, scenario) : "scenario", message: m.message };
   });
 }
 

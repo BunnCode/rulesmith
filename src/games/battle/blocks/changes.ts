@@ -14,6 +14,17 @@ export const changes: Block[] = [
   {
     group: "change", word: "a number of the game", own: "numbers", text: "Add this much to the number (less than 0 takes away)",
     value: () => z.number().int().min(-1000).max(1000),
+    examples: [{
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 3,
+        do: [{ give: { power: -2 }, to: { target: { type: "figure" } }, until: "endOfTurn" }],
+      },
+      reads: "Target figure gets −2 power until end of turn.",
+      scenarios: [{
+        name: "Never below 0", start: { you: { coin: 1, hand: ["Example"] }, opponent: { table: ["Boulder"] } },
+        moves: ["play Example > P2 Boulder"], expect: { cards: { "P2 Boulder": { power: 0, health: 4 } } },
+      }],
+    }],
     say: (node) => {
       const [[number, by]] = Object.entries(node as Record<string, number>);
       return `${by < 0 ? "" : "+"}${numeral(by)} ${number}`;
@@ -21,6 +32,18 @@ export const changes: Block[] = [
   },
   {
     group: "change", word: "keywords", text: "It also has these keywords", value: (w) => z.array(w.schema.keyword),
+    examples: [{
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 2,
+        do: [{ give: { keywords: ["tireless"] }, to: { target: { of: "you", type: "figure" } }, until: "endOfTurn" }],
+      },
+      reads: "Target figure you have gets tireless until end of turn.",
+      scenarios: [{
+        name: "Two attacks", start: { you: { coin: 1, hand: ["Example"], table: ["Scout"] } },
+        moves: ["play Example > Scout", "attack with Scout", "attack with Scout"],
+        notLegal: ["attack with Scout"], expect: { opponent: { life: 16 } },
+      }],
+    }],
     say: (node) => joined(node.keywords),
   },
 ];

@@ -84,17 +84,24 @@ export const chanceKey = (s: BState): string => `draw:${drawer(s)}`;
 const drawer = (s: BState): Player => (s.queue[0] as { p: Player }).p;
 
 export function moveText(b: Battle, s: BState, m: BMove): string {
-  const text = (ref: Ref) => refText(b, s, ref, actorOf(s) as Player);
+  const p = actorOf(s) as Player;
   switch (m.k) {
     case "keep": case "redraw": case "pass": case "done": return m.k;
     case "leave": return b.phases[s.phase].leave;
-    case "play": return [`play ${text(m.ref)}`, ...m.targets.map(text)].join(" > ");
-    case "use": return [`use ${text(m.ref)}${m.at > 0 ? ` (${m.at + 1})` : ""}`, ...m.targets.map(text)].join(" > ");
-    case "attack": return [`attack with ${text(m.ref)}`, ...(m.target < 0 ? [] : [text(m.target)])].join(" > ");
-    case "defend": return `defend with ${text(m.ref)}`;
-    case "choose": return `choose ${text(m.ref)}`;
+    case "play": return `play ${refText(b, s, m.ref, p)}${targetTexts(b, s, m.targets, p)}`;
+    case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${targetTexts(b, s, m.targets, p)}`;
+    case "attack": return `attack with ${refText(b, s, m.ref, p)}${m.target < 0 ? "" : targetTexts(b, s, [m.target], p)}`;
+    case "defend": return `defend with ${refText(b, s, m.ref, p)}`;
+    case "choose": return `choose ${refText(b, s, m.ref, p)}`;
     case "draw": return `P${drawer(s) + 1} draws ${b.cards[m.def].name}`;
   }
+}
+
+/** Each target after its own " > ". */
+function targetTexts(b: Battle, s: BState, targets: Ref[], p: Player): string {
+  let out = "";
+  for (const ref of targets) out += ` > ${refText(b, s, ref, p)}`;
+  return out;
 }
 
 /** A card or a player, as p's moves write it: p's own cards stand bare. */

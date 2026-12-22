@@ -8,6 +8,7 @@ import { conditions } from "./conditions.js";
 import { costs } from "./costs.js";
 import { effects } from "./effects.js";
 import { events } from "./events.js";
+import type { Example } from "./example.js";
 import { picks } from "./picks.js";
 
 /**
@@ -26,9 +27,11 @@ export interface Block {
   alone?: true;
   /** One line for the help page and the editor. */
   text: string;
+  /** Cards that show what it does, for the help page. They are its tests, too. */
+  examples: Example[];
   /** What stands after the word; the word itself if it stands alone. */
   value(w: Words): z.ZodType;
-  /** The other keys beside it. */
+  /** The other keys beside it, each with its description. */
   fields?(w: Words): Record<string, z.ZodType>;
   /**
    * The block in English, without capital and full stop. `node` is the object the word stands in (the

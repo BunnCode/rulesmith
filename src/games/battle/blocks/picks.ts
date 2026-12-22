@@ -2,15 +2,37 @@ import { z } from "zod";
 import { playerRef, type Frame, type Player, type Ref } from "../state.js";
 import { inPlay, matches } from "../values.js";
 import type { Block } from "./block.js";
+import type { Example } from "./example.js";
 
-const alone = (word: string, text: string, refs: (f: Frame) => Ref[], english = word): Block => ({
-  group: "pick", word, alone: true, text, value: () => z.literal(word), say: () => english, refs: (_, f) => refs(f),
+const alone = (word: string, text: string, refs: (f: Frame) => Ref[], example: Example, english = word): Block => ({
+  group: "pick", word, alone: true, text, examples: [example], value: () => z.literal(word), say: () => english, refs: (_, f) => refs(f),
 });
 
 export const picks: Block[] = [
   {
     group: "pick", word: "target", chosen: true, text: "One that the player chooses as the card is played or the ability is used",
     value: (w) => z.union([z.literal("any"), w.schema.filter]),
+    examples: [{
+      card: { type: "order", cost: { coin: 2 }, defence: 2, do: [{ destroy: { target: { type: "figure", power: { atMost: 1 } } } }] },
+      reads: "Destroy target figure with 1 or less power.",
+      scenarios: [{
+        name: "Only cards like this", start: { you: { coin: 2, hand: ["Example"] }, opponent: { table: ["Scout", "Boulder"] } },
+        moves: [], legal: ["play Example > P2 Boulder"], notLegal: ["play Example > P2 Scout", "play Example > P2"],
+      }],
+    }, {
+      card: {
+        type: "figure", cost: { coin: 3 }, power: 2, health: 2,
+        abilities: [{ when: "enters", do: [{ damage: 1, to: { target: "any" } }] }],
+      },
+      reads: "When this enters, deal 1 damage to any target.",
+      scenarios: [{
+        name: "A player or a figure", start: { you: { coin: 3, hand: ["Example"] }, opponent: { table: ["Scout"] } },
+        moves: ["play Example"], legal: ["choose P1", "choose P2", "choose Example", "choose P2 Scout"],
+      }, {
+        name: "The one that was chosen", start: { you: { coin: 3, hand: ["Example"] }, opponent: { table: ["Scout"] } },
+        moves: ["play Example", "choose P2 Scout"], expect: { opponent: { life: 20, table: 0 } },
+      }],
+    }],
     say: (node, t) => (node.target === "any" ? "any target" : `target ${t.filter(node.target)}`),
     compile: (node, c) => ({ target: node.target === "any" ? "any" : c.filter(node.target) }),
     refs: ({ target }, f, s, b) => (target === "any"
@@ -19,12 +41,52 @@ export const picks: Block[] = [
   },
   {
     group: "pick", word: "each", text: "All cards like this", value: (w) => w.schema.filter,
+    examples: [{
+      card: { type: "order", cost: { coin: 3 }, defence: 1, do: [{ damage: 1, to: { each: { of: "opponent", type: "figure" } } }] },
+      reads: "Deal 1 damage to the opponent's figures.",
+      scenarios: [{
+        name: "All of theirs, none of yours", start: { you: { coin: 3, hand: ["Example"], table: ["Scout"] }, opponent: { table: ["Scout", "Boulder"] } },
+        moves: ["play Example"],
+        expect: { you: { table: ["Scout"] }, opponent: { life: 20, table: ["Boulder"] }, cards: { "P2 Boulder": { damage: 1 } } },
+      }],
+    }],
     say: (node, t) => `${node.each.of ? "" : "all "}${t.filter(node.each, true)}`,
     compile: (node, c) => ({ each: c.filter(node.each) }),
     refs: ({ each }, f, s, b) => inPlay(s).filter((ref) => matches(b, s, ref, each, f)),
   },
-  alone("this", "The card that this stands on", (f) => (f.self >= 0 ? [f.self] : [])),
-  alone("it", "What the last effect or choice dealt with", (f) => f.it),
-  alone("you", "The player whose card this is", (f) => [playerRef(f.you)]),
-  alone("opponent", "The other player", (f) => [playerRef(1 - f.you as Player)], "the opponent"),
+  alone("this", "The card that this stands on", (f) => (f.self >= 0 ? [f.self] : []), {
+    card: {
+      type: "figure", cost: { coin: 2 }, power: 1, health: 3,
+      abilities: [{ pay: { coin: 1 }, do: [{ give: { power: 1 }, to: "this", until: "endOfTurn" }] }],
+    },
+    reads: "Pay 1: this gets +1 power until end of turn.",
+    scenarios: [{
+      name: "Only the one that you pay for", start: { you: { coin: 2, table: ["Example", "Example"] } },
+      moves: ["use Example", "use Example"], expect: { cards: { Example: { power: 3 }, "Example #2": { power: 1 } } },
+    }],
+  }),
+  alone("it", "What the last effect or choice dealt with", (f) => f.it, {
+    card: { type: "order", cost: { coin: 2 }, defence: 1, do: [{ create: "Helper" }, { give: { power: 1 }, to: "it" }] },
+    reads: "Create a Helper, then it gets +1 power.",
+    scenarios: [{
+      name: "Only the new one", start: { you: { coin: 2, hand: ["Example"], table: ["Helper"] } }, moves: ["play Example"],
+      expect: { cards: { Helper: { power: 1 }, "Helper #2": { power: 2 } } },
+    }],
+  }),
+  alone("you", "The player whose card this is", (f) => [playerRef(f.you)], {
+    card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ draw: 2 }, { damage: 2, to: "you" }] },
+    reads: "Draw 2 cards, then deal 2 damage to you.",
+    scenarios: [{
+      name: "Cards for life", start: { you: { coin: 1, hand: ["Example"] } },
+      moves: ["play Example"], expect: { you: { hand: 2, life: 18 }, opponent: { life: 20 } },
+    }],
+  }),
+  alone("opponent", "The other player", (f) => [playerRef(1 - f.you as Player)], {
+    card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ damage: 2, to: "opponent" }] },
+    reads: "Deal 2 damage to the opponent.",
+    scenarios: [{
+      name: "Without choosing", start: { you: { coin: 1, hand: ["Example"] } },
+      moves: ["play Example"], expect: { you: { life: 20 }, opponent: { life: 18 } },
+    }],
+  }, "the opponent"),
 ];

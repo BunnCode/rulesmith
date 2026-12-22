@@ -414,7 +414,11 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   });
   const ability = (path: Path, node: any) => {
     effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
-    unasked(path, obj(node).to);                                                   // "while" and "always"
+    const { to } = obj(node);                                                      // of "while" and "always"
+    unasked(path, to);
+    if ([to].flat().includes("it")) {
+      out.push({ path, message: '"it" is what an effect dealt with, and this ability has no effects; "this" means the card itself' });
+    }
     forCards(path, node);
   };
   for (const name of w.cards) {
@@ -422,6 +426,8 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     if (obj(card.cost).tap === "this") {
       out.push({ path: [...path, "cost"], message: "a card is played from the hand, where it can't be tapped" });
     }
+    const keywords = list(card.keywords);
+    for (const k of new Set(keywords.filter((k, i) => keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
     effects(path, card, true);
     list(card.abilities).forEach((a, i) => ability([...path, "abilities", i], a));
   }

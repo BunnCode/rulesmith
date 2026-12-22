@@ -15,6 +15,8 @@
     "analyze": "tsx src/cli/analyze.ts",
     "ladder": "tsx src/cli/ladder.ts",
     "bench": "tsx src/cli/bench.ts",
+    "check": "tsx src/cli/check.ts",
+    "blocks": "tsx src/cli/blocks.ts",
     "app": "tsx src/cli/app.ts",
     "dashboard": "tsx src/cli/app.ts",
     "test": "vitest run",

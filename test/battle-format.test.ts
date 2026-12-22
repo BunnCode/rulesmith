@@ -125,3 +125,52 @@ it("gives editors schemas that accept Ember Arena's files, and offer its words o
     expect(fits("deck", { name: "X", cards: { "Fire Drat": 3 } })).toBe(open);
   }
 });
+
+const renamed = (o: any, from: string, to: string) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k === from ? to : k, v]));
+it("reports a typo in a definition once, where the word is defined", () => {
+  const e = ember(), { fighter } = e.types;
+  expect(problems(mergePatch(e, { types: { fighter: { stats: ["power", "helth"] } } }))).toEqual(['types › fighter: nothing uses the number "helth", but 11 places use "health". Did you mean "health"?']);
+  expect(problems(mergePatch(e, { resources: { kinds: ["enrgy"] } }))).toEqual(['resources: nothing uses the resource "enrgy", but 16 places use "energy". Did you mean "energy"?']);
+  expect(problems({ ...e, types: renamed(e.types, "fighter", "figther") })).toEqual(['types: nothing uses the type "figther", but 17 places use "fighter". Did you mean "fighter"?']);
+  expect(problems({ ...e, keywords: renamed(e.keywords, "swift", "swfit") })).toEqual(['keywords: nothing uses the keyword "swfit", but 2 places use "swift". Did you mean "swift"?']);
+  // Another type spells the number right, so the word itself is known.
+  const beast = { types: { fighter: { stats: ["power", "helth"] }, beast: fighter }, cards: { "Old Bear": { type: "beast", power: 2, health: 5 } } };
+  expect(problems(mergePatch(e, beast))).toEqual(['types › fighter: nothing uses the number "helth", but 10 places use "health". Did you mean "health"?']);
+  // One use against one definition: the use is the likelier slip.
+  expect(problems(mergePatch(e, { cards: { "Flare Up": null, "Spark Runner": { keywords: ["swfit"] } }, decks: { "Quick Sparks": { cards: { "Flare Up": null } } } })))
+    .toEqual(['cards › Spark Runner: unknown keyword "swfit". Did you mean "swift"?']);
+});
+it("counts the places of an unknown word that nothing resembles, but names every deck with an unknown card", () => {
+  const e = ember(), scry = { do: [{ scry: 2 }] };
+  expect(problems(mergePatch(e, { types: { fighter: { stats: ["health"] } } }))).toEqual(['combat › damage: unknown number "power" (15 places use it)']);
+  expect(problems(mergePatch(e, { types: { trick: { stats: null } } }))).toEqual(['combat › defence: unknown number "defence" (6 places use it)']);
+  expect(problems(mergePatch(e, { cards: { "Fire Dart": scry, "Warm Hearth": scry } }))).toEqual(['cards › Fire Dart › effect 1: unknown effect "scry" (2 places use it)']);
+  expect(problems(mergePatch(e, { cards: { "Fire Dart": null } }))).toEqual(['decks › Quick Sparks: unknown card "Fire Dart"', 'decks › Slow Burn: unknown card "Fire Dart"']);
+});
+it.each([
+  ["types › trick", "damage", "number", { types: { trick: { stats: ["defence", "damage"] } } }],
+  ["types › trick", "type", "number", { types: { trick: { stats: ["defence", "type"] } } }],
+  ["types › trick", "cost", "number", { types: { trick: { stats: ["defence", "cost"] } }, cards: { "Fire Dart": { cost: 3 } } }],
+  ["resources", "tap", "resource", { resources: { kinds: ["energy", "tap"] }, cards: { "Fire Dart": { cost: { tap: 2 } } } }],
+  ["resources", "hand", "resource", { resources: { kinds: ["energy", "hand"] } }],
+])("%s: refuses the format's own word %j as a %s", (place, word, what, patch) => {
+  expect(problems(mergePatch(ember(), patch))).toEqual([`${place}: "${word}" is a word of the format, so it can't name a ${what}`]);
+});
+it("refuses names that are empty or have spaces around them", () => {
+  const card = { type: "trick" };
+  expect(problems(mergePatch(ember(), { cards: { "": card, "Dart ": card, " Dart": card }, decks: { "Slow ": { cards: {} } } }))).toEqual([
+    "cards: a card's name can't be empty",
+    'cards: a card\'s name can\'t start or end with a space, as "Dart " does',
+    'cards: a card\'s name can\'t start or end with a space, as " Dart" does',
+    'decks: a deck\'s name can\'t start or end with a space, as "Slow " does',
+  ]);
+});
+it("warns about a token in a deck", () => {
+  const c = checkBattle(mergePatch(ember(), { decks: { "Slow Burn": { cards: { "Fire Dart": null, Ember: 3 } } } }));
+  expect([c.problems, c.warnings.map(issueText)]).toEqual([[], ['decks › Slow Burn: "Ember" is a token; tokens don\'t belong in a deck']]);
+});
+it("explains the words that stand alone, too", () => {
+  const alone = BLOCKS.filter((b) => b.group === "pick" && b.alone);
+  expect(alone.map((b) => b.word)).toEqual(["this", "it", "you", "opponent"]);
+  expect(BLOCKS.every((b) => b.text.length > 0)).toBe(true);
+});

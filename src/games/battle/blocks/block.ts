@@ -16,13 +16,15 @@ export type Group = "ability" | "play" | "effect" | "event" | "change" | "condit
 
 export interface Block {
   group: Group;
-  /** The JSON key; for an event, the text that names it; for a block with `own`, a description. */
+  /** The JSON key, or the text itself if it stands `alone`; for a block with `own`, a description. */
   word: string;
   /** The key isn't `word` but any of these words of the game (a field of `Words`). */
   own?: "kinds" | "numbers";
+  /** The word is the whole value, as in `"to": "this"`. */
+  alone?: true;
   /** One line for the help page and the editor. */
   text: string;
-  /** What stands after the word. */
+  /** What stands after the word; the word itself if it stands alone. */
   value(w: Words): z.ZodType;
   /** The other keys beside it. */
   fields?(w: Words): Record<string, z.ZodType>;

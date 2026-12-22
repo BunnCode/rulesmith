@@ -1,6 +1,7 @@
-import { BattleSchema, type BattleRules, type Mistake } from "./format.js";
+import { BattleSchema, type BattleRules } from "./format.js";
+import type { Mistake } from "./mistakes.js";
 
-export { nearest } from "./format.js";
+export { nearest } from "./mistakes.js";
 
 /** Problems and warnings in a ruleset, with their place in the words of the format. */
 export interface Issue { path: (string | number)[]; place: string; message: string }
@@ -79,6 +80,7 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
     const total = Object.values(deck.cards).reduce((a, b) => a + b, 0);
     if (size !== undefined && total !== size) warn(["decks", name], `${total} cards; your deck rules say ${size}`);
     for (const [card, n] of Object.entries(deck.cards)) {
+      if (rules.cards[card].token) warn(["decks", name], `"${card}" is a token; tokens don't belong in a deck`);
       if (copies !== undefined && n > copies) warn(["decks", name], `${n} copies of "${card}"; your deck rules allow ${copies}`);
     }
   }

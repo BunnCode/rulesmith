@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Block } from "./block.js";
 
-const event = (word: string, text: string): Block => ({ group: "event", word, text, value: () => z.literal(word) });
+const event = (word: string, text: string): Block => ({ group: "event", word, alone: true, text, value: () => z.literal(word) });
 
 export const events: Block[] = [
   event("enters", "This comes into play"),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
+import { gather, labelKeys, mistakesIn, nearest, report, unknownWord, type Definition, type Label, type Mistake } from "./mistakes.js";
 
 /**
  * `battle`: two-player card battles whose rules, cards and decks are data.
@@ -31,84 +32,6 @@ const note = z.string().optional().describe("Anything you want to remember; the 
 const editorSchema = z.string().optional().describe("For editors: the schema this file follows");
 const amount = z.number().int().min(0).max(1000);
 const ZONES = ["deck", "hand", "table", "discard"];
-
-// ---------------------------------------------------------------------------------------------
-// Mistakes in the words of the format
-
-type Path = (string | number)[];
-
-/** One mistake. `BattleSchema` puts it in the `params` of its Zod issue. */
-export interface Mistake {
-  path: Path;
-  message: string;
-  /** The path ends at a wrong or missing word, which the message names: its place is what holds it. */
-  word?: boolean;
-  /** The section that defines such words: if that can't be read, this mistake only follows from it. */
-  from?: string;
-  /** The word that was probably meant. */
-  meant?: string;
-  /** Something is missing. */
-  missing?: boolean;
-  /** The value is of another kind altogether (text instead of a list, say). */
-  otherKind?: boolean;
-}
-
-/** The known word closest to this one: edit distance at most 2, else null. */
-export function nearest(word: string, known: string[]): string | null {
-  let best: string | null = null, least = 3;
-  for (const k of known) {
-    if (Math.abs(k.length - word.length) >= least) continue;
-    let row = Array.from({ length: k.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= word.length; i++) {
-      const next = [i];
-      for (let j = 1; j <= k.length; j++) {
-        next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (word[i - 1] === k[j - 1] ? 0 : 1));
-      }
-      row = next;
-    }
-    if (row[k.length] < least) { best = k; least = row[k.length]; }
-  }
-  return best;
-}
-
-function unknown(what: string, word: string, known: string[], path: Path, from?: string): Mistake {
-  const meant = nearest(word, known) ?? undefined;
-  return { path, word: true, from, meant, message: `unknown ${what} "${word}"${meant === undefined ? "" : `. Did you mean "${meant}"?`}` };
-}
-
-/** What an object's keys are called in messages, and where they are defined (if not "field"). Keyed by definition, which described copies share. */
-const labels = new WeakMap<object, { what: string; from: string }>();
-
-/** Runs a schema and explains what is wrong. It reads the raw issues, because they still know their schema and input. */
-function mistakesIn(schema: z.ZodType, value: unknown): Mistake[] {
-  const { issues } = schema._zod.run({ value, issues: [] }, { async: false }) as z.core.ParsePayload;
-  const found = issues.flatMap(explain);
-  const at = (path: Path) => JSON.stringify(path);
-  const misspelt = new Set(found.filter((m) => m.meant !== undefined).map((m) => at([...m.path.slice(0, -1), m.meant!])));
-  return found.filter((m) => !(m.missing && misspelt.has(at(m.path))));
-}
-
-function explain(issue: z.core.$ZodRawIssue): Mistake[] {
-  const path = (issue.path ?? []) as Path;
-  const def = (issue.inst as z.ZodType | undefined)?._zod.def as any;
-  if (issue.code === "custom" && issue.params) return [{ ...(issue.params as Mistake), path }];
-  if (issue.input === undefined && path.length) return [{ path, word: true, missing: true, message: `needs "${path.at(-1)}"` }];
-  if (issue.code === "unrecognized_keys") {
-    const { what, from } = labels.get(def) ?? { what: "field", from: undefined };
-    return (issue.keys as string[]).map((key) => unknown(what, key, Object.keys(def.shape), [...path, key], from));
-  }
-  if (issue.code === "invalid_union") {
-    // The shape of the value shows which form was meant: one whose mistakes lie deeper, or at least one of the same kind.
-    const tries = (def.options as z.ZodType[]).map((o) => mistakesIn(o, issue.input));
-    const meant = tries.find((t) => t.every((m) => m.path.length)) ?? tries.find((t) => !t.some((m) => m.otherKind)) ?? tries[0];
-    return meant.map((m) => ({ ...m, path: [...path, ...m.path] }));
-  }
-  return [{ path, message: z.core.util.finalizeIssue(issue, undefined, z.config()).message, otherKind: issue.code === "invalid_type" }];
-}
-
-function report(ctx: { addIssue(issue: any): void }, found: Mistake[]): void {
-  for (const m of found) ctx.addIssue({ code: "custom", path: m.path, message: m.message, params: m });
-}
 
 // ---------------------------------------------------------------------------------------------
 // The game's words and the schemas made from them
@@ -153,10 +76,10 @@ function makeWords(raw: unknown, open: boolean): Words {
     schema: {} as Words["schema"],
   };
   if (open) isOpen.add(w);
-  const own = (what: string, from: string, known: string[]) => (open ? z.string() : word(what, known, from));
+  const own = (what: string, from: string, known: string[]) => (open ? z.string() : word({ what, from }, known));
   const s = w.schema;
   s.amount = amount;
-  s.event = named("event", word("event", blocksOf("event").map((b) => b.word)));
+  s.event = named("event", word({ what: "event" }, blocksOf("event").map((b) => b.word)));
   s.card = own("card", "cards", w.cards);
   s.deck = own("deck", "decks", w.decks);
   s.type = own("type", "types", w.types);
@@ -167,12 +90,12 @@ function makeWords(raw: unknown, open: boolean): Words {
   s.ability = oneOf(w, "ability");
   s.effects = z.array(oneOf(w, "effect"));
   s.condition = oneOf(w, "condition");
-  s.pick = oneOf(w, "pick", ["this", "it", "you", "opponent"]);
+  s.pick = oneOf(w, "pick");
   const bound = z.union([amount, s.number]).optional();
   const compared = named("number", z.union([
     amount, s.number, z.strictObject({ atLeast: bound, atMost: bound, exactly: bound, note }),
   ]));
-  s.filter = named("filter", keyed(w, w.numbers, compared, { what: "field", from: "types" }, {
+  s.filter = named("filter", keyed(w, w.numbers, compared, { what: "field", noun: "number", from: "types" }, {
     of: z.enum(["you", "opponent"]).optional().describe("Whose cards"),
     type: s.type.optional(),
     other: z.boolean().optional().describe("true: not this card itself"),
@@ -181,35 +104,35 @@ function makeWords(raw: unknown, open: boolean): Words {
     here: z.enum(["since your turn began"]).optional().describe("Since when it has been in play"),
     damage: compared.optional().describe("The damage on it"),
   }));
-  s.player = named("player", keyed(w, w.kinds, compared, { what: "field", from: "resources" }, { life: compared.optional() }));
-  s.cost = named("cost", parts(w, "cost", "resources"));
-  s.changes = named("changes", parts(w, "change", "types"));
+  s.player = named("player", keyed(w, w.kinds, compared, { what: "field", noun: "resource", from: "resources" }, { life: compared.optional() }));
+  s.cost = named("cost", parts(w, "cost", { what: "cost", noun: "resource", from: "resources" }));
+  s.changes = named("changes", parts(w, "change", { what: "change", noun: "number", from: "types" }));
   return w;
 }
 
 /** A text that must be one of these words. Editors offer them as choices. */
-function word(what: string, known: string[], from?: string): z.ZodType<string> {
+function word(label: Label, known: string[]): z.ZodType<string> {
   const schema = z.string().superRefine((v, ctx) => {
-    if (!known.includes(v)) report(ctx, [unknown(what, v, known, [], from)]);
+    if (!known.includes(v)) report(ctx, [unknownWord(label, v, known, [])]);
   });
   return known.length ? schema.meta({ enum: known }) : schema;
 }
 
 /** An object whose keys are words of the game, beside some fixed fields. */
-function keyed(w: Words, words: string[], value: z.ZodType, label: { what: string; from: string }, fields: Record<string, z.ZodType> = {}): z.ZodType {
+function keyed(w: Words, words: string[], value: z.ZodType, label: Label, fields: Record<string, z.ZodType> = {}): z.ZodType {
   const shape = { ...fields, note };
   const schema = isOpen.has(w)
     ? z.object(shape).catchall(value)
     : z.strictObject({ ...Object.fromEntries(words.map((k) => [k, value.optional()])), ...shape });
-  labels.set(schema._zod.def, label);
+  labelKeys(schema, label);
   return schema;
 }
 
 /** Costs and changes: an object in which several blocks stand side by side. */
-function parts(w: Words, group: Group, from: string): z.ZodType {
+function parts(w: Words, group: Group, label: Label): z.ZodType {
   const blocks = blocksOf(group), own = blocks.find((b) => b.own)!;
   const fixed = blocks.filter((b) => b !== own).map((b) => [b.word, b.value(w).optional().describe(b.text)]);
-  return keyed(w, w[own.own!], own.value(w).describe(own.text), { what: group, from }, Object.fromEntries(fixed));
+  return keyed(w, w[own.own!], own.value(w).describe(own.text), label, Object.fromEntries(fixed));
 }
 
 /** A name → value object that may also hold a note. */
@@ -219,14 +142,15 @@ function names<T extends z.ZodType>(value: T, extra: Record<string, z.ZodType> =
 
 const blockSchema = (w: Words, b: Block) => z.strictObject({ [b.word]: b.value(w), ...b.fields?.(w), note }).describe(b.text);
 
-/** A place where one block of this group stands, or one of the bare words: the word decides which schema checks it. */
-function oneOf(w: Words, group: Group, bare: string[] = []): z.ZodType {
+/** A place where one block of this group stands, or a block's word alone: the word decides which schema checks it. */
+function oneOf(w: Words, group: Group): z.ZodType {
+  const bare = blocksOf(group).filter((b) => b.alone).map((b) => b.word);
   let made: Map<string, z.ZodType> | undefined;
-  const known = () => (made ??= new Map(blocksOf(group).map((b) => [b.word, blockSchema(w, b)])));
+  const known = () => (made ??= new Map(blocksOf(group).filter((b) => !b.alone).map((b) => [b.word, blockSchema(w, b)])));
   const fields = () => new Set(blocksOf(group).flatMap((b) => Object.keys(b.fields?.(w) ?? {})));
   const schema = z.any().superRefine((v, ctx) => {
     if (typeof v === "string" && bare.length) {
-      if (!bare.includes(v)) report(ctx, [unknown(group, v, bare, [])]);
+      if (!bare.includes(v)) report(ctx, [unknownWord({ what: group }, v, bare, [])]);
       return;
     }
     if (v === null || typeof v !== "object" || Array.isArray(v)) {
@@ -244,7 +168,7 @@ function oneOf(w: Words, group: Group, bare: string[] = []): z.ZodType {
     } else {
       const beside = fields(), candidates = keys.filter((k) => !beside.has(k)), all = [...blocks.keys()];
       const wrong = candidates.find((k) => nearest(k, all) !== null) ?? candidates[0] ?? keys[0];
-      report(ctx, [unknown(group, wrong, all, [wrong], group === "effect" ? "verbs" : undefined)]);
+      report(ctx, [unknownWord({ what: group, from: group === "effect" ? "verbs" : undefined }, wrong, all, [wrong])]);
     }
   });
   return named(group, schema, () => ({ blocks: known(), bare, own: group === "effect" && isOpen.has(w) }));
@@ -268,7 +192,7 @@ type CardFields = z.output<z.ZodObject<ReturnType<typeof cardFields>>>;
 export interface CardRules extends CardFields { [number: string]: any }
 
 const cardSchema = (w: Words) =>
-  keyed(w, w.numbers, amount, { what: "field", from: "types" }, cardFields(w)) as z.ZodType<CardRules>;
+  keyed(w, w.numbers, amount, { what: "field", noun: "number", from: "types" }, cardFields(w)) as z.ZodType<CardRules>;
 
 const deckFields = (w: Words) => ({
   $schema: editorSchema,
@@ -360,7 +284,7 @@ export type DeckRules = BattleRules["decks"][string];
 const scenarioSchema = (w: Words) => {
   const card = w.schema.card, count = z.number().int().min(-1000).max(1000);
   const zones = (value: (zone: string) => z.ZodType) => Object.fromEntries(w.zones.map((zone) => [zone, value(zone).optional()]));
-  const resources = { what: "field", from: "resources" };
+  const resources = { what: "field", noun: "resource", from: "resources" };
   const inPlay = z.strictObject({
     card,
     ready: z.boolean().optional(),
@@ -388,7 +312,7 @@ const scenarioSchema = (w: Words) => {
     notLegal: moves.optional().describe("Moves that must not be possible afterwards"),
     expect: z.strictObject({
       you: end, opponent: end,
-      cards: names(keyed(w, w.numbers, count, { what: "field", from: "types" }, { ready: z.boolean().optional(), damage: amount.optional() })).optional(),
+      cards: names(keyed(w, w.numbers, count, { what: "field", noun: "number", from: "types" }, { ready: z.boolean().optional(), damage: amount.optional() })).optional(),
       winner: z.enum(["you", "opponent", "draw"]).optional(),
       ending: z.string().optional().describe("Why the game ended"),
       note,
@@ -406,7 +330,10 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
   const r = obj(raw), out: Mistake[] = [];
   for (const [section, what, all] of [["cards", "card", w.cards], ["decks", "deck", w.decks]] as const) {
     for (const name of all) {
-      if (/[#>[\]]/.test(name)) out.push({ path: [section, name], message: `a ${what}'s name can't contain #, >, [ or ]` });
+      const path = [section, name];
+      if (name === "") out.push({ path, word: true, message: `a ${what}'s name can't be empty` });
+      else if (name !== name.trim()) out.push({ path, word: true, message: `a ${what}'s name can't start or end with a space, as "${name}" does` });
+      else if (/[#>[\]]/.test(name)) out.push({ path, message: `a ${what}'s name can't contain #, >, [ or ]` });
     }
   }
   const fixed = Object.keys(cardFields(w));
@@ -416,7 +343,10 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
     const stats = list(obj(r.types[card.type]).stats);
     for (const n of w.numbers) {
       if (Object.hasOwn(card, n) && !stats.includes(n) && !fixed.includes(n)) {
-        out.push({ path: ["cards", name, n], word: true, from: "types", message: `type "${card.type}" has no number "${n}"` });
+        out.push({
+          path: ["cards", name, n], word: true, from: "types", unknown: { noun: numberOf(card.type), name: n },
+          message: `type "${card.type}" has no number "${n}"`,
+        });
       }
     }
   }
@@ -426,6 +356,46 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
     if (!phases.some((p) => p.combat)) out.push({ path: ["combat"], message: 'no phase has "combat": "any time", so nobody could ever attack' });
   }
   return out;
+}
+
+const numberOf = (type: string) => `number of ${type}`;
+
+/** Where the game defines its words. A type's numbers are known to all cards, but belong to that type. */
+function definitionsOf(raw: unknown, w: Words): Definition[] {
+  const r = obj(raw);
+  const inList = (v: unknown, noun: string, what: string, path: (string | number)[]): Definition[] =>
+    list(v).flatMap((word, i) => (typeof word === "string" ? [{ noun, what, word, path: [...path, i] }] : []));
+  return [
+    ...w.types.map((word) => ({ noun: "type", what: "type", word, path: ["types", word] })),
+    ...w.types.flatMap((t) => ["number", numberOf(t)].flatMap((noun) => inList(obj(r.types[t]).stats, noun, "number", ["types", t, "stats"]))),
+    ...inList(obj(r.resources).kinds, "resource", "resource", ["resources", "kinds"]),
+    ...Object.keys(w.keywords).map((word) => ({ noun: "keyword", what: "keyword", word, path: ["keywords", word] })),
+  ];
+}
+
+/** Every key and text in a ruleset, except where words are defined: a word that isn't among them is never used. */
+function usedWords(raw: unknown): Set<string> {
+  const used = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") used.add(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else for (const k of keysOf(v)) { used.add(k); walk(obj(v)[k]); }
+  };
+  const { types, resources, keywords, ...rest } = obj(raw);
+  const { kinds, ...income } = obj(resources);
+  walk([rest, income, Object.values(obj(keywords)), Object.values(obj(types)).map((t) => ({ ...obj(t), stats: [] }))]);
+  return used;
+}
+
+/** Words of the game that already mean something in the format where the game would use them. */
+function takenWords(definitions: Definition[], w: Words): Mistake[] {
+  const plain = makeWords({}, true), keys = (s: z.ZodType) => Object.keys((s as z.ZodObject).shape);
+  const taken: Record<string, string[]> = {
+    number: [...Object.keys(cardFields(w)), ...keys(plain.schema.filter), ...keys(plain.schema.changes)],
+    resource: [...keys(plain.schema.cost), ...keys(plain.schema.player), ...w.zones],
+  };
+  return definitions.filter((d) => taken[d.noun]?.includes(d.word)).map((d) => (
+    { path: d.path, word: true, message: `"${d.word}" is a word of the format, so it can't name a ${d.what}` }));
 }
 
 /** The section whose words can't be known because of this mistake. */
@@ -441,8 +411,10 @@ function mistakesOf(raw: unknown): Mistake[] {
   const w = wordsOf(raw), found = mistakesIn(rulesSchema(w), raw);
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return found;
   found.push(...crossChecks(raw, w, found));
-  const lost = new Set(found.map(unreadable));
-  return found.filter((m) => m.from === undefined || !lost.has(m.from));
+  const definitions = definitionsOf(raw, w), taken = takenWords(definitions, w), lost = new Set(found.map(unreadable));
+  const names = new Set(definitions.filter((d) => taken.some((m) => m.path === d.path)).map((d) => d.word));
+  const own = found.filter((m) => (m.from === undefined || !lost.has(m.from)) && !names.has(m.path.at(-1) as string));
+  return [...taken, ...gather(own, definitions, usedWords(raw))];
 }
 
 /** Notes among a game's own names would look like a card or a deck to whoever goes through them. */

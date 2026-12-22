@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { checkBattle, issueText } from "../src/games/battle/check.js";
 import { createBattle } from "../src/games/battle/engine.js";
 import { readCard } from "../src/games/battle/english.js";
-import { runScenario } from "../src/games/battle/scenario.js";
+import { runScenario, startPosition } from "../src/games/battle/scenario.js";
 import { parseArgs } from "../src/cli/args.js";
 import { ember } from "./battle-helpers.js";
 
@@ -46,6 +46,31 @@ it("the guide's examples work, one after another, and read as it says", () => {
     }
   }
   expect([sentences, scenarios]).toEqual([(guide.match(/^> /gm) ?? []).length, 1]);
+});
+
+it("the guide shows the example's own lines, and tells the truth about scenarios", () => {
+  const game = ember();
+  const { battle } = checkBattle(game);
+  const lines = [...guide.matchAll(/^- (.+): `(.+)` is read as "(.+)"$/gm)];
+  expect(lines.map((l) => l[1])).toEqual(["Torch Bearer", "Flare Up"]);
+  for (const [, name, text, reads] of lines) {
+    expect(JSON.stringify(game.cards[name])).toContain(JSON.stringify(JSON.parse(`{${text}}`)).slice(1, -1));
+    expect(readCard(battle!, name)).toContain(reads);
+  }
+  expect(game.cards[JSON.parse(guide.match(/"create": (".+?")/)![1])].token).toBe(true);
+
+  expect(guide).toContain("Life is then as in `rules.json`, energy is 0");
+  const { sides: [you] } = startPosition(createBattle(battle!));
+  expect([you.life, you.resources.energy, you.hand.length, you.table.length, you.discard.length]).toEqual([20, 0, 0, 0, 0]);
+  expect(you.deck.reduce((a, b) => a + b)).toBe(30);
+
+  // The numbers of a card: the guide's Last Coal, at 10 life.
+  const coal = JSON.parse(`{${examples.find((e) => e.text.startsWith('"Last Coal"'))!.text}}`);
+  const cards = JSON.parse(`{${guide.match(/`("cards": \{.+?\})`/)![1]}}`);
+  const withCoal = createBattle(checkBattle({ ...game, cards: { ...game.cards, ...coal } }).battle!);
+  const at = (life: number) => runScenario(withCoal, { name: "x", start: { you: { life, table: ["Last Coal"] } }, moves: [], expect: cards });
+  expect(at(10)).toEqual([]);
+  expect(at(11)).toHaveLength(1);
 });
 
 it("the guide's commands work in PowerShell, which drops two dashes without quotes", () => {

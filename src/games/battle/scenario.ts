@@ -12,7 +12,7 @@ import { inPlay, namesIn, num, type Zone } from "./values.js";
 const SEATS = [["you", 0], ["opponent", 1]] as const;
 const ZONES: string[] = ["deck", "hand", "table", "discard"] satisfies Zone[];
 
-/** The state that a scenario starts from. What `start` leaves out is as at the start of a game. */
+/** The state that a scenario starts from. Left out: life as in the rules, no resources, nothing in hand, on the table or discarded, and the seat's whole deck. */
 export function startPosition(game: BattleGame, start: any = {}): BState {
   const b = game.battle, s = emptyState(b);
   const defOf = (name: string): number => {

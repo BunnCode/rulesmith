@@ -22,7 +22,7 @@
           "type": "string"
         },
         "start": {
-          "description": "How the game stands; what is left out is as at the start of a game",
+          "description": "How the game stands. What you leave out: life is as in the rules, resources are 0, hand, table and discard pile are empty, and the deck is the whole deck",
           "type": "object",
           "properties": {
             "turn": {
@@ -453,7 +453,7 @@
             "type": "string"
           },
           "start": {
-            "description": "How the game stands; what is left out is as at the start of a game",
+            "description": "How the game stands. What you leave out: life is as in the rules, resources are 0, hand, table and discard pile are empty, and the deck is the whole deck",
             "type": "object",
             "properties": {
               "turn": {

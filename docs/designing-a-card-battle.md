@@ -210,6 +210,13 @@ A trick happens once and is gone, so it has `do` instead of `abilities`. Its `de
 | as long as the card is in play | `"always": true, "give":` a change, `"to":` which cards |
 | only until the turn ends | `"until": "endOfTurn"`, beside a `give` that stands in a `do` |
 
+A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `{ "count": …, "atLeast": 3 }`, a number of cards, as in Pack Howler; or `{ "happened": … }`, something that happened this turn. A **change** is a `{ }` with numbers to add, `keywords`, or both. Two cards of the example:
+
+- Torch Bearer: `"always": true, "give": { "power": 1 }, "to": { "each": { "of": "you", "type": "fighter", "other": true } }` is read as "Your other fighters get +1 power."
+- Flare Up: `"give": { "power": 2, "keywords": ["swift"] }, "to": { "target": { "of": "you", "type": "fighter" } }, "until": "endOfTurn"` is read as "Target fighter you have gets +2 power and swift until end of turn."
+
+`create` takes the name of a card that you have written, as in Coal Hatchling: `{ "create": "Ember" }`. Such a card normally has `"token": true` and no cost.
+
 **Who or what** is meant stands after `to`, `destroy` and `ready`:
 
 - `"this"` is the card itself, `"you"` its player, `"opponent"` the other player, and `"it"` what the effect before dealt with.
@@ -256,7 +263,7 @@ A keyword is one ability, written as on a card. `limit` makes it work only the f
 
 ## 6. Put your card in a deck
 
-A card is only in the game if a deck has it. Open `decks/quick-sparks.json` (in the app: **Decks**), take three cards out and put three of yours in. In the app, click **remove** beside a card, pick yours under **+ add…** and set its number to 3. In the file, change the line `"Cinder Pup": 3,` to:
+A card is only in the game if a deck has it. Open `decks/quick-sparks.json` (in the app: **Decks**), take three cards out and put three of yours in. The example here and in step 7 is Bellows Smith from step 4. If you wrote another card, use its name, or add Bellows Smith to your cards first. In the app, click **remove** beside a card, pick yours under **+ add…** and set its number to 3. In the file, change the line `"Cinder Pup": 3,` to:
 
 ```json
 "Bellows Smith": 3,
@@ -272,7 +279,7 @@ For a deck of its own, copy a deck's file in the folder and change its `"name"`.
 
 ## 7. Write a scenario
 
-A scenario is a small test: a position, some moves, and what must be true afterwards. It shows whether a card works, and keeps an eye on it when you change the rules later. Scenarios stand in a list. Add this one to `scenarios/cards.json`, right after the `[` at the top (in the app: **Problems**, at the bottom):
+A scenario is a small test: a position, some moves, and what must be true afterwards. It shows whether a card works, and keeps an eye on it when you change the rules later. Scenarios stand in a list. Add this one to `scenarios/cards.json`, right after the `[` at the top (in the app: **Problems**, at the bottom). If you emptied that file to `[]`, leave out the last comma:
 
 ```json
 {
@@ -286,9 +293,9 @@ A scenario is a small test: a position, some moves, and what must be true afterw
 },
 ```
 
-- `start` says what each player has: `life`, `energy`, and the cards in `hand`, on the `table` and in `discard`. What you leave out is as at the start of a game, and hands are empty. You are the first player, P1; the opponent is P2.
+- `start` says what each player has: `life`, `energy`, and the cards in `hand`, on the `table` and in `discard`. You can leave any of them out. Life is then as in `rules.json`, energy is 0 (so give yourself what the card costs), and there are no cards there. The deck is the whole deck. You are the first player, P1; the opponent is P2.
 - `moves` are written as the app writes them when you play. Not sure how? Write anything: the check then lists the moves that were possible.
-- `expect` lists only what you care about. A number instead of a list counts the cards: `"hand": 2`.
+- `expect` lists only what you care about. A number instead of a list counts the cards: `"hand": 2`. Beside `you` and `opponent` it can check the numbers of single cards: `"cards": { "Last Coal": { "power": 4 } }`. For the opponent's card, write `"P2 Last Coal"`.
 
 There is one scenario more now, and it should pass.
 

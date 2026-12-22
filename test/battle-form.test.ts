@@ -3,11 +3,14 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { unfinished, syncText, typed } from "../src/app/lib/number-box.js";
 import { setAt, type Path } from "../src/app/lib/paths.js";
-import { insteadOf, type Schema } from "../src/app/lib/schema.js";
+import { jsonSchemaOf } from "../src/app/lib/engine.js";
+import { insteadOf, menuLine, type Schema } from "../src/app/lib/schema.js";
 import { DecksTab, RulesTab } from "../src/app/rulesets/battle/FormTabs.js";
 import { look, openDraft, serverOnly, setValue, textOf } from "../src/app/rulesets/battle/draft.js";
-import { FileView, FormGuard, viewOf } from "../src/app/rulesets/battle/FormOrText.js";
+import { FileView, FormGuard, FormOrText } from "../src/app/rulesets/battle/FormOrText.js";
 import { SchemaForm } from "../src/app/rulesets/SchemaForm.js";
+import { FAMILIES } from "../src/games/registry.js";
+import type { Goal } from "../src/app/rulesets/battle/TextFile.js";
 import type { FileText } from "../src/games/battle/files.js";
 import { mergeFiles } from "../src/games/battle/files.js";
 import { readFolder } from "../src/node/rulesets.js";
@@ -54,6 +57,26 @@ describe("the forms of a battle game", () => {
     expect(options.filter((text) => text.length > 140)).toEqual([]);
   });
 
+  it("end that sentence where it ends, in every family", () => {
+    const texts = new Set<string>();
+    const walk = (v: any): void => {
+      if (v === null || typeof v !== "object") return;
+      if (typeof v.description === "string") texts.add(v.description);
+      Object.values(v).forEach(walk);
+    };
+    for (const [id, family] of Object.entries(FAMILIES)) walk(jsonSchemaOf(id, Object.values(family.presets)[0]));
+    const cut = [...texts].filter((text) => menuLine("x", { description: text }) !== `x: ${text}`);
+    expect(texts.size).toBeGreaterThan(100);
+    expect(cut.length).toBeGreaterThan(5);
+    for (const text of texts) {
+      const line = menuLine("x", { description: text });
+      expect(line).not.toMatch(/\b(e\.g|i\.e|vs|etc)$/);
+      expect(line.split("(").length, line).toBe(line.split(")").length);
+    }
+    expect(menuLine("colours", { description: "Resource colours (e.g. red, blue). Empty: everything is colourless" })).toBe("colours: Resource colours (e.g. red, blue)");
+    expect(menuLine("move", { description: "Movement in Betza notation, e.g. N, R" })).toBe("move: Movement in Betza notation, e.g. N, R");
+  });
+
   it("say what is there and what is expected, and offer something in its place", () => {
     const shown = rulesTab(setValue(openDraft(files), "rules.json", setAt(parsed("rules.json"), ["resources", "kinds"], "energy")).files);
     expect(shown).toContain("<code>&quot;energy&quot;</code>");
@@ -87,12 +110,24 @@ describe("the forms of a battle game", () => {
   });
 
   it("stay away after the file couldn't be read, until they are asked for", () => {
-    let view = viewOf("form", true);
-    expect(view).toBe("form");
-    view = viewOf(view, false);                                                  // a brace is missing
-    expect(view).toBe("text");
-    view = viewOf(view, true);                                                   // and now it is there
-    expect(view).toBe("text");
+    // The component itself, given its props and its state's changes as React gives them.
+    const props = (text: string, goal: Goal | null = null) => ({ path: "rules.json", text, goal, form: () => null, children: open("rules.json") });
+    const at = new FormOrText(props("{}"));
+    const settle = (to: object = {}) => { at.state = { ...at.state, ...to }; at.state = { ...at.state, ...FormOrText.getDerivedStateFromProps(at.props, at.state) }; };
+    at.setState = settle as typeof at.setState;
+    const shown = (next: ReturnType<typeof props>) => { Object.assign(at, { props: next }); settle(); return (at.render() as ReactElement<{ view: string }>).props.view; };
+    const pick = (view: string) => (at.render() as ReactElement<{ onView: (v: string) => void }>).props.onView(view);
+    expect(shown(props("{}"))).toBe("form");
+    expect(shown(props("{"))).toBe("text");                                      // a brace is missing
+    expect(shown(props("{}"))).toBe("text");                                     // and now it is there
+    pick("form");
+    expect(shown(props("{}"))).toBe("form");
+    const goal = { file: "rules.json", line: 1 };
+    expect(shown(props("{}", { file: "decks/x.json", line: 1 }))).toBe("form");
+    expect(shown(props("{}", goal))).toBe("text");                               // a line was asked for
+    pick("form");
+    expect(shown(props("{}", goal))).toBe("form");
+    expect(shown(props("{}", { ...goal }))).toBe("text");                        // the same line again
     const start = (text: string) => html(createElement(RulesTab, { text, rules: {}, errors: new Map(), goal: null, onChange: never, children: open("rules.json") }));
     expect(start("{")).toMatch(/<div class="file-text"><textarea/);
     expect(start("{}")).toMatch(/<div class="file-text" hidden=""><textarea/);

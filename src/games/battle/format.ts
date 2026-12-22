@@ -310,7 +310,7 @@ const scenarioSchema = (w: Words) => {
     note,
     start: z.strictObject({
       turn: z.number().int().min(1).optional(), phase: w.schema.phase.optional(), you: start, opponent: start, note,
-    }).optional().describe("How the game stands; what is left out is as at the start of a game"),
+    }).optional().describe("How the game stands. What you leave out: life is as in the rules, resources are 0, hand, table and discard pile are empty, and the deck is the whole deck"),
     moves: moves.describe("The moves, as the game writes them"),
     legal: moves.optional().describe("Moves that must be possible afterwards"),
     notLegal: moves.optional().describe("Moves that must not be possible afterwards"),

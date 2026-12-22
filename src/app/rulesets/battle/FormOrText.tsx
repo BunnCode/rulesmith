@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import { parseText } from "../../../games/battle/files.js";
 import { Seg } from "../../ui/common.js";
 import type { Goal } from "./TextFile.js";
@@ -11,28 +11,37 @@ import type { Goal } from "./TextFile.js";
 
 type View = "form" | "text";
 
-/** What to show of a file, after `view`. */
-export const viewOf = (view: View, readable: boolean): View => (readable ? view : "text");
-
-export function FormOrText({ path, text, goal, form, children }: {
+interface Props {
   path: string; text: string; goal: Goal | null;
   form: (value: unknown) => ReactNode;
   /** The text's box; `open`: whether it can be seen. */
   children: (open: boolean) => ReactNode;
-}) {
-  const [view, setView] = useState<View>("form");
+}
+interface State {
+  view: View;
   /** The text that the form failed on. */
-  const [failedOn, setFailedOn] = useState<string | null>(null);
-  const parsed = useMemo(() => parseText(text), [text]), readable = "value" in parsed, now = viewOf(view, readable);
-  if (now !== view) setView(now);
-  useLayoutEffect(() => { if (goal?.file === path) setView("text"); }, [goal]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <FileView path={path} view={now} canForm={readable} failed={failedOn === text}
-      onView={(v) => { setFailedOn(null); setView(v); }}
-      form={() => (
-        <FormGuard onFail={() => { setFailedOn(text); setView("text"); }}>{"value" in parsed && form(parsed.value)}</FormGuard>
-      )}>{children}</FileView>
-  );
+  failedOn: string | null;
+  /** What `view` was last worked out from. */
+  text: string | null; parsed: ReturnType<typeof parseText> | null; goal: Goal | null;
+}
+
+/** A class, so that a test can run what decides between form and text without a browser. */
+export class FormOrText extends Component<Props, State> {
+  override state: State = { view: "form", failedOn: null, text: null, parsed: null, goal: null };
+  static getDerivedStateFromProps({ path, text, goal }: Props, was: State): Partial<State> {
+    const parsed = was.parsed && text === was.text ? was.parsed : parseText(text), asked = goal !== was.goal && goal?.file === path;
+    return { text, parsed, goal, view: "value" in parsed && !asked ? was.view : "text" };
+  }
+  override render() {
+    const { path, text, form, children } = this.props, { view, failedOn } = this.state, parsed = this.state.parsed!;
+    return (
+      <FileView path={path} view={view} canForm={"value" in parsed} failed={failedOn === text}
+        onView={(v) => this.setState({ failedOn: null, view: v })}
+        form={() => (
+          <FormGuard onFail={() => this.setState({ failedOn: text, view: "text" })}>{"value" in parsed && form(parsed.value)}</FormGuard>
+        )}>{children}</FileView>
+    );
+  }
 }
 
 export function FileView({ path, view, canForm, failed, onView, form, children }: {

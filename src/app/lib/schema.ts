@@ -86,7 +86,7 @@ export function choicesOf(schema: Schema, root: Schema): Choice[] {
 
 /** A name and the first sentence of its description, for a menu: a menu is as wide as its longest line. */
 export function menuLine(name: string, s: Schema): string {
-  return s.description ? `${name}: ${s.description.split(". ")[0]}` : name;
+  return s.description ? `${name}: ${s.description.split(/(?<!\b\w\.\w)\. /)[0]}` : name;                // not after "e.g."
 }
 
 function labelOf(branch: Schema, s: Schema): string {

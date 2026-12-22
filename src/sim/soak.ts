@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_PLIES, sampleChance, type AnyGame, type Outcome } from "../core/game.js";
 import { deriveSeed, keyedStreams, makeRng, pick } from "../core/rng.js";
-import { replayMoves } from "./replay.js";
+import { duplicateTexts, replayMoves } from "./replay.js";
 
 /** Random games that look for mistakes in a game's rules or in its engine. */
 
@@ -64,12 +64,8 @@ function checkGame(game: AnyGame, { states, moves }: Played): Outcome {
   if (game.actor(last) !== null) throw new Error(`no ending after ${moves.length} steps`);
   if (!ending) throw new Error(`nobody can act after ${moves.length} steps, but the game has no outcome`);
   states.forEach((s, i) => {
-    const texts = new Set<string>();
-    for (const m of game.legalMoves(s)) {
-      const text = game.moveToString(s, m);
-      if (texts.has(text)) throw new Error(`step ${i + 1}: two moves are called "${text}"`);
-      texts.add(text);
-    }
+    const [text] = duplicateTexts(game, s);
+    if (text !== undefined) throw new Error(`step ${i + 1}: two moves are called "${text}"`);
   });
   let again: Outcome | null;
   try {

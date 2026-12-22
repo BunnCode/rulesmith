@@ -2,18 +2,16 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { compareReports } from "../src/analysis/compare.js";
 import { summarizePlaytests } from "../src/analysis/playtests.js";
-import { sampleChance, type AnyGame, type CardRef } from "../src/core/game.js";
+import { sampleChance, type AnyGame } from "../src/core/game.js";
 import { makeRng } from "../src/core/rng.js";
 import { expandVariants, parseExperiment, plannedGames } from "../src/experiments/experiment.js";
 import { FAMILIES, makeGame, resolveRules } from "../src/games/registry.js";
 import { HUMAN, PlaytestSchema, type Playtest } from "../src/sim/playtest.js";
-import { viewOf } from "../src/sim/replay.js";
 import { jsonSchemaOf } from "../src/app/lib/engine.js";
 import { defaultAxisValues, knobsOf } from "../src/app/lib/knobs.js";
 import { leafDiffs, patchLeaves, pathKey, setAt } from "../src/app/lib/paths.js";
-import {
-  cardPath, choicesAt, clickCell, clickOnCard, current, playMove, startLine, undoLine,
-} from "../src/app/play/session.js";
+import { current, playMove, startLine, undoLine } from "../src/app/play/session.js";
+import { checkClicks, checkNoLeak } from "./conformance.js";
 
 /** Random playouts of every family preset: [family, preset, game, states visited]. */
 function presetStates(perPreset = 2, maxPlies = 160): { family: string; preset: string; game: AnyGame; states: unknown[] }[] {
@@ -67,64 +65,11 @@ describe("play page logic", () => {
   });
 
   it("every family supports click-to-move, and every anchored move can be reached by clicking", () => {
-    for (const { family, preset, game, states } of presetStates()) {
-      expect(game.moveAnchors, `${family} has moveAnchors`).toBeTypeOf("function");
-      for (const s of states.slice(0, 60)) {
-        const actor = game.actor(s) as number;
-        const view = viewOf(game, s, null, actor);
-        const choices = choicesAt(game, s);
-        for (const c of choices) {
-          const a = c.anchors, where = `${family}/${preset} "${c.text}"`;
-          if (a.card) {
-            expect(view.kind, where).toBe("zones");
-            const path = cardPath(a);
-            path.forEach((r, i) => {
-              const zone = view.kind === "zones" ? view.zones[r.zone] : undefined;
-              expect(zone && r.index >= 0 && r.index < zone.cards.length, `${where}: click ${i} is on the view`).toBe(true);
-              // The card played must be visible; later clicks may be empty slots.
-              if (i === 0 || !zone!.slots) expect(zone!.cards[r.index], `${where}: the player sees card ${i}`).toBeTruthy();
-            });
-            // Click the path card by card: every click but the last keeps the selection, the last offers the move.
-            let picked: CardRef[] = [];
-            path.forEach((r, i) => {
-              const res = clickOnCard(choices, picked, r);
-              if (i < path.length - 1) expect(res.picked, `${where}: click ${i}`).toEqual(path.slice(0, i + 1));
-              else expect(res.complete.map((x) => x.text), where).toContain(c.text);
-              picked = res.picked;
-            });
-            continue;
-          }
-          const cells = view.kind === "grid" ? view.width * view.height : view.kind === "track" ? view.length + 2 : 0;
-          for (const cell of [a.from, a.to]) if (cell !== undefined) expect(cell >= 0 && cell < cells, `${where}: cell ${cell} on the board`).toBe(true);
-          if (a.from !== undefined) {
-            expect(clickCell(choices, null, a.from), where).toEqual({ kind: "select", cell: a.from });
-            if (a.to !== undefined && a.to !== a.from) {
-              const r = clickCell(choices, a.from, a.to);
-              expect(r.kind === "moves" && r.moves.map((x) => x.text), where).toContain(c.text);
-            }
-          } else if (a.to !== undefined) {
-            const r = clickCell(choices, null, a.to);
-            expect(r.kind === "moves" && r.moves.map((x) => x.text), where).toContain(c.text);
-          }
-        }
-      }
-    }
+    for (const { game, states } of presetStates()) checkClicks(game, states.slice(0, 60));
   });
 
   it("a player's view does not depend on cards they cannot see (no leak)", () => {
-    for (const { family, game, states } of presetStates(1)) {
-      if (!game.observe || !game.determinize) continue;
-      for (const s of states.slice(0, 20)) {
-        for (let p = 0; p < game.numPlayers; p++) {
-          const obs = game.observe(s, p);
-          const seen = JSON.stringify(viewOf(game, s, null, p));
-          for (const seed of [1, 2]) {
-            const other = game.determinize(obs, p, makeRng(seed));
-            expect(JSON.stringify(viewOf(game, other, null, p)), `${family} player ${p}`).toBe(seen);
-          }
-        }
-      }
-    }
+    for (const { game, states } of presetStates(1)) checkNoLeak(game, states.slice(0, 20));
   });
 });
 

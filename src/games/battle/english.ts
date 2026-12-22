@@ -74,11 +74,25 @@ function teller(rules: BattleRules, names: Record<string, string> = {}): Teller 
   return t;
 }
 
+/** What a card costs, in words; "" if nothing. */
+export const costText = (rules: BattleRules, cost: NonNullable<CardRules["cost"]>): string => teller(rules).cost(cost);
+
 /** "2/1" for the usual pair with the attack first; otherwise each number by its name. */
-function numbersOf(rules: BattleRules, card: CardRules): string {
+export function numbersText(rules: BattleRules, card: CardRules): string {
   const stats = rules.types[card.type].stats ?? [], has = stats.filter((n) => card[n] !== undefined);
   if (stats.length === 2 && has.length === 2 && stats[0] === rules.combat.damage.power) return `${card[stats[0]]}/${card[stats[1]]}`;
   return has.map((n) => `${n} ${card[n]}`).join(", ");
+}
+
+/** What a card's keywords and abilities say, without its name, type, cost and numbers. */
+export function cardText(rules: BattleRules, name: string): string {
+  const card = rules.cards[name], t = teller(rules);
+  return [
+    ...(card.keywords ?? []).map((k) => sentence(`${capital(k)} (${t.ability(rules.keywords![k])})`)),
+    ...(card.abilities ?? []).map((a) => sentence(t.ability(a))),
+    ...(card.do?.length ? [sentence(t.effects(card.do))] : []),
+    ...(card.simplified ? [sentence(`Simplified: ${card.simplified}`)] : []),
+  ].join(" ");
 }
 
 /** A card of the ruleset in English. */
@@ -87,16 +101,13 @@ export function readCard(rules: BattleRules, name: string): string {
   const head = [
     capital(card.type) + (card.token ? " token" : ""),
     card.cost && `cost ${t.cost(card.cost) || "nothing"}`,
-    numbersOf(rules, card),
+    numbersText(rules, card),
   ].filter(Boolean).join(", ");
   return [
     `${name}.`,
     sentence(head),
-    ...(card.keywords ?? []).map((k) => sentence(`${capital(k)} (${t.ability(rules.keywords![k])})`)),
-    ...(card.abilities ?? []).map((a) => sentence(t.ability(a))),
-    ...(card.do?.length ? [sentence(t.effects(card.do))] : []),
-    ...(card.simplified ? [sentence(`Simplified: ${card.simplified}`)] : []),
-  ].join(" ");
+    cardText(rules, name),
+  ].filter(Boolean).join(" ");
 }
 
 // ---------------------------------------------------------------------------------------------

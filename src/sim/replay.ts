@@ -46,6 +46,17 @@ export function replayViews<S, M>(game: Game<S, M, any>, moves: string[]): GameV
   return states.map((s, i) => viewOf(game, s, i > 0 ? played[i - 1] : null));
 }
 
+/** The texts that more than one legal move (or chance outcome) of this state has. */
+export function duplicateTexts<S, M>(game: Game<S, M, any>, s: S): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const m of game.legalMoves(s)) {
+    const text = game.moveToString(s, m);
+    if (seen.has(text)) out.push(text);
+    seen.add(text);
+  }
+  return out;
+}
+
 /**
  * Conformance check for any family: play random games and report every state where two
  * legal moves (or chance outcomes) share a text, which would make replays ambiguous.
@@ -57,12 +68,7 @@ export function moveTextCollisions<S, M>(game: Game<S, M, any>, seed: number, ga
     let s = game.initialState();
     for (let ply = 0; ply < maxPlies && game.actor(s) !== null; ply++) {
       const legal = game.legalMoves(s);
-      const seen = new Set<string>();
-      for (const m of legal) {
-        const t = game.moveToString(s, m);
-        if (seen.has(t)) problems.push(`game ${g} ply ${ply}: duplicate move text "${t}"`);
-        seen.add(t);
-      }
+      for (const t of duplicateTexts(game, s)) problems.push(`game ${g} ply ${ply}: duplicate move text "${t}"`);
       s = game.applyMove(s, legal[Math.floor(rng() * legal.length)]);
     }
   }

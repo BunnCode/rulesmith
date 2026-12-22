@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { agentFromSpec } from "../src/agents/agents.js";
 import { FAMILIES, makeGame, resolveRules } from "../src/games/registry.js";
 import { playGame, type GameRecord } from "../src/sim/runner.js";
-import { moveTextCollisions, replayMoves, replayViews, ReplayError } from "../src/sim/replay.js";
+import { replayMoves, replayViews, ReplayError } from "../src/sim/replay.js";
 import { calibrate, decidedPly, dramaEvents, probLeadChanges, winnerLowPoint } from "../src/analysis/calibration.js";
 import { calibrationCache, calibrationGroup, listGames } from "../src/analysis/games.js";
 import type { TaggedRecord } from "../src/analysis/report.js";
@@ -13,6 +13,8 @@ import { expandVariants, parseExperiment } from "../src/experiments/experiment.j
 import { gameDetail } from "../src/node/games.js";
 import { liveReporter, type LiveGame } from "../src/node/live.js";
 import { lineRanges, loadRun, readRecordAt } from "../src/node/runs.js";
+import { statesOf } from "./battle-helpers.js";
+import { checkTexts } from "./conformance.js";
 
 const mini6 = () => makeGame({ family: "chesslike", rules: resolveRules("chesslike", "mini6") });
 const play = (agents: string[], seed: number, onPly?: Parameters<typeof playGame>[3] extends infer O ? O extends { onPly?: infer F } ? F : never : never) =>
@@ -44,7 +46,7 @@ describe("replay", () => {
     for (const fam of Object.values(FAMILIES)) {
       for (const preset of Object.keys(fam.presets)) {
         const game = fam.create(resolveRules(fam.id, preset));
-        expect(moveTextCollisions(game, 7, 4, 200), `${fam.id}/${preset}`).toEqual([]);
+        checkTexts(game, statesOf(game, 4, 200));
       }
     }
   });

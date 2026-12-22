@@ -11,6 +11,7 @@ import {
   type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
 import { abilitiesOf, holds, inPlay, inPlayOf, isOwn, matches, optionsOf, refsOf, usesOf } from "./values.js";
+import { viewsOf } from "./view.js";
 
 /**
  * The engine of the `battle` family. Everything automatic goes through one loop (`settle`), which
@@ -40,6 +41,7 @@ export function createBattle(rules: BattleRules): BattleGame {
     observe: (s, p) => observe(s, p as Player),
     determinize: (obs, p, rng) => determinize(obs, p as Player, rng),
     moveToString: (s, m) => moveText(b, s, m),
+    ...viewsOf(b, rules),
   };
 }
 

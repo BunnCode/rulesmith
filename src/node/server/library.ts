@@ -8,7 +8,7 @@ import { FAMILIES, getFamily, makeGame, parseRules } from "../../games/registry.
 import { PlaytestSchema, type Playtest } from "../../sim/playtest.js";
 import { replayMoves } from "../../sim/replay.js";
 import { readFolder } from "../rulesets.js";
-import { builtInFiles, deleteFolder, folderSummary, isBuiltIn, isFolder, lookAt, saveFolder } from "./game-folders.js";
+import { builtInFiles, deleteFolder, folderSummary, isBuiltIn, isFile, isFolder, lookAt, misnamed, saveFolder, singleFile } from "./game-folders.js";
 import { HttpError } from "./http.js";
 import { isLocalName, privateReason } from "./private-cards.js";
 
@@ -23,7 +23,7 @@ import { isLocalName, privateReason } from "./private-cards.js";
  *   playtests/<family>.jsonl        (one game per line, appended)
  *
  * Nothing that git sees may hold a card of a `local-` folder (private-cards.ts): such a ruleset
- * needs a `local-` name, such an experiment isn't saved, and such a playtest goes to
+ * needs a `local-` name, such an experiment or brief isn't saved, and such a playtest goes to
  * results/local-playtests/<family>.jsonl.
  */
 
@@ -85,7 +85,7 @@ export class Library {
       }
       const d = this.dir("rulesets", fam.id);
       if (!existsSync(d)) continue;
-      for (const f of readdirSync(d).filter((f) => f.endsWith(".json")).sort()) {
+      for (const f of readdirSync(d).filter((f) => f.endsWith(".json") && !isFolder(join(d, f))).sort()) {
         const path = join(d, f);
         const e: RulesetEntry = { family: fam.id, name: f.slice(0, -5), preset: false, mtime: statSync(path).mtimeMs };
         try {
@@ -121,10 +121,15 @@ export class Library {
     const folder = this.gameFolder(family, name);
     if (folder) {
       const files = readFolder(folder);
-      return { ...lookAt(files), preset: false, files };
+      const { rules, problems } = lookAt(files);
+      return { rules, problems: [...problems, ...misnamed(files)], preset: false, files };
     }
     const path = this.dir("rulesets", family, `${name}.json`);
-    if (existsSync(path)) return { rules: readJsonFile(path), preset: false };
+    if (isFile(path)) {
+      if (family !== "battle") return { rules: readJsonFile(path), preset: false };
+      const files = singleFile(path);
+      return { ...lookAt(files), preset: false, files };
+    }
     const preset = getFamily(family).presets[name];
     if (preset) return { rules: preset, preset: true, ...(family === "battle" && { files: builtInFiles(name) }) };
     throw new HttpError(404, `no ${family} ruleset "${name}"`);
@@ -136,8 +141,8 @@ export class Library {
     if (getFamily(family).presets[name]) throw new HttpError(409, `"${name}" is a built-in preset; save under another name`);
     if (this.gameFolder(family, name)) throw new HttpError(409, `"${name}" is a game's folder; save its files, or use another name`);
     validated(() => makeGame({ family, rules }));
-    if (family === "battle" && !isLocalName(name)) {
-      const why = privateReason(this.root, rules);
+    if (!isLocalName(name)) {
+      const why = privateReason(this.root, rules, [name]);
       if (why) throw new HttpError(422, `${why} Start the copy's name with "local-".`);
     }
     mkdirSync(this.dir("rulesets", family), { recursive: true });
@@ -160,7 +165,7 @@ export class Library {
       return { deleted: true };
     }
     const path = this.dir("rulesets", family, `${name}.json`);
-    if (!existsSync(path)) throw new HttpError(404, `no ${family} ruleset file "${name}"`);
+    if (!isFile(path)) throw new HttpError(404, `no ${family} ruleset file "${name}"`);
     unlinkSync(path);
     return { deleted: true };
   }
@@ -204,7 +209,7 @@ export class Library {
     if (declared !== name) throw new HttpError(422, `the experiment's "name" field (${JSON.stringify(declared)}) must match its file name "${name}"`);
     const { variants } = this.validateExperiment(def);
     // No name helps: git sees every saved experiment.
-    const why = (def as { family?: unknown }).family === "battle" ? privateReason(this.root, def) : null;
+    const why = privateReason(this.root, def, [name]);
     if (why) throw new HttpError(422, `${why} Run it without saving: the run file keeps the rules.`);
     mkdirSync(this.dir("experiments"), { recursive: true });
     writeJsonFile(this.dir("experiments", `${name}.json`), def);
@@ -247,6 +252,8 @@ export class Library {
     if (name === "default") throw new HttpError(409, `"default" is built in; save under another name`);
     const b = validated(() => parseBrief(brief));
     if (b.name !== name) throw new HttpError(422, `the brief's "name" field ("${b.name}") must match its file name "${name}"`);
+    const why = privateReason(this.root, brief, [name]);
+    if (why) throw new HttpError(422, `${why} Take it out of the brief.`);
     mkdirSync(this.dir("briefs"), { recursive: true });
     writeJsonFile(this.dir("briefs", `${name}.json`), brief);
     return { name };
@@ -271,7 +278,7 @@ export class Library {
       return t;
     });
     checkFamily(p.family);
-    const hidden = p.family === "battle" && (isLocalName(p.ruleset) || privateReason(this.root, p) !== null);
+    const hidden = isLocalName(p.ruleset) || privateReason(this.root, p, [p.ruleset]) !== null;
     const [committed, local] = this.playtestFiles(p.family);
     const path = hidden ? local : committed;
     const before = readLines(committed).length + (hidden ? readLines(local).length : 0);

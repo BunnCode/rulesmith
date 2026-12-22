@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { mergeFiles } from "../../games/battle/files.js";
-import { TEMPLATES } from "../../games/battle/templates.js";
+import { mergeFiles, type FileText } from "../../games/battle/files.js";
+import { FAMILIES } from "../../games/registry.js";
 import { readFolder } from "../rulesets.js";
 
 /**
@@ -15,32 +15,76 @@ export const isLocalName = (name: string): boolean => name.startsWith("local-");
 interface LocalCards {
   /** Card name → the folder or file it comes from. */
   cards: Map<string, string>;
-  /** A local file that can't be read, so that its cards are unknown. */
+  /** A local file or folder that can't be read, so that its cards are unknown. */
   unreadable?: string;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+const tidy = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
+/** How two names are compared: without regard to capitals and repeated spaces. */
+const key = (s: string) => tidy(s).toLowerCase();
+/** A name of a file, a game, an experiment…: there "-", "_" and "." stand for spaces. */
+const spaced = (s: string) => tidy(s.replace(/[-_.]+/g, " "));
 /** A card's name without what scenarios add to say which card: "P2 " and " #2". */
-const bare = (s: string) => s.trim().replace(/^P[12] /, "").replace(/ #\d+$/, "");
+const bare = (s: string) => tidy(s).replace(/^P[12] /, "").replace(/ #\d+$/, "");
 
-const committed = new Set(Object.values(TEMPLATES).flatMap((t) => Object.keys(t.cards)));
+const builtIn = Object.values(FAMILIES).flatMap((f) => Object.values(f.presets)) as { name?: unknown; cards?: unknown; decks?: unknown }[];
+const namesUnder = (v: unknown): string[] => (isObject(v) ? Object.keys(v) : []);
+const committed = new Set(builtIn.flatMap((game) => namesUnder(game.cards)).map(key));
+
+/** A letter or a digit: what a name may not run into to count as a word of its own. */
+const WORD = "[\\p{L}\\p{M}\\p{N}]";
+
+function asWords(name: string): string {
+  const inWord = new RegExp(WORD, "u");
+  const before = inWord.test(name[0]) ? `(?<!${WORD})` : "", after = inWord.test(name.at(-1)!) ? `(?!${WORD})` : "";
+  return `${before}${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${after}`;
+}
+
+/**
+ * The built-in games' names of several words. A one-word name is not looked for inside them: a local
+ * card "Guard" is not meant by a built-in "Ash Guard".
+ */
+const builtInPhrases = new RegExp(
+  builtIn.flatMap((game) => [String(game.name ?? ""), ...namesUnder(game.cards), ...namesUnder(game.decks)])
+    .map(tidy).filter((n) => n.includes(" ")).map(asWords).join("|"), "giu");
+
+/**
+ * Whether a text holds a card's name. The whole text, and a name of several words anywhere, in any
+ * capitals; a one-word name within a longer text only in its own, because a card may share a word
+ * with ordinary text ("draw").
+ */
+function finder(name: string): (text: string) => boolean {
+  const several = name.includes(" "), whole = key(name);
+  const within = new RegExp(asWords(name), several ? "iu" : "u");
+  return (text) => key(text) === whole || within.test(several ? text : text.replace(builtInPhrases, "|"));
+}
+
+/** A `local-*` entry's files, or null for a file that isn't a ruleset. */
+function filesOf(path: string): FileText[] | null {
+  const stat = statSync(path);                       // follows a link, as the library does
+  if (stat.isDirectory()) return readFolder(path);
+  return path.endsWith(".json") ? [{ path: "rules.json", text: readFileSync(path, "utf8") }] : null;
+}
 
 function localCards(root: string): LocalCards {
   const out: LocalCards = { cards: new Map() };
   const dir = join(root, "rulesets", "battle");
-  if (!existsSync(dir)) return out;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  if (!statSync(dir, { throwIfNoEntry: false })) return out;
+  for (const entry of readdirSync(dir)) {
     // Git on Windows ignores "Local-x" too, so it may well hold real cards.
-    if (!isLocalName(entry.name.toLowerCase()) || !(entry.isDirectory() || entry.name.endsWith(".json"))) continue;
-    const path = join(dir, entry.name);
-    const files = entry.isDirectory() ? readFolder(path) : [{ path: "rules.json", text: readFileSync(path, "utf8") }];
+    if (!isLocalName(entry.toLowerCase())) continue;
+    let files: FileText[] | null;
+    try { files = filesOf(join(dir, entry)); }
+    catch { out.unreadable = entry; continue; }      // e.g. a link that leads nowhere
+    if (!files) continue;
     const { rules, origin } = mergeFiles(files);
     for (const name of Object.keys(rules.cards)) {
-      if (!committed.has(name)) out.cards.set(name, entry.name);
+      if (tidy(name) && !committed.has(key(name))) out.cards.set(tidy(name), entry);
     }
     const lost = origin.lost?.includes("cards") ? "rules.json" : undefined;
     const broken = lost ?? origin.unread.find((p) => (p === "rules.json" || p.startsWith("cards/")) && files.some((f) => f.path === p));
-    if (broken) out.unreadable = `${entry.name}/${broken}`;
+    if (broken) out.unreadable = `${entry}/${broken}`;
   }
   return out;
 }
@@ -49,12 +93,12 @@ function localCards(root: string): LocalCards {
 function textsIn(value: unknown): { texts: string[]; cards: string[] } {
   const texts: string[] = [], cards: string[] = [];
   const walk = (v: unknown): void => {
-    if (typeof v === "string") texts.push(v);
+    if (typeof v === "string") texts.push(tidy(v));
     else if (Array.isArray(v)) v.forEach(walk);
     else if (isObject(v)) {
-      for (const [key, inner] of Object.entries(v)) {
-        texts.push(key);
-        if (key === "cards" && isObject(inner)) cards.push(...Object.keys(inner));
+      for (const [name, inner] of Object.entries(v)) {
+        texts.push(tidy(name));
+        if (name === "cards") cards.push(...namesUnder(inner));
         walk(inner);
       }
     }
@@ -64,25 +108,17 @@ function textsIn(value: unknown): { texts: string[]; cards: string[] } {
 }
 
 /**
- * A name of several words is found anywhere in a text; a single word only where it is the whole text,
- * and in its capitals, because a card may share a word with the format ("draw").
+ * Why `value`, written under `names`, must stay out of git, else null. While a local file can't be
+ * read, any card that no built-in game has may be one of its cards.
  */
-function holds(texts: string[], name: string): boolean {
-  if (!name.includes(" ")) return texts.some((t) => bare(t) === name);
-  const within = new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
-  return texts.some((t) => within.test(t));
-}
-
-/**
- * Why `value` must stay out of git, else null. While a local file can't be read, any card that no
- * built-in game has may be one of its cards.
- */
-export function privateReason(root: string, value: unknown): string | null {
+export function privateReason(root: string, value: unknown, names: string[]): string | null {
   const local = localCards(root);
   const { texts, cards } = textsIn(value);
+  const written = names.map(spaced);
   for (const [name, from] of local.cards) {
-    if (holds(texts, name)) return `"${name}" comes from ${from}, which must stay out of git.`;
+    const inName = spaced(name);
+    if (texts.some(finder(name)) || (inName && written.some(finder(inName)))) return `"${name}" comes from ${from}, which must stay out of git.`;
   }
-  const unknown = local.unreadable && cards.find((c) => c !== "$schema" && c !== "note" && !committed.has(bare(c)));
+  const unknown = local.unreadable && cards.find((c) => c !== "$schema" && c !== "note" && !committed.has(key(bare(c))));
   return unknown ? `${local.unreadable} can't be read, so "${unknown}" may be one of its cards, which must stay out of git.` : null;
 }

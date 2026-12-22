@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { checkBattle, issueText, type Issue } from "../../games/battle/check.js";
@@ -12,7 +12,8 @@ import { isLocalName, privateReason } from "./private-cards.js";
 /**
  * A `battle` game as a folder, `rulesets/battle/<name>/`, edited in the app and by hand at the
  * same time. So a save never overwrites a change made on disk since the game was opened, checks
- * the whole game before the first write, and stays inside the game's folder.
+ * the whole game before the first write, and stays inside the game's folder. A game saved as one
+ * file, `rulesets/battle/<name>.json`, is edited the same way, as its `rules.json`, and stays one file.
  */
 
 /** The built-in games' folders lie in the tool's own repo, wherever the library is. */
@@ -28,9 +29,21 @@ export const isBuiltIn = (name: string): boolean => Object.hasOwn(TEMPLATES, nam
 
 function checkGameName(name: string): void {
   if (name.startsWith(".") || name.endsWith(".")) throw new HttpError(400, `invalid name "${name}": it can't start or end with a dot`);
+  // "x.json" would be taken for the file of a game "x".
+  if (name.toLowerCase().endsWith(".json")) throw new HttpError(400, `invalid name "${name}": a game's name can't end in .json`);
 }
 
 export const isFolder = (path: string): boolean => !!statSync(path, { throwIfNoEntry: false })?.isDirectory();
+
+export const isFile = (path: string): boolean => !!statSync(path, { throwIfNoEntry: false })?.isFile();
+
+/** A game saved as one file, as the files of a game. */
+export const singleFile = (path: string): FileText[] => [{ path: "rules.json", text: readFileSync(path, "utf8").replaceAll("\r\n", "\n") }];
+
+/** Files that were made by hand under a name that a save refuses. */
+export const misnamed = (files: FileText[]): Issue[] => files.filter((f) => !PATH.test(f.path)).map((f) => ({
+  path: [f.path], place: f.path, message: "the game can't be saved while a file has this name: use letters, digits, _ . - only",
+}));
 
 export const builtInFiles = (name: string): FileText[] => readFolder(join(BUILT_IN, name));
 
@@ -71,22 +84,29 @@ export function saveFolder(root: string, name: string, body: unknown): { name: s
   const files = [...request.data.files].sort((a, b) => (a.path < b.path ? -1 : 1));
   if (new Set(files.map((f) => f.path.toLowerCase())).size < files.length) throw new HttpError(400, "a file is listed twice");
 
-  const dir = join(root, "rulesets", "battle", name);
-  if (!base && (existsSync(dir) || existsSync(`${dir}.json`))) {
+  const dir = join(root, "rulesets", "battle", name), single = `${dir}.json`;
+  if (!base && (existsSync(dir) || existsSync(single))) {
     throw new HttpError(409, `there is already a battle ruleset "${name}"; save under another name`);
   }
-  const disk = new Map((base ? readFolder(dir) : []).map((f) => [f.path, f.text]));
+  const oneFile = !!base && !isFolder(dir) && isFile(single);
+  const read = () => (oneFile ? singleFile(single) : readFolder(dir));
+  /** Where a file of the game lies on disk. */
+  const at = (path: string) => (oneFile ? single : join(dir, path));
+  const disk = new Map((base ? read() : []).map((f) => [f.path, f.text]));
   const opened = new Map((base ?? []).map((f) => [f.path, f.text]));
   const changed = [...new Set([...disk.keys(), ...opened.keys()])].sort().find((p) => disk.get(p) !== opened.get(p));
   if (changed) throw new HttpError(409, `${changed} has changed on disk since you opened it. Reload it, or save your version under another name.`);
 
+  if (oneFile && (files.length !== 1 || files[0].path !== "rules.json")) {
+    throw new HttpError(422, `"${name}" is one file (${name}.json), so it holds rules.json and no other file. Saving under another name makes a folder.`);
+  }
   const { rules, problems } = lookAt(files);
   if (problems.length) throw new HttpError(422, ["the game has problems:", ...problems.map(issueText)].join("\n"));
   // Every file parses, or it would be a problem.
   const values = files.map((f) => (parseText(f.text) as { value: unknown }).value);
   if (!isLocalName(name)) {
     // The merged rules hold the cards under "cards"; the files also have the scenarios.
-    const why = privateReason(root, [rules, values]);
+    const why = privateReason(root, [rules, values], [name, ...files.filter((f) => f.path !== "rules.json").map((f) => basename(f.path, ".json"))]);
     if (why) throw new HttpError(422, `${why} Start the copy's name with "local-".`);
   }
 
@@ -96,14 +116,64 @@ export function saveFolder(root: string, name: string, body: unknown): { name: s
     return text === disk.get(f.path) ? [] : [{ path: f.path, text }];
   });
   const kept = new Set(files.map((f) => f.path));
-  // Deleted first: a file renamed only in its capitals is one file to Windows.
-  for (const path of opened.keys()) if (!kept.has(path)) unlinkSync(join(dir, path));
-  mkdirSync(dir, { recursive: true });
-  for (const { path, text } of writes) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), text);
+  const removed = [...opened.keys()].filter((path) => !kept.has(path));
+  // A file renamed only in its capitals is one file to Windows: it is renamed, not deleted.
+  const renamed = new Map(removed.flatMap((from) => {
+    const to = files.find((f) => f.path.toLowerCase() === from.toLowerCase())?.path;
+    return to ? [[from, to] as const] : [];
+  }));
+  if (!oneFile) mkdirSync(dir, { recursive: true });
+  replaceFiles(writes.map((w) => ({ ...w, target: at(w.path) })), removed.filter((p) => !renamed.has(p)).map((p) => ({ path: p, target: at(p) })),
+    [...renamed].map(([from, to]) => ({ path: from, from: at(from), target: at(to) })));
+  return { name, files: read() };
+}
+
+/** Beside its target until it takes its place. Not .json, so it is never read as part of a game. */
+const temporary = (target: string) => `${target}.saving`;
+
+/**
+ * Write, rename and delete so that a failure leaves as little changed as possible: first what may
+ * not be changed is found, then every new text is written beside its file, then the texts take
+ * their places, and only then is anything deleted.
+ */
+function replaceFiles(
+  writes: { path: string; target: string; text: string }[],
+  removes: { path: string; target: string }[],
+  renames: { path: string; from: string; target: string }[],
+): void {
+  const done: string[] = [];
+  let path = "";
+  try {
+    for (const change of [...writes, ...removes]) {
+      path = change.path;
+      if (existsSync(change.target)) accessSync(change.target, constants.W_OK);
+    }
+    for (const w of writes) {
+      path = w.path;
+      mkdirSync(dirname(w.target), { recursive: true });
+      writeFileSync(temporary(w.target), w.text);
+    }
+    for (const r of renames) {
+      path = r.path;
+      renameSync(r.from, r.target);
+      done.push(r.path);
+    }
+    for (const w of writes) {
+      path = w.path;
+      renameSync(temporary(w.target), w.target);
+      done.push(w.path);
+    }
+    for (const r of removes) {
+      path = r.path;
+      unlinkSync(r.target);
+      done.push(r.path);
+    }
+  } catch (e) {
+    const left = done.length ? `only these were changed: ${done.join(", ")}. Reload the game before you save again` : "nothing was changed";
+    throw new HttpError(500, `the game could not be saved (${(e as NodeJS.ErrnoException).code} at ${path}); ${left}.`);
+  } finally {
+    for (const w of writes) rmSync(temporary(w.target), { force: true });
   }
-  return { name, files: readFolder(dir) };
 }
 
 /** Delete a game's folder, unless it holds anything that isn't the game's (a repository, notes…). */

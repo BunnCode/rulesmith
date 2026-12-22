@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { results, winnerOf } from "../src/core/game.js";
@@ -307,5 +307,121 @@ describe("app server: game folders", () => {
     const unsure = await save("mine-4", local);
     expect([unsure.status, unsure.body.error]).toEqual([422, expect.stringContaining("local-x/cards/coal.json can't be read")]);
     expect((await save("mine-4", files)).status).toBe(200);
+  });
+});
+
+describe("app server: game folders, what could go wrong", () => {
+  const files = readFolder("rulesets/battle/ember-arena");
+  const dir = (...p: string[]) => join(root, "rulesets/battle", ...p);
+  const card = (name: string) => `{\n  "${name}": {\n    "type": "fighter", "cost": { "energy": 1 }, "power": 1, "health": 2\n  }\n}\n`;
+  const save = (name: string, body: FileText[], base: FileText[] | null = null) => call("PUT", `/api/rulesets/battle/${name}/files`, { files: body, base });
+  const sorted = (body: FileText[]) => [...body].sort((a, b) => (a.path < b.path ? -1 : 1));
+  const rulesetAt = (p: string) => readFileSync(dir(p), "utf8");
+  const put = (path: string, text: string) => (files.some((f) => f.path === path)
+    ? files.map((f) => (f.path === path ? { path, text } : f)) : sorted([...files, { path, text }]));
+  const local = (folder: string, name: string) => {
+    mkdirSync(join(folder, "cards"), { recursive: true });
+    writeFileSync(join(folder, "cards/own.json"), card(name));
+  };
+
+  it("guards the cards of a local folder that is a link, and refuses what it can't classify", async () => {
+    rmSync(dir("local-x"), { recursive: true, force: true });                                      // left by the tests above
+    const elsewhere = join(root, "elsewhere");
+    local(elsewhere, "Coal Cart");
+    mkdirSync(dir(), { recursive: true });
+    symlinkSync(elsewhere, dir("local-link"), "junction");
+    const refused = await save("linked", put("cards/own.json", card("Coal Cart")));
+    expect([refused.status, refused.body.error]).toEqual([422, expect.stringContaining('"Coal Cart" comes from local-link')]);
+    rmSync(elsewhere, { recursive: true });                                                        // the link now leads nowhere
+    const unsure = await save("linked", put("cards/own.json", card("Coal Cart")));
+    expect([unsure.status, unsure.body.error]).toEqual([422, expect.stringContaining("local-link can't be read")]);
+    expect(existsSync(dir("linked"))).toBe(false);
+    rmSync(dir("local-link"), { recursive: true });
+  });
+
+  it("finds a local card's name in any text and in any name that is written", async () => {
+    local(dir("local-z"), "Zorp");
+    local(dir("local-c"), "Coal Cart");
+    local(dir("local-d"), "Guard");                                                                // a word of the built-in "Ash Guard"
+    const refused = async (what: string, r: Promise<{ status: number; body: any }>, name: string) => {
+      const { status, body } = await r;
+      expect([status, body.error], what).toEqual([422, expect.stringContaining(`"${name}" comes from`)]);
+    };
+    const scenario = (s: object) => put("scenarios/more.json", `${JSON.stringify({ name: "x", moves: [], ...s })}\n`);
+    await refused("a scenario's name", save("leak", scenario({ name: "Zorp hits" })), "Zorp");
+    await refused("a move", save("leak", scenario({ moves: ["play Zorp > P2"] })), "Zorp");
+    await refused("a note", save("leak", scenario({ note: "about Zorp." })), "Zorp");
+    await refused("other capitals and spaces", save("leak", scenario({ note: "a COAL   cart here" })), "Coal Cart");
+    await refused("a file's name", save("leak", sorted([...files, { path: "decks/Coal-Cart.json", text: '{ "name": "d", "cards": { "Ember": 1 } }' }])), "Coal Cart");
+    await refused("a game's name", save("coal_cart", files), "Coal Cart");
+    expect((await save("fine", files)).status).toBe(200);                                          // "Guard" only within "Ash Guard"
+    expect((await save("fine-zorpish", scenario({ note: "zorpish, a zorp in lower case" }))).status).toBe(200);
+
+    const lines = { name: "l", width: 3, height: 3, k: 3 };
+    await refused("another family's ruleset", call("PUT", "/api/rulesets/lines/l", { ...lines, name: "Coal Cart" }), "Coal Cart");
+    await refused("its file's name", call("PUT", "/api/rulesets/lines/Coal.Cart", lines), "Coal Cart");
+    expect((await call("PUT", "/api/rulesets/lines/local-l", { ...lines, name: "Coal Cart" })).status).toBe(200);
+    await refused("an experiment", call("PUT", "/api/experiments/z", { ...tiny, name: "z", description: "does Zorp win" }), "Zorp");
+    await refused("an experiment's name", call("PUT", "/api/experiments/zorp", { ...tiny, name: "zorp" }), "Zorp");
+    const brief = { ...(await call("GET", "/api/briefs/default")).body, name: "b" };
+    await refused("a brief", call("PUT", "/api/briefs/b", { ...brief, description: "for Zorp" }), "Zorp");
+    expect((await call("PUT", "/api/briefs/b", brief)).status).toBe(200);
+    for (const name of ["local-z", "local-c", "local-d", "fine", "fine-zorpish"]) rmSync(dir(name), { recursive: true });
+  });
+
+  it("opens and saves a game that is one file, and keeps it one file", async () => {
+    const rules = (await call("GET", "/api/rulesets/battle/ember-arena")).body.rules;
+    mkdirSync(dir(), { recursive: true });
+    writeFileSync(dir("single.json"), JSON.stringify(rules));
+    const opened = (await call("GET", "/api/rulesets/battle/single")).body;
+    expect(opened).toMatchObject({ preset: false, problems: [], files: [{ path: "rules.json", text: JSON.stringify(rules) }] });
+
+    const changed = [{ path: "rules.json", text: JSON.stringify({ ...rules, name: "One file" }) }];
+    const more = await save("single", sorted([...changed, files[0]]), opened.files);
+    expect([more.status, more.body.error]).toEqual([422, expect.stringMatching(/is one file.*another name makes a folder/)]);
+    expect((await save("single", [], opened.files)).status).toBe(422);
+    expect(rulesetAt("single.json")).toBe(JSON.stringify(rules));
+
+    const saved = await save("single", changed, opened.files);
+    expect(saved.status).toBe(200);
+    expect(rulesetAt("single.json")).toContain('\n  "name": "One file",\n');
+    expect(saved.body.files).toEqual([{ path: "rules.json", text: rulesetAt("single.json") }]);
+    expect(existsSync(dir("single"))).toBe(false);
+    const late = await save("single", changed, opened.files);
+    expect([late.status, late.body.error]).toEqual([409, "rules.json has changed on disk since you opened it. Reload it, or save your version under another name."]);
+    expect((await save("single", changed)).status).toBe(409);                                      // the name is taken
+    rmSync(dir("single.json"));
+  });
+
+  it("changes nothing when a file can't be written, and renames a file in its capitals only", async () => {
+    expect((await save("stuck", files)).status).toBe(200);
+    const next = files.filter((f) => f.path !== "scenarios/swift.json").map((f) => (
+      f.path === "cards/fighters.json" ? { path: f.path, text: f.text.replace('"power": 2, "health": 1', '"power": 3, "health": 1') }
+        : f.path === "rules.json" ? { path: f.path, text: f.text.replace('"life": 20', '"life": 21') } : f));
+    chmodSync(dir("stuck/rules.json"), 0o444);
+    const failed = await save("stuck", next, files);
+    chmodSync(dir("stuck/rules.json"), 0o644);
+    expect([failed.status, failed.body.error]).toEqual([500, expect.stringMatching(/rules\.json.*nothing was changed/)]);
+    expect(readFolder(dir("stuck"))).toEqual(files);
+    expect(readdirSync(dir("stuck"), { recursive: true }).filter((f) => String(f).endsWith(".saving"))).toEqual([]);
+    expect((await save("stuck", next, files)).body.files).toEqual(next);
+
+    const renamed = sorted(next.map((f) => (f.path === "cards/tricks.json" ? { path: "cards/Tricks.json", text: f.text } : f)));
+    expect((await save("stuck", renamed, next)).body.files).toEqual(renamed);
+    rmSync(dir("stuck"), { recursive: true });
+  });
+
+  it("reports a file name that can't be saved, and takes no game named like a file", async () => {
+    expect((await save("odd", files)).status).toBe(200);
+    writeFileSync(dir("odd/cards/my cards.json"), "{}\n");
+    expect((await call("GET", "/api/rulesets/battle/odd")).body.problems).toEqual([
+      expect.objectContaining({ place: "cards/my cards.json", message: expect.stringContaining("can't be saved") })]);
+    expect((await save("mine.json", files)).status).toBe(400);
+    mkdirSync(dir("hand.json"));
+    const list: any[] = (await call("GET", "/api/library")).body.rulesets.filter((r: any) => r.family === "battle");
+    expect(list.filter((r) => r.name === "hand")).toEqual([]);
+    expect((await call("GET", "/api/rulesets/battle/hand")).status).toBe(404);
+    rmSync(dir("odd"), { recursive: true });
+    rmSync(dir("hand.json"), { recursive: true });
   });
 });

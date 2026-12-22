@@ -18,7 +18,7 @@ if (!args.rules) throw new Error("Pass --rules <preset name or file.json> (and -
 const family = getFamily(args.family);
 if (!family.profile) throw new Error(`The ${args.family} family has no rule profile yet`);
 let rules = orStop(() => loadRules(args.family, args.rules));
-if (args.set) rules = resolveRules(args.family, mergePatch(rules, JSON.parse(args.set)) as object);
+if (args.set) rules = orStop(() => resolveRules(args.family, mergePatch(rules, JSON.parse(args.set)) as object));
 const profile = family.profile(rules, {
   samples: args.samples ? Number(args.samples) : undefined,
   budget: args.budget ? Number(args.budget) : undefined,

@@ -31,6 +31,8 @@ const isFolder = (path: string) => !!statSync(path, { throwIfNoEntry: false })?.
  * rulesets/<family>/ (in `root`). Families other than `battle` have no folders and no saved names here.
  */
 export function loadRules(family: string, spec: string, root = "."): any {
+  // An empty name would be taken for the folder of saved rulesets itself.
+  if (!spec) throw new Error("The ruleset's name is empty: give a preset, a .json file, a folder or a saved name");
   if (family !== "battle") return resolveRules(family, spec.endsWith(".json") ? JSON.parse(readFileSync(spec, "utf8")) : spec);
   const { presets } = getFamily(family);
   if (Object.hasOwn(presets, spec)) return resolveRules(family, spec);
@@ -52,7 +54,13 @@ function loadFolder(dir: string) {
 function loadFile(file: string) {
   const parsed = parseText(readFileSync(file, "utf8"));
   if (!("value" in parsed)) throw new Error(`${file}, line ${parsed.line}: ${parsed.problem}`);
-  return loadBattle(file, parsed.value, []);
+  return loadBattle(file, withoutSchema(parsed.value), []);
+}
+
+/** As from a folder: "$schema" is about the file, not the game. */
+function withoutSchema(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "$schema"));
 }
 
 function loadBattle(from: string, raw: unknown, unreadable: string[], origin?: Origin) {

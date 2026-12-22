@@ -68,6 +68,16 @@ describe("battle family", () => {
     ]);
   });
 
+  it("drops a single file's $schema, as for a folder", () => {
+    const file = join(temp(), "one.json");
+    writeFileSync(file, JSON.stringify({ $schema: "x", ...fam.presets["ember-arena"] }));
+    expect(JSON.stringify(loadRules("battle", file))).not.toContain("$schema");
+  });
+
+  it("refuses an empty name", () => {
+    for (const family of ["battle", "chesslike"]) expect(() => loadRules(family, "")).toThrow(/^The ruleset's name is empty/);
+  });
+
   it("loads other families as the commands always have", () => {
     expect(loadRules("chesslike", "mini6").name).toBe("mini-6x6");
     const file = join(temp(), "one.json");
@@ -128,5 +138,15 @@ describe("commands", () => {
     expect(sim.status).toBe(1);
     expect(sim.stderr).toContain("decks/quick-sparks.json, line 1: ");
     expect(sim.stderr).not.toMatch(/^\s+at /m);
+  }, 30_000);
+
+  it.each([
+    ["activation", "battle", "ember-arena", '{"players":{"life":0}}', "players.life"],
+    ["profile", "race", "race24", '{"trackLength":0}', "trackLength"],
+  ])("%s prints the message alone for a patch that breaks the ruleset", (cli, family, rules, patch, where) => {
+    const { status, stderr } = run(cli, "--family", family, "--rules", rules, "--set", patch);
+    expect(status).toBe(1);
+    expect(stderr).toContain(where);
+    expect(stderr).not.toMatch(/^\s+at /m);
   }, 30_000);
 });

@@ -20,7 +20,7 @@ const args = parseArgs(process.argv.slice(2), { family: "", rules: "", b: "", se
 if (!args.family || !args.rules || (!args.b && !args.set)) throw new Error("Pass --family, --rules (A) and --b or --set (B)");
 const load = (x: string) => orStop(() => loadRules(args.family, x));
 const A = load(args.rules);
-const B = args.b ? load(args.b) : resolveRules(args.family, mergePatch(A, JSON.parse(args.set)) as object);
+const B = args.b ? load(args.b) : orStop(() => resolveRules(args.family, mergePatch(A, JSON.parse(args.set)) as object));
 const opts = { games: Number(args.games), agent: args.agent, seed: Number(args.seed) };
 
 const pct = (x: number) => `${(100 * x).toFixed(x > 0 && x < 0.01 ? 2 : 1)}%`;

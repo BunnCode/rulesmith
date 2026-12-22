@@ -376,19 +376,15 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
     if (n > 1) out.push({ path: ["turn"], message: `${n} phases are called "${name}"; moves and scenarios go by the name, so each needs its own` });
   }
   // A number's name means this card's number. The rules of the game stand on no card.
-  const conditions: [Path, any][] = [
-    ...list(r.loses).map((c, i): [Path, any] => [["loses", i], c]),
-    ...list(r.gameRules).map((rule, i): [Path, any] => [["gameRules", i, "while"], obj(rule).while]),
-  ];
-  for (const [path, condition] of conditions) {
+  list(r.loses).forEach((condition, i) => {
     const you = obj(obj(condition).you);
     for (const what of keysOf(you)) {
       const names = [you[what], ...Object.values(obj(you[what]))].filter((v) => w.numbers.includes(v));
       for (const name of new Set(names)) {
-        out.push({ path: [...path, "you", what], message: `there is no card here that could have a number "${name}"` });
+        out.push({ path: ["loses", i, "you", what], message: `there is no card here that could have a number "${name}"` });
       }
     }
-  }
+  });
   out.push(...neverPlayable(r, w));
   return out;
 }
@@ -396,17 +392,23 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
 /** What each part of the format allows, but what could never happen, or never be paid, where it stands. */
 function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   const out: Mistake[] = [];
+  const unasked = (path: Path, picks: unknown) => {
+    if ([picks].flat().some((pick) => Object.hasOwn(obj(pick), "target"))) {
+      out.push({ path, message: 'nobody is asked for a "target" here; "each" means all cards like this' });
+    }
+  };
   /** `asked`: there is a moment at which the player chooses targets. */
   const effects = (path: Path, node: any, asked: boolean) => list(obj(node).do).forEach((effect, i) => {
     const at = [...path, "do", i], { type } = obj(obj(r.cards)[obj(effect).create]);
     if (obj(obj(r.types)[type]).goesTo === "discard") {
       out.push({ path: at, message: `"${effect.create}" can't come into play: cards of type "${type}" go to the discard pile` });
     }
-    if (!asked && Object.values(obj(effect)).flat().some((pick) => Object.hasOwn(obj(pick), "target"))) {
-      out.push({ path: at, message: 'nobody is asked for a "target" here; "each" means all cards like this' });
-    }
+    if (!asked) unasked(at, Object.values(obj(effect)).flat());
   });
-  const ability = (path: Path, node: any) => effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
+  const ability = (path: Path, node: any) => {
+    effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
+    unasked(path, obj(node).to);                                                   // "while" and "always"
+  };
   for (const name of w.cards) {
     const card = obj(r.cards[name]), path = ["cards", name];
     if (obj(card.cost).tap === "this") {
@@ -421,6 +423,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     const path = ["gameRules", i], event = [obj(rule).when].flat().find(isCardEvent);
     if (event) out.push({ path, message: `"${event}" happens to a card, and a rule of the game stands on none` });
     if (Object.hasOwn(obj(rule), "pay")) out.push({ path, message: '"pay" needs a card whose player pays; a rule of the game stands on none' });
+    for (const word of ["while", "always"]) {
+      if (Object.hasOwn(obj(rule), word)) out.push({ path, message: `"${word}" lasts as long as its card is in play, and a rule of the game stands on none` });
+    }
     ability(path, rule);
   });
   return out;

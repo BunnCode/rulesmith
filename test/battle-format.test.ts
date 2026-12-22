@@ -176,6 +176,9 @@ it("refuses a name that ends as moves count abilities, but no name that only loo
 it.each<[string[], object]>([
   [['gameRules › rule 1: "dies" happens to a card, and a rule of the game stands on none'], { gameRules: [{ when: ["emptyDraw", "dies"], do: [{ draw: 1 }] }] }],
   [['gameRules › rule 1: "pay" needs a card whose player pays; a rule of the game stands on none'], { gameRules: [{ pay: { energy: 1 }, do: [{ draw: 1 }] }] }],
+  [['gameRules › rule 1: "always" lasts as long as its card is in play, and a rule of the game stands on none'], { gameRules: [{ always: true, give: { power: 1 }, to: { each: {} } }] }],
+  [['gameRules › rule 1: "while" lasts as long as its card is in play, and a rule of the game stands on none'], { gameRules: [{ while: { you: { life: 1 } }, give: { power: 1 }, to: { each: {} } }] }],
+  [['cards › Ash Guard › ability 1: nobody is asked for a "target" here; "each" means all cards like this'], { cards: { "Ash Guard": { abilities: [{ always: true, give: { power: 1 }, to: ["this", { target: {} }] }] } } }],
   [['turn › start › effect 2: nobody is asked for a "target" here; "each" means all cards like this'], { turn: [{ phase: "start", do: [{ draw: 1 }, { destroy: { target: {} } }] }, { phase: "main", act: true, combat: "any time" }] }],
   [['gameRules › rule 1 › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { gameRules: [{ asSoonAs: { each: {} }, do: [{ damage: 1, to: ["you", { target: "any" }] }] }] }],
   [['cards › Ash Guard › ability 1 › effect 1: nobody is asked for a "target" here; "each" means all cards like this'], { cards: { "Ash Guard": { abilities: [{ asSoonAs: { each: {} }, do: [{ ready: { target: {} } }] }] } } }],
@@ -208,8 +211,7 @@ it("explains the words that stand alone, too", () => {
 });
 it("refuses a card's number where the rules speak of a player and there is no card", () => {
   const low = { you: { life: { atMost: "power" } } }, give = { power: 1 };
-  expect(problems(mergePatch(ember(), { loses: [low, { you: { energy: "health" } }], gameRules: [{ while: low, give }] })).sort()).toEqual([
-    'gameRules › rule 1 › while › you › life: there is no card here that could have a number "power"',
+  expect(problems(mergePatch(ember(), { loses: [low, { you: { energy: "health" } }] })).sort()).toEqual([
     'loses › condition 1 › you › life: there is no card here that could have a number "power"',
     'loses › condition 2 › you › energy: there is no card here that could have a number "health"',
   ]);

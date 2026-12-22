@@ -1,5 +1,5 @@
 import type { Outcome } from "../../core/game.js";
-import type { Battle } from "./compile.js";
+import type { Battle, Filter } from "./compile.js";
 
 /**
  * A battle under way, as plain data.
@@ -55,7 +55,12 @@ export interface BCard {
   arrived: number;
   /** When it last came into play: higher than for all cards that came before. */
   order: number;
+  /** What effects have changed about it, until it leaves play. */
+  given: Given[];
 }
+
+/** A change that an effect gave to a card: its place in `Battle.changes`, and when it ends if not with the card. */
+export interface Given { change: number; until?: "endOfTurn" }
 
 export const UNKNOWN = -1;
 export const EVERYONE = 3;
@@ -83,6 +88,8 @@ export type Step =
   | { t: "mulligan"; p: Player }
   /** The player of this trigger chooses its next target; with the last one it goes on the stack. */
   | { t: "target"; item: StackItem }
+  /** p chooses the next card that defends. */
+  | { t: "defend"; p: Player }
   /** The card whose effects have just happened leaves the stack. */
   | { t: "putAway" }
   /** Effects (their places in `Battle.effects`) in order, from number `at` on. */
@@ -100,6 +107,30 @@ export interface StackItem {
 /** An ability that was set off and isn't on the stack yet. */
 export interface Trigger { script: number; f: Frame; order: number }
 
+/** An attack that is under way. */
+export interface Attack {
+  attacker: Ref;
+  /** The player or the card that it attacks. */
+  target: Ref;
+  /** The cards that defend, in the order they were chosen. They are in play until the damage is done. */
+  defenders: Ref[];
+  /** What was done last. The players can answer that, then the next step comes. */
+  step: "declared" | "defended" | "dealt";
+}
+
+/** What changes make of the cards in play at the moment, timed and ongoing ones together (`current` in `values.ts`). */
+export interface Now {
+  /** By card: what is added to its numbers, by their names. */
+  added: (Record<string, number> | undefined)[];
+  /** By card: the keywords that it was given, besides those it has itself (places in `Battle.keywords`). */
+  keywords: (number[] | undefined)[];
+  /** What anybody has asked for so far. */
+  like: Like[];
+}
+
+/** The cards that a filter fits for a player as "you", in order, and by card whether it is one of them. */
+export interface Like { filter: Filter; you: Player; refs: Ref[]; has: boolean[] }
+
 /** Something that happened this turn, and to whom. */
 export interface Happening { event: string; who: Ref }
 
@@ -107,20 +138,21 @@ export interface BState {
   /** Both players' turns count; 0 while the game is set up. */
   turn: number;
   active: Player;
-  /** The place of the current phase in `Battle.phases`; -1 while the game is set up. */
+  /** The place of the current phase in `Battle.phases`; -1 while the game is set up, and one past the last as the turn ends. */
   phase: number;
   sides: [BSide, BSide];
   /** By id. A card that went back into its deck leaves null behind. */
   cards: (BCard | null)[];
   /**
-   * If it is empty and the game isn't over, somebody can answer what is on the stack; if that is
-   * empty too, the active player acts in their phase.
+   * If it is empty and the game isn't over, somebody can answer what is on the stack or the attack; if
+   * there is neither, the active player acts in their phase.
    */
   queue: Step[];
   /** What waits to happen, the latest last. Without `responses` the first happens first. */
   stack: StackItem[];
   triggers: Trigger[];
-  /** How many players have passed, or had no answer, since the stack last changed: the active player is asked first. */
+  attack: Attack | null;
+  /** How many players have passed, or had no answer, since the stack or the attack last changed: the active player is asked first. */
   passes: number;
   happened: Happening[];
   /** Nothing has happened since the last phase in which the player could act. */
@@ -129,6 +161,8 @@ export interface BState {
   steps: number;
   outcome: Outcome | null;
   _legal?: BMove[];
+  /** Dropped by whatever changes a card, and by the engine after each step that changed anything. */
+  _now?: Now;
 }
 
 export type BMove =
@@ -140,6 +174,12 @@ export type BMove =
   | { k: "play"; ref: Ref; targets: Ref[] }
   /** Use this card's ability number `at` (its place in `CardDef.uses`). */
   | { k: "use"; ref: Ref; at: number; targets: Ref[] }
+  /** Attack this player or card. */
+  | { k: "attack"; ref: Ref; target: Ref }
+  /** Defend with this card from the hand. */
+  | { k: "defend"; ref: Ref }
+  /** Choose no more cards. */
+  | { k: "done" }
   /** Don't answer. */
   | { k: "pass" }
   /** The next target of a trigger. */
@@ -153,18 +193,25 @@ export function emptyState(b: Battle): BState {
     life: b.life, resources: { ...b.noResources }, deck: b.decks[p], hand: [], table: [], discard: [],
   });
   return {
-    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], passes: 0,
+    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], attack: null, passes: 0,
     happened: [], quiet: false, steps: 0, outcome: null,
   };
 }
 
 export function copy(s: BState): BState {
   const [a, b] = s.sides;
-  return { ...s, sides: [{ ...a }, { ...b }], cards: s.cards.slice(), queue: s.queue.slice(), _legal: undefined };
+  return { ...s, sides: [{ ...a }, { ...b }], cards: s.cards.slice(), queue: s.queue.slice(), _legal: undefined, _now: undefined };
 }
 
 export function change(s: BState, ref: Ref, to: Partial<BCard>): void {
   s.cards[ref] = { ...s.cards[ref]!, ...to };
+  s._now = undefined;
+}
+
+/** Damage to a player or a card. */
+export function hurt(s: BState, ref: Ref, n: number): void {
+  if (ref >= 0) change(s, ref, { damage: s.cards[ref]!.damage + n });
+  else s.sides[playerOf(ref)].life -= n;
 }
 
 /** A deck with `by` more (or less) of one card. */
@@ -176,7 +223,7 @@ export function counted(deck: number[], def: number, by: number): number[] {
 
 /** A card that wasn't there before; it still has to be put somewhere. */
 export function newCard(s: BState, owner: Player, def: number, known: number): Ref {
-  return s.cards.push({ def, owner, nr: 0, known, ready: true, damage: 0, arrived: 0, order: 0 }) - 1;
+  return s.cards.push({ def, owner, nr: 0, known, ready: true, damage: 0, arrived: 0, order: 0, given: [] }) - 1;
 }
 
 export function putInHand(s: BState, p: Player, ref: Ref): void {
@@ -202,7 +249,8 @@ export function takeFromHand(s: BState, ref: Ref): Ref {
   return id;
 }
 
-export function putOnTable(s: BState, ref: Ref): void {
+/** A card comes into play, and everybody sees it. It still has to be put somewhere. */
+export function arrive(s: BState, ref: Ref): void {
   const { def, owner } = s.cards[ref]!, taken = new Set<number>();
   let order = 1, nr = 1;
   for (const c of s.cards) {
@@ -212,14 +260,20 @@ export function putOnTable(s: BState, ref: Ref): void {
   }
   while (taken.has(nr)) nr++;
   change(s, ref, { nr, order, known: EVERYONE, arrived: s.turn });
-  s.sides[owner].table = [...s.sides[owner].table, ref];
+}
+
+export function putOnTable(s: BState, ref: Ref): void {
+  arrive(s, ref);
+  const side = s.sides[s.cards[ref]!.owner];
+  side.table = [...side.table, ref];
 }
 
 /** Nothing stays on a card that leaves play. */
-export function leaveTable(b: Battle, s: BState, ref: Ref): void {
+export function leavePlay(b: Battle, s: BState, ref: Ref): void {
   const side = s.sides[s.cards[ref]!.owner];
   side.table = side.table.filter((r) => r !== ref);
-  change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0 });
+  if (s.attack?.defenders.includes(ref)) s.attack = { ...s.attack, defenders: s.attack.defenders.filter((r) => r !== ref) };
+  change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0, given: [] });
   discard(b, s, ref);
 }
 

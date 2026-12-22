@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { change, EVERYONE, leaveTable, newCard, playerOf, playerRef, putOnTable, queueDraws, type Ref } from "../state.js";
+import { change, EVERYONE, hurt, leavePlay, newCard, playerRef, putOnTable, queueDraws, type Ref } from "../state.js";
 import { isInPlay } from "../values.js";
 import type { Block, Run } from "./block.js";
 import { gets } from "./changes.js";
@@ -17,9 +17,8 @@ export const effects: Block[] = [
     compile: (node, c) => ({ damage: node.damage, to: c.pick(node.to) }),
     run: (r) => {
       const n = r.num("damage"), players = r.at("to").filter((ref) => ref < 0), cards = cardsAt(r, "to");
-      for (const ref of players) r.s.sides[playerOf(ref)].life -= n;
-      for (const ref of cards) change(r.s, ref, { damage: r.s.cards[ref]!.damage + n });
       const hit = [...players, ...cards];
+      for (const ref of hit) hurt(r.s, ref, n);
       r.done(hit, n > 0 && hit.length > 0);
     },
   },
@@ -58,8 +57,8 @@ export const effects: Block[] = [
     compile: (node, c) => ({ destroy: c.pick(node.destroy) }),
     run: (r) => {
       const cards = cardsAt(r, "destroy");
-      for (const ref of cards) leaveTable(r.b, r.s, ref);
-      for (const ref of cards) r.emit("dies", ref);
+      for (const ref of cards) r.emit("dies", ref);                             // before they lose the keywords that they were given
+      for (const ref of cards) leavePlay(r.b, r.s, ref);
       r.done(cards);
     },
   },
@@ -68,7 +67,12 @@ export const effects: Block[] = [
     value: (w) => w.schema.changes,
     fields: (w) => ({ to: w.schema.pick, until: z.enum(["endOfTurn"]).optional() }),
     say: (node, t) => `${gets(node, t)}${node.until ? " until end of turn" : ""}`,
-    compile: (node, c) => ({ ...node, to: c.pick(node.to) }),
+    compile: (node, c) => ({ given: { change: c.change(node.give), until: node.until }, to: c.pick(node.to) }),
+    run: (r) => {
+      const cards = cardsAt(r, "to");
+      for (const ref of cards) change(r.s, ref, { given: [...r.s.cards[ref]!.given, r.node.given] });
+      r.done(cards);
+    },
   },
   {
     group: "effect", word: "ready", text: "Ready something, so that it can be used again", value: (w) => w.schema.pick,

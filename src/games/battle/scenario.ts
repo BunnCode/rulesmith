@@ -3,7 +3,6 @@ import { deriveSeed, keyedStreams } from "../../core/rng.js";
 import { checkScenario } from "./check.js";
 import { settle, type BattleGame } from "./engine.js";
 import type { Scenario } from "./format.js";
-import { notBuilt } from "./mistakes.js";
 import { refText } from "./moves.js";
 import { change, EVERYONE, emptyState, newCard, putInHand, putOnTable, type BState, type Player } from "./state.js";
 import { inPlay, namesIn, num, type Zone } from "./values.js";
@@ -43,8 +42,7 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
       } else if (key === "table") {
         for (const item of value) {
           const { card, ready = true, damage = 0, new: fresh = false } = typeof item === "string" ? { card: item } : item;
-          const ref = newCard(s, p, defOf(card), EVERYONE), { unbuilt } = b.cards[defOf(card)];
-          if (unbuilt) throw notBuilt(unbuilt);
+          const ref = newCard(s, p, defOf(card), EVERYONE);
           putOnTable(s, ref);
           change(s, ref, { ready, damage, arrived: fresh ? s.turn : 0 });
         }

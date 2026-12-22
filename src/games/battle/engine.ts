@@ -1,23 +1,23 @@
 import { drawOutcome, winOutcome, type Game } from "../../core/game.js";
 import type { Run } from "./blocks/block.js";
+import { declareAttack, defenceMoves, defendWith, endAttack, isUnderWay, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
-import { notBuilt } from "./mistakes.js";
 import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, moveText } from "./moves.js";
 import { pay } from "./pay.js";
 import {
-  copy, counted, discard, emptyState, frame, newCard, playerOf, playerRef, putInHand, putOnTable, queueDraws, takeFromHand,
+  change, copy, counted, discard, emptyState, frame, newCard, playerOf, playerRef, putInHand, putOnTable, queueDraws, takeFromHand,
   type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
-import { holds, inPlay, isOwn, matches, optionsOf, refsOf } from "./values.js";
+import { abilitiesOf, holds, inPlay, inPlayOf, isOwn, matches, optionsOf, refsOf, usesOf } from "./values.js";
 
 /**
  * The engine of the `battle` family. Everything automatic goes through one loop (`settle`), which
  * runs after every move until a player or chance has to act. What is being done stands in one queue.
  * Whenever that is empty, the loop takes the first of these that there is: a rule that always applies
  * (`checkRules`), an ability that was set off (`lineUp`), what is on the stack (answers, then
- * `resolve`), the active player's own moves, the next phase.
+ * `resolve`), the attack (answers, then `nextCombatStep`), the active player's own moves, the next phase.
  */
 
 export type BattleGame = Game<BState, BMove, BState> & { rules: BattleRules; battle: Battle };
@@ -58,6 +58,9 @@ function applyMove(b: Battle, before: BState, m: BMove): BState {
     case "leave": nextPhase(b, s); break;
     case "play": play(b, s, m.ref, m.targets); break;
     case "use": use(b, s, m.ref, m.at, m.targets); break;
+    case "attack": declareAttack(new Doing(b, s, frame(s.active, m.ref)), m.target); break;
+    case "defend": defendWith(s, m.ref); break;
+    case "done": s.queue.shift(); break;
     case "pass":
       // As if nobody had been asked: otherwise `steps` would tell the other player who could have answered.
       s.steps--;
@@ -82,22 +85,28 @@ function applyMove(b: Battle, before: BState, m: BMove): BState {
  */
 export function settle(b: Battle, s: BState, changed = true): void {
   while (!s.outcome) {
+    if (changed) s._now = undefined;
     if (++s.steps > STEPS_PER_TURN) {
       s.outcome = drawOutcome(2, "step-limit");
     } else if (s.queue.length) {
-      if (needsSomebody(s, s.queue[0])) return;
+      if (needsSomebody(b, s, s.queue[0])) return;
       s.quiet = false;
       if (takeStep(b, s)) changed = true;
     } else {
+      if (s.attack && !isUnderWay(s, s.attack)) {
+        endAttack(b, s, s.attack);
+        changed = true;
+      }
       if (changed) {
         changed = false;
         checkRules(b, s);
         if (s.outcome || s.queue.length) continue;
       }
       if (s.triggers.length) lineUp(b, s);
-      else if (s.stack.length) {
+      else if (s.stack.length || s.attack) {
         if (asksForAnswer(b, s)) return;
-        resolve(b, s);
+        if (s.stack.length) resolve(b, s);
+        else nextCombatStep(new Doing(b, s, frame(s.active, s.attack!.attacker)));
         changed = true;
       } else if (s.phase >= 0 && canAct(b.phases[s.phase], s)) return;
       else {
@@ -109,11 +118,12 @@ export function settle(b: Battle, s: BState, changed = true): void {
   s.queue = [];
 }
 
-const needsSomebody = (s: BState, head: Step): boolean =>
-  head.t === "mulligan" || head.t === "target" || (head.t === "draw" && s.sides[head.p].deck.some((n) => n > 0));
+const needsSomebody = (b: Battle, s: BState, head: Step): boolean =>
+  head.t === "mulligan" || head.t === "target"
+    || (head.t === "defend" && defenceMoves(b, s).length > 0) || (head.t === "draw" && s.sides[head.p].deck.some((n) => n > 0));
 
-/** A second phase for playing cards offers nothing new if nothing has happened since the first. */
-const canAct = (phase: PhaseDef, s: BState): boolean => phase.combat || (phase.act && !s.quiet);
+/** A second phase for playing cards offers nothing new if nothing has happened since the first. As the turn ends there is no phase. */
+const canAct = (phase: PhaseDef | undefined, s: BState): boolean => !!phase && (phase.combat || (phase.act && !s.quiet));
 
 /** Takes the queue's head and does it. Says whether that changed anything. */
 function takeStep(b: Battle, s: BState): boolean {
@@ -122,6 +132,8 @@ function takeStep(b: Battle, s: BState): boolean {
   if (head.t === "draw") {                                                       // from an empty deck
     const p = takeDraw(s);
     new Doing(b, s, frame(p, playerRef(p))).emit("emptyDraw", playerRef(p));
+  } else if (head.t === "defend") {                                              // nothing is left to choose
+    s.queue.shift();
   } else {                                                                       // "putAway"
     s.queue.shift();
     const item = nextUp(b, s);
@@ -144,9 +156,8 @@ function stepsOf(b: Battle, script: number, f: Frame): Step[] {
 function perform(b: Battle, s: BState): boolean {
   const head = s.queue.shift() as Extract<Step, { t: "do" }>, waiting = s.queue.length;
   const { block, node } = b.effects[head.effects[head.at]];
-  if (!block.run) throw notBuilt(block.word);
   const r = new Doing(b, s, head.f, node);
-  block.run(r);
+  block.run!(r);
   if (head.at + 1 < head.effects.length) s.queue.splice(s.queue.length - waiting, 0, { ...head, at: head.at + 1, f: r.f });
   return r.f.did;
 }
@@ -164,6 +175,7 @@ class Doing implements Run {
 
   emit(event: string, who: Ref, more: { amount?: number; other?: Ref } = {}): void {
     const { b, s } = this;
+    s._now = undefined;
     const setOff = (rules: TriggerDef[], you: Player, self: Ref, order: number) => {
       const f = { ...frame(you, self), that: more.other ?? who, n: more.amount ?? 0 };
       for (const { events, firstEachTurn, script } of rules) {
@@ -173,12 +185,12 @@ class Doing implements Run {
     };
     // A card's event sets off its own abilities; a player's event those of their cards, and the rules of the game.
     if (who < 0) setOff(b.triggers, playerOf(who), who, 0);
-    for (const ref of who < 0 ? s.sides[playerOf(who)].table : [who]) {
-      const { def, owner, order } = s.cards[ref]!, { triggers, unbuilt } = b.cards[def];
-      if (unbuilt) throw notBuilt(unbuilt);
-      setOff(triggers, owner, ref, order);
+    for (const ref of who < 0 ? inPlayOf(s, playerOf(who)) : [who]) {
+      const { owner, order } = s.cards[ref]!;
+      for (const { triggers } of abilitiesOf(b, s, ref)) setOff(triggers, owner, ref, order);
     }
     s.happened = [...s.happened, { event, who }];
+    s._now = undefined;                                                          // conditions may ask for what has happened
   }
 
   next(effects: number[], f: Partial<Frame> = {}): void {
@@ -201,7 +213,7 @@ function play(b: Battle, s: BState, inHand: Ref, targets: Ref[]): void {
 }
 
 function use(b: Battle, s: BState, ref: Ref, at: number, targets: Ref[]): void {
-  const { def, owner } = s.cards[ref]!, { cost, script } = b.cards[def].uses[at];
+  const { owner } = s.cards[ref]!, { cost, script } = usesOf(b, s, ref)[at];
   const f = { ...frame(owner, ref), targets: targets.map((t) => [t]) };
   pay(new Doing(b, s, f), cost);
   putOnStack(s, { script, f, card: false });
@@ -236,9 +248,9 @@ function chooseTarget(b: Battle, s: BState, ref: Ref): void {
   else putOnStack(s, next);
 }
 
-/** Finds the next player who can answer what is on the stack; false if there is none (any more). */
+/** Finds the next player who can answer what is on the stack, or the attack; false if there is none (any more). */
 function asksForAnswer(b: Battle, s: BState): boolean {
-  const phase: PhaseDef | undefined = b.phases[s.phase];                          // none while the game is set up
+  const phase: PhaseDef | undefined = b.phases[s.phase];                          // none while the game is set up or the turn ends
   for (; b.responses && (phase?.act || phase?.combat) && s.passes < 2; s.passes++) {
     const moves = actions(b, s, answerer(s), true);
     if (moves.length) {
@@ -298,21 +310,33 @@ function redraw(s: BState): void {
 // The turn, and the rules that always apply
 
 function nextPhase(b: Battle, s: BState): void {
-  if (s.turn === 0 || s.phase === b.phases.length - 1) {
+  if (s.phase === b.phases.length - 1) {
+    s.phase++;
+    endOfTurn(s);                                                                // the rules see that before the next turn begins
+    return;
+  }
+  if (s.turn === 0 || s.phase === b.phases.length) {
     if (s.turn >= b.maxTurns) {
       s.outcome = drawOutcome(2, "turn-limit");
       return;
     }
     startTurn(b, s);
-  }
-  s.phase++;
+  } else s.phase++;
   s.queue.push(...stepsOf(b, b.phases[s.phase].script, frame(s.active, playerRef(s.active))));
+}
+
+/** What was given until the end of the turn is over. */
+function endOfTurn(s: BState): void {
+  for (const ref of inPlay(s)) {
+    const { given } = s.cards[ref]!;
+    if (given.some((g) => g.until)) change(s, ref, { given: given.filter((g) => !g.until) });
+  }
 }
 
 function startTurn(b: Battle, s: BState): void {
   s.turn++;
   s.active = (s.turn - 1) % 2 as Player;
-  s.phase = -1;
+  s.phase = 0;
   s.quiet = false;
   s.steps = 0;
   s.happened = [];
@@ -328,14 +352,15 @@ function checkRules(b: Battle, s: BState): void {
   if (first && second) s.outcome = drawOutcome(2, "both-lose");
   else if (first || second) s.outcome = winOutcome(2, first ? 1 : 0, (first ?? second)!);
   if (s.outcome) return;
-  const cards = inPlay(s);
+  const cards = inPlay(s), players = [frame(0, playerRef(0)), frame(1, playerRef(1))];
   for (const rule of b.asSoonAs) {
     // In a rule of the game, "you" is the card's owner.
-    for (const ref of cards) queueStanding(b, s, rule, frame(s.cards[ref]!.owner, playerRef(s.cards[ref]!.owner)), ref);
+    for (const ref of cards) queueStanding(b, s, rule, players[s.cards[ref]!.owner], ref);
   }
   for (const source of cards) {
-    const { def, owner } = s.cards[source]!;
-    for (const rule of b.cards[def].asSoonAs) for (const ref of cards) queueStanding(b, s, rule, frame(owner, source), ref);
+    for (const { asSoonAs } of abilitiesOf(b, s, source)) for (const rule of asSoonAs) {
+      for (const ref of cards) queueStanding(b, s, rule, frame(s.cards[source]!.owner, source), ref);
+    }
   }
 }
 

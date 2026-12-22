@@ -1,18 +1,19 @@
 import type { Battle } from "./compile.js";
+import { attackMoves, defenceMoves } from "./combat.js";
 import { canPay } from "./pay.js";
 import { frame, type BMove, type BState, type Frame, type Player, type Ref, type StackItem } from "./state.js";
-import { distinct, optionsOf } from "./values.js";
+import { abilitiesOf, distinct, inPlayOf, optionsOf, usesOf } from "./values.js";
 
 /** Who acts, what they can do, and how moves are written. All but `legalMoves` are plain reads. */
 
 export function actorOf(s: BState): Player | "chance" | null {
   if (s.outcome) return null;
   const head = s.queue[0];
-  if (!head) return s.stack.length ? answerer(s) : s.active;
-  return head.t === "mulligan" ? head.p : head.t === "target" ? head.item.f.you : "chance";
+  if (!head) return s.stack.length || s.attack ? answerer(s) : s.active;
+  return head.t === "mulligan" || head.t === "defend" ? head.p : head.t === "target" ? head.item.f.you : "chance";
 }
 
-/** Whose turn it is to answer what is on the stack. */
+/** Whose turn it is to answer what is on the stack, or the attack. */
 export const answerer = (s: BState): Player => (s.passes === 0 ? s.active : 1 - s.active) as Player;
 
 export function legalMoves(b: Battle, s: BState): BMove[] {
@@ -23,10 +24,12 @@ export function legalMoves(b: Battle, s: BState): BMove[] {
 function listMoves(b: Battle, s: BState): BMove[] {
   const head = s.queue[0];
   if (!head) {
-    if (s.stack.length) return [...actions(b, s, answerer(s), true), { k: "pass" }];
-    return [...(b.phases[s.phase].act ? actions(b, s, s.active, false) : []), { k: "leave" }];
+    if (s.stack.length || s.attack) return [...actions(b, s, answerer(s), true), { k: "pass" }];
+    const { act, combat } = b.phases[s.phase];
+    return [...(act ? actions(b, s, s.active, false) : []), ...(combat ? attackMoves(b, s) : []), { k: "leave" }];
   }
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
+  if (head.t === "defend") return [...defenceMoves(b, s), { k: "done" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
   if (head.t !== "draw") throw new Error(`battle: nobody can act on "${head.t}"`);
   return s.sides[head.p].deck.flatMap((n, def): BMove[] => (n > 0 ? [{ k: "draw", def }] : []));
@@ -34,7 +37,7 @@ function listMoves(b: Battle, s: BState): BMove[] {
 
 /** The cards p can play and the abilities p can use, with all their targets. Cards that are alike are offered once. */
 export function actions(b: Battle, s: BState, p: Player, answering: boolean): BMove[] {
-  const out: BMove[] = [], { hand, table } = s.sides[p];
+  const out: BMove[] = [], { hand } = s.sides[p];
   hand.forEach((ref, i) => {
     const { def } = s.cards[ref]!, card = b.cards[def];
     if (i > 0 && s.cards[hand[i - 1]]!.def === def) return;                         // hands are in file order
@@ -43,9 +46,9 @@ export function actions(b: Battle, s: BState, p: Player, answering: boolean): BM
     if (!canPay(b, s, p, card.cost, f)) return;
     for (const targets of targetChoices(b, s, card.script, f)) out.push({ k: "play", ref, targets });
   });
-  for (const ref of distinct(b, s, table.filter((r) => b.cards[s.cards[r]!.def].uses.length), [])) {
+  for (const ref of distinct(b, s, inPlayOf(s, p).filter((r) => abilitiesOf(b, s, r).some((a) => a.uses.length)), [])) {
     const f = frame(p, ref);
-    b.cards[s.cards[ref]!.def].uses.forEach(({ cost, script }, at) => {
+    usesOf(b, s, ref).forEach(({ cost, script }, at) => {
       if (!canPay(b, s, p, cost, f)) return;
       for (const targets of targetChoices(b, s, script, f)) out.push({ k: "use", ref, at, targets });
     });
@@ -83,10 +86,12 @@ const drawer = (s: BState): Player => (s.queue[0] as { p: Player }).p;
 export function moveText(b: Battle, s: BState, m: BMove): string {
   const text = (ref: Ref) => refText(b, s, ref, actorOf(s) as Player);
   switch (m.k) {
-    case "keep": case "redraw": case "pass": return m.k;
+    case "keep": case "redraw": case "pass": case "done": return m.k;
     case "leave": return b.phases[s.phase].leave;
     case "play": return [`play ${text(m.ref)}`, ...m.targets.map(text)].join(" > ");
     case "use": return [`use ${text(m.ref)}${m.at > 0 ? ` (${m.at + 1})` : ""}`, ...m.targets.map(text)].join(" > ");
+    case "attack": return [`attack with ${text(m.ref)}`, ...(m.target < 0 ? [] : [text(m.target)])].join(" > ");
+    case "defend": return `defend with ${text(m.ref)}`;
     case "choose": return `choose ${text(m.ref)}`;
     case "draw": return `P${drawer(s) + 1} draws ${b.cards[m.def].name}`;
   }

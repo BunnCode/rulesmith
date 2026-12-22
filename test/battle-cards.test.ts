@@ -4,7 +4,7 @@ import { createBattle, type BattleGame } from "../src/games/battle/engine.js";
 import { runScenario, startPosition } from "../src/games/battle/scenario.js";
 import type { BState } from "../src/games/battle/state.js";
 import { moveTextCollisions, replayMoves } from "../src/sim/replay.js";
-import { cardsIn, ember, expectScenarios, plain, playTexts, scenariosOf, withoutUnbuilt, withRules } from "./battle-helpers.js";
+import { cardsIn, ember, expectScenarios, plain, playTexts, scenariosOf, withRules } from "./battle-helpers.js";
 
 it("plays Ember Arena's cards", () => expectScenarios(withRules({}), scenariosOf("rulesets/battle/ember-arena", "cards.json")));
 
@@ -39,11 +39,11 @@ it("looks at each card in play only a few times to list the moves", () => {
     s.cards = counted(s.cards);
     s.sides[0].table = counted(s.sides[0].table);
     s._legal = undefined;
-    expect(game.legalMoves(s).length).toBe(4);                                      // P1, P2, one Moth, end turn
+    expect(game.legalMoves(s).length).toBe(5);                                      // P1, P2, one Moth, attack with one, end turn
     return count;
   };
   expect(reads(400) / reads(200)).toBeLessThan(2.1);
-  expect(reads(400)).toBeLessThan(400 * 20);
+  expect(reads(400)).toBeLessThan(400 * 25);
 });
 it("asks only players who can answer", () => expectScenarios(withRules({}), [
   { name: "no energy", start: { you: { energy: 1, hand: ["Cinder Pup"] }, opponent: { hand: ["Fire Dart"] } }, moves: ["play Cinder Pup"], legal: ["end turn"] },
@@ -80,7 +80,7 @@ it("puts a card that would go to the table on the discard pile if all its target
 });
 it("can't play a card without a target for each choice, and lists every combination", () => {
   const game = withCards({ Pair: trick({ damage: 1, to: { target: { of: "you" } } }, { damage: 1, to: { target: { of: "opponent" } } }) });
-  const plays = (you: string[], opponent: string[]) => after(game, { you: { hand: ["Pair"], table: you }, opponent: { table: opponent } }).legal;
+  const plays = (you: string[], opponent: string[]) => after(game, { you: { hand: ["Pair"], table: you.map((card) => ({ card, new: true })) }, opponent: { table: opponent } }).legal;
   expect(plays(["Ash Guard"], [])).toEqual(["end turn"]);
   expect(plays(["Ash Guard", "Cinder Pup"], ["Ember", "Ash Guard"])).toEqual([
     "play Pair > Ash Guard > P2 Ember", "play Pair > Ash Guard > P2 Ash Guard",
@@ -90,7 +90,7 @@ it("can't play a card without a target for each choice, and lists every combinat
 it("aims at anything only if damage can destroy it", () => {
   const relic = { types: { relic: { play: "main", goesTo: "table" } } };
   const start = { you: { energy: 2, hand: ["Fire Dart"], table: ["Old Relic", "Cinder Pup"] } };
-  const legal = ["play Fire Dart > P1", "play Fire Dart > P2", "play Fire Dart > Cinder Pup", "end turn"];
+  const legal = ["play Fire Dart > P1", "play Fire Dart > P2", "play Fire Dart > Cinder Pup", "attack with Cinder Pup", "end turn"];
   expect(after(withCards({ "Old Relic": { type: "relic" } }, relic), start).legal).toEqual(legal);
 });
 
@@ -164,14 +164,14 @@ it("opens no window in a phase where nobody can act", () => {
   const loses = [{ you: { life: { atMost: 0 } } }], mourner = fighter({ when: "emptyDraw", do: [{ damage: 1, to: "you" }] });
   const start = { you: { energy: 2, hand: ["Warm Hearth"] }, opponent: { deck: [], table: ["Mourner"] } };
   const next = after(withCards({ Mourner: mourner }, { loses }), start, "end turn");
-  expect([next.player, next.legal, next.state.sides[1].life]).toEqual([1, ["end turn"], 19]);
+  expect([next.player, next.legal, next.state.sides[1].life]).toEqual([1, ["attack with Mourner", "end turn"], 19]);
 });
 
 it("lets an ability that is paid for be used, by number if a card has several", () => {
   const forge = fighter({ pay: { energy: 1, note: "x" }, do: [{ gainLife: 1 }] }, { when: "dies", do: [{ draw: 1 }] }, { pay: { tap: "this" }, do: [{ gainLife: 2 }] });
   const game = withCards({ Forge: forge });
   const start = { you: { energy: 1, table: ["Forge"] } };
-  expect(after(game, start).legal).toEqual(["use Forge", "use Forge (2)", "end turn"]);
+  expect(after(game, start).legal).toEqual(["use Forge", "use Forge (2)", "attack with Forge", "end turn"]);
   passes(game, { start, moves: ["use Forge (2)", "use Forge"], notLegal: ["use Forge", "use Forge (2)"], expect: { you: { life: 23, energy: 0 }, cards: { Forge: { ready: false } } } });
 });
 it("takes every part of a cost, and offers nothing that can't be paid", () => {
@@ -196,7 +196,7 @@ it("offers cards that are alike once", () => {
   // Triggers go by order of arrival, so with another trigger between them two cards aren't the same.
   const dies = (to: string) => fighter({ when: "dies", do: [{ damage: 20, to }] });
   const table = (cards: object, ...names: string[]) =>
-    after(withCards({ Bad: dies("you"), Good: dies("opponent"), ...cards }), { you: { energy: 2, hand: ["Fire Dart"], table: names } }).legal.map((t) => t.split(" > ")[1]).slice(2, -1);
+    after(withCards({ Bad: dies("you"), Good: dies("opponent"), ...cards }), { you: { energy: 2, hand: ["Fire Dart"], table: names } }).legal.filter((t) => t.startsWith("play")).map((t) => t.split(" > ")[1]).slice(2);
   expect(table({}, "Bad", "Good", "Bad")).toEqual(["Bad", "Good", "Bad #2"]);
   expect(table({}, "Bad", "Bad", "Bad", "Good")).toEqual(["Bad", "Good"]);
   expect(table({}, "Bad", "Cinder Pup", "Bad")).toEqual(["Bad", "Cinder Pup"]);
@@ -212,7 +212,7 @@ it("offers cards that are alike once", () => {
   expect(table(enters, "Bad", "Both", "Bad")).toEqual(["Bad", "Both", "Bad #2"]);
   // An ability aims at its own card or at another, and that isn't the same.
   const keepers = after(game, { you: { energy: 1, table: ["Kiln Keeper", "Kiln Keeper", "Kiln Keeper"] } }).legal;
-  expect(keepers).toEqual(["use Kiln Keeper > P1", "use Kiln Keeper > P2", "use Kiln Keeper > Kiln Keeper", "use Kiln Keeper > Kiln Keeper #2", "end turn"]);
+  expect(keepers).toEqual(["use Kiln Keeper > P1", "use Kiln Keeper > P2", "use Kiln Keeper > Kiln Keeper", "use Kiln Keeper > Kiln Keeper #2", "attack with Kiln Keeper", "end turn"]);
 });
 
 it("ends what lay on a card when it leaves play, frees its number, and lets tokens disappear", () => {
@@ -327,7 +327,7 @@ it("shows nothing of a hand when its player could answer, and imagines hands tha
 });
 
 it("replays random games to the same end, with a text of its own for every move", () => {
-  const game = createBattle(withoutUnbuilt());
+  const game = createBattle(withRules({}));
   expect(moveTextCollisions(game, 1, 20, 600)).toEqual([]);
   let plays = 0;
   for (const seed of [1, 2, 3, 4]) {
@@ -342,15 +342,4 @@ it("replays random games to the same end, with a text of its own for every move"
     expect(plain(replayMoves(game, texts).states.at(-1))).toBe(plain(s));
   }
   expect(plays).toBeGreaterThan(20);
-});
-
-it("says what it can't play yet instead of leaving it out", () => {                 // until Task 7 builds it
-  const game = createBattle(withRules({}));
-  const cannot = (word: string, start: object, ...moves: string[]) =>
-    expect(runScenario(game, { name: "x", start: { you: { energy: 8, ...start } }, moves })).toEqual([`${moves.length ? `move 1 ("${moves[0]}")` : "start"}: battle: the engine can't play "${word}" yet`]);
-  cannot("always", { table: ["Torch Bearer"] });
-  cannot("while", { hand: ["Pack Howler"] }, "play Pack Howler");
-  cannot("give", { hand: ["Flare Up"], table: ["Ash Guard"] }, "play Flare Up > Ash Guard");
-  cannot("attacking", { hand: ["Smoke Screen"], table: ["Ash Guard"] });
-  expect(() => withCards({}, { gameRules: [{ always: true, give: { power: 1 }, to: { each: {} } }] })).toThrow('can\'t play "always" yet');
 });

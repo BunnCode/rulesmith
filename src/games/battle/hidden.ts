@@ -17,7 +17,7 @@ export function observe(s: BState, p: Player): BState {
   }
   const sides: BState["sides"] = [...s.sides];
   sides[1 - p] = { ...other, deck, hand: [...unknown, ...known] };
-  return { ...s, sides, cards, _legal: undefined };
+  return { ...s, sides, cards, _legal: undefined, _now: undefined };
 }
 
 /** Deals the unknown cards out of the pool at random: a state in which p would see `obs`. */
@@ -32,7 +32,7 @@ export function determinize(obs: BState, p: Player, rng: Rng): BState {
     left--;
     cards[ref] = { ...cards[ref]!, def };
   }
-  const s: BState = { ...obs, cards, sides: [...obs.sides], _legal: undefined };
+  const s: BState = { ...obs, cards, sides: [...obs.sides], _legal: undefined, _now: undefined };
   s.sides[1 - p] = { ...other, deck, hand: inFileOrder(s, other.hand.slice()) };
   return s;
 }

@@ -1,7 +1,6 @@
 import { blockOf, type Block, type Compiler } from "./blocks/block.js";
 import { canStillHappen } from "./blocks/events.js";
 import type { BattleRules, CardRules } from "./format.js";
-import { notBuilt } from "./mistakes.js";
 
 /**
  * A ruleset as plain tables, made once per game: nothing reads the rules' JSON in play. Notes are
@@ -26,6 +25,10 @@ export interface Battle {
   responses: boolean;
   scripts: Script[];
   effects: Compiled[];
+  changes: ChangeDef[];
+  /** What the game's keywords do, in the order of the rules. */
+  keywords: Abilities[];
+  combat: CombatDef;
   loses: { reason: string; when: Compiled }[];
   /** Rules of the game that act as soon as a card is like this. */
   asSoonAs: StandingDef[];
@@ -55,14 +58,20 @@ export interface CardDef {
   goesTo: "table" | "discard";
   /** What happens when it is played (a place in `Battle.scripts`, as for abilities). */
   script: number;
-  /** Its abilities by their form, those of its keywords first. */
+  /** Its keywords: places in `Battle.keywords`. */
+  keywords: number[];
+  /** What each of its keywords does, then its own abilities; only those that there are. */
+  abilities: Abilities[];
+}
+
+/** The abilities of a keyword or a card's text, by their form. */
+export interface Abilities {
   uses: UseDef[];
   triggers: TriggerDef[];
   asSoonAs: StandingDef[];
-  /** Whether something can set one of its triggers off while it is in play. */
+  ongoing: OngoingDef[];
+  /** Whether something can set one of the triggers off while the card is in play. */
   waits: boolean;
-  /** An ability that can't be played yet. */
-  unbuilt?: string;
 }
 
 export interface Cost { resources: { kind: string; n: number }[]; tap: boolean }
@@ -70,6 +79,32 @@ export interface Cost { resources: { kind: string; n: number }[]; tap: boolean }
 export interface UseDef { cost: Cost; script: number }
 export interface TriggerDef { events: string[]; firstEachTurn: boolean; script: number }
 export interface StandingDef { each: Filter; script: number }
+
+/** What is different about a card: what is added to its numbers, and the keywords it has besides (places in `Battle.keywords`). */
+export interface ChangeDef { numbers: [name: string, by: number][]; keywords: number[] }
+/** An ability that changes cards for as long as its own card is in play. */
+export interface OngoingDef {
+  /** Only while this is true. */
+  when?: Compiled;
+  to: PickDef[];
+  /** Set if `to` is all cards like this and nothing else. */
+  each?: Filter;
+  change: ChangeDef;
+  /** `when` or `to` asks for a number that changes can change. */
+  asksNumbers: boolean;
+}
+
+export interface CombatDef {
+  /** Which cards can attack. */
+  who: Filter;
+  tap: boolean;
+  /** Whether the opponent can be attacked, and which of their cards. */
+  opponent: boolean;
+  cards: Filter[];
+  /** The number that attacks, and the one that defends. */
+  power: string;
+  defence: string;
+}
 
 export interface PhaseDef {
   name: string;
@@ -103,18 +138,31 @@ export interface Filter {
 export function compileBattle(rules: BattleRules): Battle {
   const r = withoutNotes(rules) as BattleRules;
   const names = Object.keys(r.cards), index = new Map(names.map((name, i) => [name, i]));
-  const scripts: Script[] = [], effects: Compiled[] = [];
+  const scripts: Script[] = [], effects: Compiled[] = [], changes: ChangeDef[] = [];
+  const keywordNames = Object.keys(r.keywords ?? {}), numbers = new Set(Object.values(r.types).flatMap(({ stats }) => stats ?? []));
 
-  const compilerFor = (targets: PickDef[]): Compiler => {
+  const placesOf = (words: string[] = []): number[] => words.map((k) => keywordNames.indexOf(k));
+  const changeOf = ({ keywords, ...added }: any): ChangeDef => ({ numbers: Object.entries(added), keywords: placesOf(keywords) });
+  /** It collects the targets that the player will choose, and all comparisons of numbers. */
+  const compilerFor = (targets: PickDef[] = [], tests: Test[] = []): Compiler => {
     const c: Compiler = {
       pick: (p) => [p].flat().map((node) => {
         const pick: PickDef = compiled("pick", node, c);
         if (pick.block.chosen) pick.slot = targets.push(pick) - 1;
         return pick;
       }),
-      filter: compileFilter,
-      tests: compileTests,
+      filter: (f) => {
+        const filter = compileFilter(f);
+        tests.push(...filter.tests);
+        return filter;
+      },
+      tests: (n) => {
+        const list = compileTests(n);
+        tests.push(...list);
+        return list;
+      },
       card: (name) => index.get(name)!,
+      change: (node) => changes.push(changeOf(node)) - 1,
     };
     return c;
   };
@@ -124,43 +172,49 @@ export function compileBattle(rules: BattleRules): Battle {
   };
   const trigger = (a: any): TriggerDef => ({ events: [a.when].flat(), firstEachTurn: a.limit === "firstEachTurn", script: script(a.do) });
   const standing = (a: any): StandingDef => ({ each: compileFilter(a.asSoonAs.each), script: script(a.do) });
+  const ongoing = (a: any): OngoingDef => {
+    const tests: Test[] = [], c = compilerFor([], tests);
+    const when = a.while && compiled("condition", a.while, c), to = c.pick(a.to ?? "this");
+    return {
+      when, to, each: to.length === 1 ? to[0].node.each : undefined, change: changeOf(a.give),
+      asksNumbers: tests.some(({ what, than }) => numbers.has(what) || typeof than === "string"),
+    };
+  };
+  const abilitiesOf = (list: any[]): Abilities => {
+    const out: Abilities = { uses: [], triggers: [], asSoonAs: [], ongoing: [], waits: false };
+    for (const a of list) {
+      const { word } = blockOf("ability", a);
+      if (word === "when") out.triggers.push(trigger(a));
+      else if (word === "pay") out.uses.push({ cost: compileCost(a.pay), script: script(a.do) });
+      else if (word === "asSoonAs") out.asSoonAs.push(standing(a));
+      else out.ongoing.push(ongoing(a));                                             // "while", "always"
+    }
+    out.waits = out.triggers.some(({ events }) => events.some(canStillHappen));
+    return out;
+  };
 
-  const gameRules: { asSoonAs: StandingDef[]; triggers: TriggerDef[] } = { asSoonAs: [], triggers: [] };
-  for (const rule of r.gameRules ?? []) {
-    const { word } = blockOf("ability", rule);
-    if (word === "asSoonAs") gameRules.asSoonAs.push(standing(rule));
-    else if (word === "when") gameRules.triggers.push(trigger(rule));
-    else throw notBuilt(word);
-  }
+  const keywords = keywordNames.map((name) => abilitiesOf([r.keywords![name]]));
+  const { triggers, asSoonAs } = abilitiesOf(r.gameRules ?? []);
   const damaged = (r.gameRules ?? []).flatMap(({ asSoonAs }) => (asSoonAs?.each.damage !== undefined ? [asSoonAs.each] : []));
 
   const cardOf = (name: string, card: CardRules): CardDef => {
-    const type = r.types[card.type];
-    const def: CardDef = {
+    const type = r.types[card.type], known = placesOf(card.keywords);
+    return {
       name, type: card.type,
       numbers: new Map((type.stats ?? []).filter((n) => card[n] !== undefined).map((n) => [n, card[n]])),
       token: !!card.token, takesDamage: damaged.some((each) => each.type === undefined || each.type === card.type),
       cost: compileCost(card.cost ?? {}), anytime: type.play === "anytime", goesTo: type.goesTo, script: script(card.do ?? []),
-      uses: [], triggers: [], asSoonAs: [], waits: false,
+      keywords: known, abilities: [...known.map((k) => keywords[k]), ...(card.abilities?.length ? [abilitiesOf(card.abilities)] : [])],
     };
-    for (const a of [...(card.keywords ?? []).map((k) => r.keywords![k]), ...(card.abilities ?? [])]) {
-      const { word } = blockOf("ability", a);
-      if (word === "when") def.triggers.push(trigger(a));
-      else if (word === "pay") def.uses.push({ cost: compileCost(a.pay), script: script(a.do) });
-      else if (word === "asSoonAs") def.asSoonAs.push(standing(a));
-      else def.unbuilt ??= word;
-    }
-    def.waits = def.triggers.some(({ events }) => events.some(canStillHappen));
-    return def;
   };
   const deckOf = (name: string) => {
     const counts = new Array<number>(names.length).fill(0);
     for (const [card, n] of Object.entries(r.decks[name].cards)) counts[index.get(card)!] = n;
     return counts;
   };
-  const { openingHand, secondPlayerExtraCards = 0, mulligan } = r.setup;
+  const { openingHand, secondPlayerExtraCards = 0, mulligan } = r.setup, { combat } = r;
   return {
-    cards: names.map((name) => cardOf(name, r.cards[name])), index, scripts, effects, ...gameRules,
+    cards: names.map((name) => cardOf(name, r.cards[name])), index, scripts, effects, changes, keywords, triggers, asSoonAs,
     decks: [deckOf(r.seats[0]), deckOf(r.seats[1])],
     life: r.players.life,
     noResources: Object.fromEntries(r.resources.kinds.map((kind) => [kind, 0])),
@@ -175,7 +229,12 @@ export function compileBattle(rules: BattleRules): Battle {
       };
     }),
     responses: r.responses,
-    loses: r.loses.map((node) => ({ reason: reasonOf(node), when: compiled("condition", node, compilerFor([])) })),
+    combat: {
+      who: compileFilter(combat.who), tap: !!combat.tapToAttack,
+      opponent: combat.canAttack.includes("opponent"), cards: combat.canAttack.filter((c) => c !== "opponent").map(compileFilter),
+      power: combat.damage.power, defence: combat.defence.stat,
+    },
+    loses: r.loses.map((node) => ({ reason: reasonOf(node), when: compiled("condition", node, compilerFor()) })),
     maxTurns: r.maxTurns,
   };
 }

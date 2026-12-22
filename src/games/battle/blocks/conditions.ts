@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Test } from "../compile.js";
-import { inPlay, isOwn, matches, ownerOf, passes } from "../values.js";
+import { cardsLike, isOwn, ownerOf, passes } from "../values.js";
 import type { Block } from "./block.js";
 import { eventSays } from "./events.js";
 import { compared, said } from "./words.js";
@@ -16,7 +16,10 @@ export const conditions: Block[] = [
       return `${have} ${t.amount(node.atLeast)} or more ${t.filter(filter, true)}`;
     },
     compile: (node, c) => ({ count: c.filter(node.count), atLeast: node.atLeast }),
-    holds: (node, f, s, b) => inPlay(s).filter((ref) => matches(b, s, ref, node.count, f)).length >= node.atLeast,
+    holds: (node, f, s, b) => {
+      const { refs, has } = cardsLike(b, s, node.count, f.you);
+      return refs.length - (node.count.other && has[f.self] ? 1 : 0) >= node.atLeast;
+    },
   },
   {
     group: "condition", word: "happened", text: "This happened this turn",

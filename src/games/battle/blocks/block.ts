@@ -59,6 +59,8 @@ export interface Compiler {
   tests(numbers: any): Test[];
   /** The place of a card in `Battle.cards`. */
   card(name: string): number;
+  /** What is different about a card, by its place in `Battle.changes`. */
+  change(node: any): number;
 }
 
 /** An effect as it happens. Its picks and amounts are settled before: an effect never asks. */

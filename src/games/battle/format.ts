@@ -336,6 +336,10 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
       else if (/[#>[\]]/.test(name)) out.push({ path, message: `a ${what}'s name can't contain #, >, [ or ]` });
     }
   }
+  // "__proto__" is no ordinary name in JavaScript: what goes by it is skipped unchecked, or not found.
+  const reserved = (path: (string | number)[], what: string) => out.push({ path, message: `a ${what}'s name can't be "__proto__"` });
+  for (const name of w.cards) if (name === "__proto__") reserved(["cards", name], "card");
+  for (const name of w.decks) if (name === "__proto__") reserved(["decks", name], "deck");
   const fixed = Object.keys(cardFields(w));
   for (const name of w.cards) {
     const card = obj(r.cards[name]);

@@ -6,8 +6,8 @@ export { nearest } from "./mistakes.js";
 /** Problems and warnings in a ruleset, with their place in the words of the format. */
 export interface Issue { path: (string | number)[]; place: string; message: string }
 
-/** Which file each card and deck came from, and the files that couldn't be read. */
-export interface Origin { cards: Record<string, string>; decks: Record<string, string>; unread: string[] }
+/** Which file each card and deck came from, and what couldn't be read: files, and sections of `rules.json`. */
+export interface Origin { cards: Record<string, string>; decks: Record<string, string>; unread: string[]; lost?: string[] }
 
 export const issueText = (i: Issue): string => `${i.place}: ${i.message}`;
 
@@ -61,7 +61,7 @@ const definedIn = (file: string): string[] =>
   file.startsWith("cards/") ? ["cards"] : file.startsWith("decks/") ? ["decks"] : file === "rules.json" ? ["types", "resources", "keywords", "verbs"] : [];
 
 export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRules | null; problems: Issue[]; warnings: Issue[] } {
-  const unread = origin?.unread ?? [], lost = new Set(unread.flatMap(definedIn));
+  const unread = origin?.unread ?? [], lost = new Set([...unread.flatMap(definedIn), ...(origin?.lost ?? [])]);
   const parsed = BattleSchema.safeParse(raw);
   const mistakes = (parsed.error?.issues ?? []).map((i) => ({ ...(i as unknown as { params: Mistake }).params, path: i.path as Path }));
   const problems = mistakes.flatMap((mistake) => perFile(mistake, origin)).flatMap((m) => {
@@ -70,7 +70,7 @@ export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRule
     if (unread.includes("rules.json") && path[0] !== "cards" && path[0] !== "decks") return [];
     return [{ path, place: placeOf(m.word ? holder(path) : path, raw, origin), message: m.message }];
   });
-  const battle = parsed.success && !unread.length ? parsed.data : null;
+  const battle = parsed.success && !unread.length && !origin?.lost?.length ? parsed.data : null;
   return { battle, problems, warnings: battle ? warningsOf(battle, origin) : [] };
 }
 

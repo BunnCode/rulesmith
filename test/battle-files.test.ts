@@ -89,3 +89,29 @@ it("keeps a line to 120 columns with its comma, and the same without one", () =>
   expect([moves(104, false).length, moves(104, true).length]).toEqual([120, 119]);
   expect([moves(105, false), moves(105, true)]).toEqual(['  "moves": [', '  "moves": [']);
 });
+
+const rulesWith = (patch: string) => readFolder(EMBER).find((f) => f.path === "rules.json")!.text.replace("{", `{ ${patch},`);
+it.each(["cards", "decks"].flatMap((section) => ["[]", '"x"', "5", "null"].map((value) => [section, value])))(
+  'reports "%s": %s in rules.json, once', (section, value) => {
+    const change = { "rules.json": rulesWith(`"${section}": ${value}`) };
+    expect(problems(change)).toEqual([`rules.json › ${section}: this must hold { … }`]);
+  });
+it("says nothing about words that only an unreadable section of rules.json may define, and gives no battle", () => {
+  const cards = { "rules.json": rulesWith('"cards": []'), "cards/tricks.json": null };      // the decks use its cards
+  expect(problems(cards)).toEqual(["rules.json › cards: this must hold { … }"]);
+  const decks = { "rules.json": rulesWith('"decks": []'), "decks/slow-burn.json": null };   // the seats name it
+  expect(problems(decks)).toEqual(["rules.json › decks: this must hold { … }"]);
+  const m = mergeFiles(readFolder(EMBER).map((f) => (f.path === "rules.json" ? { ...f, text: rulesWith('"cards": []') } : f)));
+  expect(checkBattle(m.rules, m.origin).battle).toBeNull();
+});
+it.each(["[", '{ "a": '])("never throws, however deep %j is nested", (opening) => {
+  expect(parseText(`\n${opening.repeat(100_000)}`)).toEqual({ line: 2, problem: "this isn't valid JSON" });
+});
+it("reads a very long text", () => {
+  expect(parseText(`{ "A": "${"x\\n".repeat(5_000_000)}" }`)).toHaveProperty("value");
+});
+it.each<[string, Record<string, string>, string[]]>([
+  ["a card", { "cards/more.json": '{ "__proto__": { "type": "nothing" } }' }, ['cards/more.json › __proto__: a card\'s name can\'t be "__proto__"']],
+  ["a deck", { "decks/more.json": '{ "name": "__proto__", "cards": { "Nothing": 1 } }' }, ['decks/more.json: a deck\'s name can\'t be "__proto__"']],
+  ["a card in a deck", { "decks/more.json": '{ "name": "More", "cards": { "__proto__": 1 } }' }, ['decks/more.json: unknown card "__proto__"']],
+])("refuses the name __proto__ for %s", (_, change, expected) => expect(problems(change)).toEqual(expected));

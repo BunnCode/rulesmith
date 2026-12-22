@@ -17,12 +17,23 @@ class Unreadable extends Error {
 
 interface Token { text: string; line: number }
 
-/** Strings, punctuation, words and numbers; any other character stands for itself. */
-const TOKEN = /"(?:[^"\\\n]|\\.)*"|[A-Za-z_$][\w$]*|-?\d[\w.+-]*|[^]/y;
+/** Words, numbers and punctuation; any other character stands for itself. */
+const TOKEN = /[A-Za-z_$][\w$]*|-?\d[\w.+-]*|[^]/y;
 const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
 const WORDS: Record<string, unknown> = { true: true, false: false, null: null };
 const NOT_JSON = "this isn't valid JSON";
+/** Far deeper than any game nests; reading further would overflow the stack. */
+const DEEPEST = 200;
 const QUOTES = 'use double quotes (") around names and text';
+
+/** Where the string that opens at `from` ends, else 0. No pattern: one overflows the stack on a very long string. */
+function stringEnd(text: string, from: number): number {
+  for (let at = from + 1; at < text.length && text[at] !== "\n"; at++) {
+    if (text[at] === '"') return at + 1;
+    if (text[at] === "\\") at++;
+  }
+  return 0;
+}
 
 const startsValue = (text: string) => /^(["{[]|-?\d|(true|false|null)$)/.test(text);
 
@@ -30,9 +41,14 @@ const startsValue = (text: string) => /^(["{[]|-?\d|(true|false|null)$)/.test(te
 function tokensOf(text: string): Token[] {
   const out: Token[] = [];
   let line = 1;
-  for (let at = 0; at < text.length; at = TOKEN.lastIndex) {
-    TOKEN.lastIndex = at;
-    const found = TOKEN.exec(text)![0];
+  for (let at = 0, end = 0; at < text.length; at = end) {
+    end = text[at] === '"' ? stringEnd(text, at) : 0;
+    if (!end) {
+      TOKEN.lastIndex = at;
+      TOKEN.exec(text);
+      end = TOKEN.lastIndex;
+    }
+    const found = text.slice(at, end);
     if (found === "\n") line++;
     if (" \t\r\n".includes(found)) continue;
     if (found === "/" && (text[at + 1] === "/" || text[at + 1] === "*")) {
@@ -67,7 +83,7 @@ function read(tokens: Token[]): unknown {
 
   /** The items between brackets, up to and with the closer. `starts`: what could be the next item. */
   function items(closer: string, starts: (text: string) => boolean, item: () => void): void {
-    open.push(closer);
+    if (open.push(closer) > DEEPEST) throw new Unreadable(tokens[at - 1].line, NOT_JSON);
     while (tokens[at].text !== closer) {
       item();
       const next = tokens[at];
@@ -147,6 +163,12 @@ export function mergeFiles(files: FileText[]): { rules: any; scenarios: (Scenari
   }
 
   // Cards and decks may also stand in rules.json itself; those have no file of their own.
+  const lost: string[] = [];
+  for (const section of ["cards", "decks"]) {
+    if (!(section in rules) || isObject(rules[section])) continue;
+    problems.push({ path: [section], place: `rules.json › ${section}`, message: "this must hold { … }" });
+    lost.push(section);
+  }
   const cards = new Map<string, unknown>(Object.entries(isObject(rules.cards) ? rules.cards : {}));
   const decks = new Map<string, unknown>(Object.entries(isObject(rules.decks) ? rules.decks : {}));
   const origin = { cards: new Map<string, string>(), decks: new Map<string, string>() };
@@ -185,7 +207,7 @@ export function mergeFiles(files: FileText[]): { rules: any; scenarios: (Scenari
   return {
     rules: { ...rules, cards: Object.fromEntries(cards), decks: Object.fromEntries(decks) },
     scenarios,
-    origin: { cards: Object.fromEntries(origin.cards), decks: Object.fromEntries(origin.decks), unread },
+    origin: { cards: Object.fromEntries(origin.cards), decks: Object.fromEntries(origin.decks), unread, lost },
     problems,
   };
 }

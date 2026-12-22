@@ -1,0 +1,86 @@
+import { BattleSchema, type BattleRules, type Mistake } from "./format.js";
+
+export { nearest } from "./format.js";
+
+/** Problems and warnings in a ruleset, with their place in the words of the format. */
+export interface Issue { path: (string | number)[]; place: string; message: string }
+
+/** Which file each card and deck came from, and the files that couldn't be read. */
+export interface Origin { cards: Record<string, string>; decks: Record<string, string>; unread: string[] }
+
+export const issueText = (i: Issue): string => `${i.place}: ${i.message}`;
+
+/** What one item of a list is called. */
+const ITEM: Record<string, string> = { abilities: "ability", do: "effect", gameRules: "rule", loses: "condition", seats: "seat" };
+
+function placeOf(path: (string | number)[], raw: any, origin?: Origin): string {
+  const [section, name] = path;
+  const file = (section === "cards" || section === "decks") && name !== undefined && origin && Object.hasOwn(origin[section], name)
+    ? origin[section][name] : undefined;
+  const place: (string | number)[] = file ? [file] : origin ? ["rules.json"] : path.length ? [] : ["rules"];
+  path.forEach((key, i) => {
+    const list = path[i - 1];
+    if (file && (i === 0 || (i === 1 && section === "decks"))) return;                 // the file says it already
+    if (section === "decks" && i === 2 && key === "cards") return;
+    if (typeof key !== "number") place.push(key);
+    else if (list === "turn") {
+      const phase = raw.turn[key]?.phase;
+      place.push(typeof phase === "string" ? phase : `phase ${key + 1}`);
+    } else {
+      if (i > 1) place.pop();                                                          // "ability 1", not "abilities › ability 1"
+      place.push(`${ITEM[list] ?? list} ${key + 1}`);
+    }
+  });
+  return place.join(" › ");
+}
+
+/** The path to what holds a wrong word: without the field it stands in. */
+function holder(path: (string | number)[]): (string | number)[] {
+  const field = typeof path.at(-1) === "number" ? path.slice(0, -1) : path;
+  return field.length === 1 && field !== path ? field : field.slice(0, -1);
+}
+
+/** Sections whose words are unknown while this file can't be read. */
+const definedIn = (file: string): string[] =>
+  file.startsWith("cards/") ? ["cards"] : file.startsWith("decks/") ? ["decks"] : file === "rules.json" ? ["types", "resources", "keywords", "verbs"] : [];
+
+export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRules | null; problems: Issue[]; warnings: Issue[] } {
+  const unread = origin?.unread ?? [], lost = new Set(unread.flatMap(definedIn));
+  const parsed = BattleSchema.safeParse(raw);
+  const problems = (parsed.error?.issues ?? []).flatMap((i) => {
+    const m = (i as unknown as { params: Mistake }).params, path = i.path as (string | number)[];
+    if (m.from !== undefined && lost.has(m.from)) return [];
+    if (unread.includes("rules.json") && path[0] !== "cards" && path[0] !== "decks") return [];
+    return [{ path, place: placeOf(m.word ? holder(path) : path, raw, origin), message: m.message }];
+  });
+  const battle = parsed.success && !unread.length ? parsed.data : null;
+  return { battle, problems, warnings: battle ? warningsOf(battle, origin) : [] };
+}
+
+/** What can be played but looks wrong. */
+function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
+  const out: Issue[] = [];
+  const warn = (path: (string | number)[], message: string) => out.push({ path, place: placeOf(path, rules, origin), message });
+
+  // Rules such as "as soon as the damage on a card reaches this number, destroy it".
+  const deadly = (rules.gameRules ?? []).flatMap((r) => {
+    const { type, damage } = r.asSoonAs?.each ?? {}, number = typeof damage === "string" ? damage : damage?.atLeast;
+    return typeof number === "string" && r.do.some((e: any) => e.destroy === "it") ? [{ type, number }] : [];
+  });
+  for (const [name, card] of Object.entries(rules.cards)) {
+    for (const { type, number } of deadly) {
+      if (card[number] === undefined && (type === undefined ? rules.types[card.type].goesTo === "table" : type === card.type)) {
+        warn(["cards", name], `no "${number}", so damage never destroys it`);
+      }
+    }
+  }
+  const { size, copies } = rules.deckRules ?? {};
+  for (const [name, deck] of Object.entries(rules.decks)) {
+    const total = Object.values(deck.cards).reduce((a, b) => a + b, 0);
+    if (size !== undefined && total !== size) warn(["decks", name], `${total} cards; your deck rules say ${size}`);
+    for (const [card, n] of Object.entries(deck.cards)) {
+      if (copies !== undefined && n > copies) warn(["decks", name], `${n} copies of "${card}"; your deck rules allow ${copies}`);
+    }
+  }
+  return out;
+}

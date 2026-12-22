@@ -47,6 +47,11 @@ export interface Block {
   compile?(node: any, c: Compiler): any;
   /** Effects: do it. */
   run?(r: Run): void;
+  /**
+   * Effects: what `run` deals with, so that the check knows what "it" is next. The `field` with its picks (`players`:
+   * they can be players, too; `gone`: those cards aren't in play afterwards); its player; a new card; or nothing in play.
+   */
+  deals?: { field: string; players?: true; gone?: true } | "you" | "new" | "nothing";
   /** Effects: what a rule does for several cards happens for all of them at the same moment, not for one after another. */
   together?: true;
   /** Conditions: whether it is true. */

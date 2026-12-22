@@ -25,8 +25,9 @@ it("the guide's examples work, one after another, and read as it says", () => {
   let sentences = 0, scenarios = 0;
   for (const { text, reads } of examples) {
     const checked = () => {
-      const { battle, problems } = checkBattle({ ...rules, cards, decks });
+      const { battle, problems, warnings } = checkBattle({ ...rules, cards, decks });
       expect(problems.map(issueText), text).toEqual([]);
+      expect(warnings.map(issueText).filter((w) => !w.startsWith("decks")), text).toEqual([]);
       return battle!;
     };
     if (text.startsWith("{")) {

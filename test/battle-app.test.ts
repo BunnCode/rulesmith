@@ -1,11 +1,14 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { afterSave, isChanged, look, openDraft, setRules, setText } from "../src/app/rulesets/battle/draft.js";
-import { jsonSchemaOf } from "../src/app/lib/engine.js";
+import { jsonSchemaOf, sanityCheck } from "../src/app/lib/engine.js";
 import { knobsOf } from "../src/app/lib/knobs.js";
 import { branchOf, choicesOf, follow, skeleton, type Schema } from "../src/app/lib/schema.js";
+import { EditorHead } from "../src/app/rulesets/EditorHead.js";
 import { askedInSecret, choicesAt, clickModel, clickOnCard, current, logOf, moveByText, playMove, startLine, undoLine } from "../src/app/play/session.js";
 import type { CardFace, CardRef, ZonesView } from "../src/core/game.js";
-import { issueText } from "../src/games/battle/check.js";
+import { checkBattle, issueText } from "../src/games/battle/check.js";
 import { createBattle, type BattleGame } from "../src/games/battle/engine.js";
 import { lineFinder, mergeFiles } from "../src/games/battle/files.js";
 import { startPosition } from "../src/games/battle/scenario.js";
@@ -31,6 +34,26 @@ it("writes the format's version with rules from the form, which doesn't show it"
   expect(written(rest)).toEqual(rulesFile);
   expect(Object.keys(written(rest))).toEqual(Object.keys(rulesFile));            // at its usual place
   expect(written({ ...rest, format: 2 }).format).toBe(2);                        // a wrong one is for the person to change
+});
+it("counts random games that get stuck in a turn, and says what may cause it", () => {
+  const free = { cards: { "Ash Guard": { abilities: [{ pay: {}, do: [{ gainLife: 1 }] }] } } };
+  const rule = { gameRules: [{ asSoonAs: { each: { type: "fighter" } }, do: [{ ready: "it" }, { gainLife: 1 }] }] };
+  const { capped, endless, games } = sanityCheck(createBattle(withRules(rule)), 4);
+  expect(endless).toBeGreaterThan(0);
+  expect(capped).toBe(games.filter((g) => g.reason === "step-limit").length);
+  expect(sanityCheck(createBattle(withRules({})), 4)).toMatchObject({ capped: 0, endless: 0 });
+  expect(look(setRules(openDraft(files), { ...rulesFile, ...rule })).playable).toBe(true);
+  expect(checkBattle(withRules(free)).warnings).toHaveLength(1);
+});
+it("says why a game can't be saved under a name", () => {
+  const head = (name: string) => renderToStaticMarkup(createElement(EditorHead, {
+    family: "battle", name, preset: false, file: "", dirty: false, play: { can: true, go: () => {} }, quickRules: null, msg: null, restored: null,
+    onSave: () => {}, onRevert: () => {}, onDelete: () => {}, children: null,
+  }));
+  const reason = "use letters, digits, - _ . and no spaces";
+  expect(head("my game")).toContain(`>${reason}</span>`);
+  expect(head("my game")).toContain(`title="${reason}"`);
+  expect(head("my-game")).not.toContain(reason);
 });
 it("offers a card's numbers as knobs for experiments", () => {
   const all = mergeFiles(files).rules, knob = knobsOf(jsonSchemaOf("battle", all), all).find((k) => k.path.join(" ") === "cards Spark Runner power");

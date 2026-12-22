@@ -24,7 +24,16 @@ export function readFolder(dir: string): FileText[] {
   return [...rules, ...["cards", "decks", "scenarios"].flatMap(inFolder)].sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-const isFolder = (path: string) => !!statSync(path, { throwIfNoEntry: false })?.isDirectory();
+export const isFolder = (path: string) => !!statSync(path, { throwIfNoEntry: false })?.isDirectory();
+
+/**
+ * Where a battle game may be that a command names, in the order to look. A name is a saved game's first, so
+ * that a folder which happens to be called the same is never taken for it; anything with a slash is a path.
+ */
+export function placesOf(spec: string, root = "."): string[] {
+  const saved = join(root, "rulesets", "battle", spec).replaceAll("\\", "/"), named = [saved, `${saved}.json`];
+  return /[\\/]|^\.+$/.test(spec) ? [spec, ...named] : [...named, spec];
+}
 
 /**
  * The ruleset that a command names: a preset, a .json file, a game's folder, or a name saved under
@@ -37,7 +46,7 @@ export function loadRules(family: string, spec: string, root = "."): any {
   const { presets } = getFamily(family);
   if (Object.hasOwn(presets, spec)) return resolveRules(family, spec);
   const saved = join(root, "rulesets", family);
-  const path = [spec, join(saved, spec), join(saved, `${spec}.json`)].find((p) => existsSync(p));
+  const path = placesOf(spec, root).find((p) => existsSync(p));
   if (path) return isFolder(path) ? loadFolder(path) : loadFile(path);
   const names = existsSync(saved)
     ? readdirSync(saved).filter((f) => f.endsWith(".json") || isFolder(join(saved, f))).map((f) => f.replace(/\.json$/, "")) : [];

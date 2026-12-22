@@ -10,7 +10,7 @@ const cardsAt = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => re
 
 export const effects: Block[] = [
   {
-    group: "effect", word: "damage", text: "Deal this much damage to something",
+    group: "effect", word: "damage", deals: { field: "to", players: true }, text: "Deal this much damage to something",
     value: (w) => w.schema.amount,
     fields: (w) => ({ to: w.schema.pick.describe("Which cards and players") }),
     examples: [{
@@ -41,7 +41,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "gainLife", text: "Gain this much life", value: (w) => w.schema.amount,
+    group: "effect", word: "gainLife", deals: "you", text: "Gain this much life", value: (w) => w.schema.amount,
     examples: [{
       card: { type: "order", cost: { coin: 1 }, defence: 2, do: [{ gainLife: 3 }] },
       reads: "Gain 3 life.",
@@ -58,7 +58,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "draw", text: "Draw this many cards", value: (w) => w.schema.amount,
+    group: "effect", word: "draw", deals: "nothing", text: "Draw this many cards", value: (w) => w.schema.amount,
     examples: [{
       card: { type: "order", cost: { coin: 2 }, defence: 2, do: [{ draw: 2 }] },
       reads: "Draw 2 cards.",
@@ -81,7 +81,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "create", text: "Put a new card with this name into play", value: (w) => w.schema.card,
+    group: "effect", word: "create", deals: "new", text: "Put a new card with this name into play", value: (w) => w.schema.card,
     examples: [{
       card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ create: "Helper" }] },
       reads: "Create a Helper.",
@@ -100,7 +100,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "destroy", together: true, text: "Destroy something in play", value: (w) => w.schema.pick,
+    group: "effect", word: "destroy", deals: { field: "destroy", gone: true }, together: true, text: "Destroy something in play", value: (w) => w.schema.pick,
     examples: [{
       card: { type: "order", cost: { coin: 4 }, defence: 1, do: [{ destroy: { target: { type: "figure" } } }] },
       reads: "Destroy target figure.",
@@ -125,7 +125,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "give", text: "Change something: its numbers or its keywords",
+    group: "effect", word: "give", deals: { field: "to" }, text: "Change something: its numbers or its keywords",
     value: (w) => w.schema.changes,
     fields: (w) => ({
       to: w.schema.pick.describe("Which cards"),
@@ -168,7 +168,7 @@ export const effects: Block[] = [
     },
   },
   {
-    group: "effect", word: "ready", text: "Ready something, so that it can be used again", value: (w) => w.schema.pick,
+    group: "effect", word: "ready", deals: { field: "ready" }, text: "Ready something, so that it can be used again", value: (w) => w.schema.pick,
     examples: [{
       card: { type: "order", cost: { coin: 2 }, defence: 2, do: [{ ready: { target: { of: "you", type: "figure" } } }] },
       reads: "Ready target figure you have.",

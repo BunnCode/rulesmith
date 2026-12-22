@@ -11,6 +11,12 @@ import { runScenario } from "./scenario.js";
 /** Many random games may have the same problem. */
 const MOST_SHOWN = 10;
 
+/** What it means if random games ended at the step limit, and what to look for. */
+export const stuckTurns = (n: number, games: number): string =>
+  `${n} of ${games} random games got stuck in a turn that never ended, so they were stopped as draws (step-limit). `
+    + 'Either an ability can be used again and again (a "pay" that costs nothing), or a rule or ability keeps setting itself off '
+    + '(an "asSoonAs" that is still true after its effects, or a "when" whose effects make it happen again).';
+
 const counted = (n: number, what: string) => `${n || "no"} ${what}${n === 1 ? "" : "s"}`;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const indented = (list: string[]) => list.map((s) => `  ${s}`);
@@ -74,6 +80,7 @@ export function inspect(files: FileText[], o: { games: number; cards: boolean })
     lines.push(
       `Random games: ${games - broken} of ${games} finished and replayed the same${endings && ` (${endings})`}; `
         + `${Math.round(steps / games)} steps a game, ${(ms * 1000 / Math.max(steps, 1)).toFixed(1)} µs a step.`,
+      ...(reasons["step-limit"] ? [`Warning: ${stuckTurns(reasons["step-limit"], games)}`] : []),
       ...indented(problems.slice(0, MOST_SHOWN)), ...(broken > MOST_SHOWN ? [`  … and ${broken - MOST_SHOWN} more`] : []),
     );
   }

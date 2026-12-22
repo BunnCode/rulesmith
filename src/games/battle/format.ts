@@ -338,8 +338,8 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
   for (const [section, what, all] of [["cards", "card", w.cards], ["decks", "deck", w.decks]] as const) {
     for (const name of all) {
       const path = [section, name];
-      if (name === "") out.push({ path, word: true, message: `a ${what}'s name can't be empty` });
-      else if (name !== name.trim()) out.push({ path, word: true, message: `a ${what}'s name can't start or end with a space, as "${name}" does` });
+      if (name === "") out.push({ path, message: `a ${what}'s name can't be empty` });
+      else if (name !== name.trim()) out.push({ path, message: `a ${what}'s name can't start or end with a space, as "${name}" does` });
       else if (/[#>[\]]/.test(name)) out.push({ path, message: `a ${what}'s name can't contain #, >, [ or ]` });
       // Moves are found by their texts: "choose P2", "play X > P2 Y" and "use X (2)" must mean one thing each.
       else if (what === "card" && /^P[12]( |$)/.test(name)) {

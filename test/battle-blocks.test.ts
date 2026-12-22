@@ -53,6 +53,15 @@ describe("npm run check", () => {
   };
   const scenario = (more: object) => JSON.stringify({ name: "Mine", moves: [], ...more });
 
+  it("warns if turns never end, and says what may cause it", () => {
+    const rules = files.find((f) => f.path === "rules.json")!.text.replace(/"gameRules": \[[^]*?\n  \]/, '"gameRules": [{ "asSoonAs": { "each": { "type": "fighter" } }, "do": [{ "ready": "it" }, { "gainLife": 1 }] }]');
+    const { lines } = inspect(having(["rules.json", rules]), { games: 10, cards: false }), at = lines.findIndex((l) => l.startsWith("Random games: "));
+    const n = Number(/step-limit (\d+)/.exec(lines[at])![1]);
+    expect(lines[at + 1]).toBe(`Warning: ${n} of 10 random games got stuck in a turn that never ended, so they were stopped as draws (step-limit). `
+      + 'Either an ability can be used again and again (a "pay" that costs nothing), or a rule or ability keeps setting itself off (an "asSoonAs" that is still true after its effects, or a "when" whose effects make it happen again).');
+    expect(inspect(files, { games: 10, cards: false }).lines.join()).not.toContain("Warning");
+  });
+
   it("checks a whole game", () => {
     const { ok, lines } = inspect(readFolder("rulesets/battle/ember-arena"), { games: 20, cards: false });
     expect(ok, lines.join("\n")).toBe(true);

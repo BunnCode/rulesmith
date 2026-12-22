@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { DEFAULT_BRIEF, parseBrief } from "../../analysis/brief.js";
 import { expandVariants, parseExperiment } from "../../experiments/experiment.js";
 import type { Issue } from "../../games/battle/check.js";
-import type { FileText } from "../../games/battle/files.js";
+import { parseText, type FileText } from "../../games/battle/files.js";
 import { FAMILIES, getFamily, makeGame, parseRules } from "../../games/registry.js";
 import { PlaytestSchema, type Playtest } from "../../sim/playtest.js";
 import { replayMoves } from "../../sim/replay.js";
@@ -49,6 +49,12 @@ function validated<T>(f: () => T): T {
 }
 
 const readJsonFile = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
+/** A battle game in one file, read as leniently as its editor does. */
+function readGameFile(path: string): unknown {
+  const read = parseText(readFileSync(path, "utf8"));
+  if ("problem" in read) throw new Error(`line ${read.line}: ${read.problem}`);
+  return read.value;
+}
 const writeJsonFile = (path: string, body: unknown) => writeFileSync(path, JSON.stringify(body, null, 2) + "\n");
 const readLines = (path: string): Playtest[] =>
   existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as Playtest) : [];
@@ -89,7 +95,7 @@ export class Library {
         const path = join(d, f);
         const e: RulesetEntry = { family: fam.id, name: f.slice(0, -5), preset: false, mtime: statSync(path).mtimeMs };
         try {
-          const raw = readJsonFile(path) as { name?: string };
+          const raw = (fam.id === "battle" ? readGameFile(path) : readJsonFile(path)) as { name?: string };
           e.title = typeof raw?.name === "string" ? raw.name : undefined;
           parseRules(fam.id, raw);
         } catch (err) { e.error = (err as Error).message; }

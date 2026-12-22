@@ -130,7 +130,7 @@ The second part is what the tool reads from the card. The app shows this sentenc
 npm run check "--" --rules my-game --cards 1
 ```
 
-`type` is one of the types in `rules.json`. `cost` says what you pay. A fighter has `power`, the damage of its attack, and `health`, the damage it can take. The sentence shortens these two to 2/2.
+`type` is one of the types in `rules.json`. `cost` says what you pay (`{}` if it is free). A fighter has `power`, the damage of its attack, and `health`, the damage it can take. The sentence shortens these two to 2/2.
 
 (Two scenarios fail until the card is finished: they are about the real Spark Runner.) Next, a **keyword**, a word that stands for an ability. `swift` is defined in this game's `rules.json`, and the sentence explains it. Mind the new comma after `"health": 2`:
 
@@ -155,7 +155,7 @@ Last, an **ability** of its own: *when* something happens, *do* something. A car
 
 > Spark Runner. Fighter, cost 2, 2/2. Swift (the first time this attacks each turn, ready it). When this hits, draw a card.
 
-Read the sentence, not the text. If it doesn't say what you meant, the card won't do it either.
+Read the sentence, not the text. If it doesn't say what you meant, the card won't do it either. And look for a warning beside it: a sentence can read well and still never come true, such as "when this enters" on a trick, which never comes into play.
 
 ### Cards to start from
 
@@ -188,7 +188,7 @@ Now write one of your own. Put it right after the line with `"$schema"` in one o
 
 > Last Coal. Fighter, cost 2, 2/2. While you have 10 or less life, this gets +2 power.
 
-A trick happens once and is gone, so it has `do` instead of `abilities`. Its `defence` counts when you throw it in the way of an attack:
+A trick happens once and is gone, so it has `do` instead of `abilities` (those work at most while the trick defends). Its `defence` counts when you throw it in the way of an attack:
 
 ```json
 "Rain of Sparks": {
@@ -301,7 +301,7 @@ There is one scenario more now, and it should pass.
 
 ## 8. Check, play and measure
 
-**Check.** `No problems` and all scenarios passing is what you want. *Problems* must be fixed before you can play. *Warnings* are only advice.
+**Check.** `No problems` and all scenarios passing is what you want. *Problems* must be fixed before you can play. *Warnings* are advice: you can play, but something probably doesn't work as you meant it.
 
 **Play.** Click **Play** at the top of your game's page. You are P1, at the bottom, and a bot plays P2; choose others at the top of the page (`ismcts1000` thinks longer than `ismcts100`). First keep your hand or redraw it. Cards with a blue edge can be used: click one, then its target if it needs one. Every move is also in the list on the right, and some, such as `end turn`, only there. **Undo** takes a move back.
 
@@ -331,6 +331,8 @@ A message says where and what: `cards/fighters.json › Bellows Smith › abilit
 | `unknown effect "…"` without a suggestion | the word doesn't exist; look for another one in battle-blocks.md |
 | `needs a list, like ["swift"]` | put `[ ]` around it |
 | `… has changed on disk since you opened it` when saving | the file was changed outside the app. Click **Load the files from disk** (your unsaved changes are lost), or save under another name |
+| `step-limit` among the endings of the random games | a turn never ended, so the game was stopped as a draw. An ability that costs nothing can be used again and again, or a rule or ability keeps setting itself off. Give it a cost, or change its effects |
+| `turn-limit` among them | the game was a draw after `maxTurns` turns. If that is common, games are too slow: try less `life` or stronger cards |
 | `Unexpected argument …` | the command needs its quotes: `npm run check "--" --rules my-game` |
 | `No folder …` | the name after `--rules` isn't the name of a folder in `rulesets/battle` |
 | the app's page doesn't open | `npm run app` isn't running; start it again |

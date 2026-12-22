@@ -26,12 +26,14 @@ export function EditorHead({ family, name, preset, file, dirty, cantSave, play, 
   children: ReactNode;
 }) {
   const [saveAs, setSaveAs] = useState(preset ? `my-${name}` : `${name}-copy`);
+  const wrongName = /^[\w.-]+$/.test(saveAs) && !saveAs.includes("..") ? undefined : "use letters, digits, - _ . and no spaces";
   return (
     <Card title={<>{name} <span className="muted small">· {family}{preset ? " · built-in preset (read-only)" : ` · ${file}`}{dirty ? " · unsaved changes" : ""}</span></>}>
       <div className="row-gap" style={{ marginBottom: 10 }}>
         {!preset && <button className="btn primary" disabled={!dirty || !!cantSave} onClick={() => onSave()} title={cantSave ?? ""}>Save</button>}
         <input className="in" style={{ width: 170 }} value={saveAs} onChange={(e) => setSaveAs(e.target.value)} aria-label="Save as name" />
-        <button className={`btn${preset ? " primary" : ""}`} disabled={!!cantSave || !/^[\w.-]+$/.test(saveAs)} onClick={() => onSave(saveAs)}>Save as</button>
+        <button className={`btn${preset ? " primary" : ""}`} disabled={!!cantSave || !!wrongName} onClick={() => onSave(saveAs)} title={wrongName ?? cantSave ?? ""}>Save as</button>
+        {wrongName && <span className="small" role="status">{wrongName}</span>}
         <button className="btn" disabled={!dirty} onClick={onRevert}>Revert</button>
         <span className="spacer" />
         <button className="btn" disabled={!play.can} onClick={play.go}>Play{play.extra ? ` (${play.extra})` : ""}</button>

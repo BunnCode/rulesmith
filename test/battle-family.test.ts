@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_BRIEF } from "../src/analysis/brief.js";
@@ -12,7 +12,8 @@ import { analyzeInput } from "../src/experiments/driver.js";
 import { expandVariants, parseExperiment } from "../src/experiments/experiment.js";
 import { mergeFiles } from "../src/games/battle/files.js";
 import { getFamily, parseRules } from "../src/games/registry.js";
-import { loadRules, readFolder } from "../src/node/rulesets.js";
+import { loadRules, placesOf, readFolder } from "../src/node/rulesets.js";
+import { Library } from "../src/node/server/library.js";
 import { withRules } from "./battle-helpers.js";
 
 const fam = getFamily("battle");
@@ -57,6 +58,23 @@ describe("battle family", () => {
     expect(() => loadRules("battle", "my-fil", root)).toThrow('No battle ruleset "my-fil"; did you mean "my-file"? Known: ember-arena, my-file, my-folder');
   });
 
+  it("takes a name without a slash for a saved game first, and anything else for a path", () => {
+    const root = temp(), here = temp(), saved = join(root, "rulesets/battle"), cwd = process.cwd();
+    for (const [dir, name] of [[join(saved, "test"), "Saved Test"], [join(here, "test"), "Path Test"], [join(here, "only-here"), "Only Here"]]) {
+      cpSync(EMBER, dir, { recursive: true });
+      const rules = readFileSync(join(dir, "rules.json"), "utf8");
+      writeFileSync(join(dir, "rules.json"), rules.replace('"Ember Arena"', JSON.stringify(name)));
+    }
+    const names = (specs: string[]) => specs.map((spec) => loadRules("battle", spec, root).name);
+    try {
+      process.chdir(here);
+      expect(names(["test", "./test", "only-here"])).toEqual(["Saved Test", "Path Test", "Only Here"]);
+      process.chdir(join(here, "test"));
+      expect(names(["."])).toEqual(["Path Test"]);
+    } finally { process.chdir(cwd); }
+    expect(placesOf("test")[0]).toBe("rulesets/battle/test");                    // not the folder of this repository
+  });
+
   it("stops with every problem of a game, one per line", () => {
     const dir = broken();
     let message = "";
@@ -72,6 +90,16 @@ describe("battle family", () => {
     const file = join(temp(), "one.json");
     writeFileSync(file, JSON.stringify({ $schema: "x", ...fam.presets["ember-arena"] }));
     expect(JSON.stringify(loadRules("battle", file))).not.toContain("$schema");
+  });
+
+  it("lists a game saved as one file that starts with a byte-order mark", () => {
+    const root = temp(), saved = join(root, "rulesets/battle"), text = JSON.stringify(fam.presets["ember-arena"]);
+    mkdirSync(saved, { recursive: true });
+    writeFileSync(join(saved, "one.json"), `\uFEFF${text}`);
+    writeFileSync(join(saved, "torn.json"), text.slice(0, -1));
+    const entry = (name: string) => new Library(root).listRulesets().find((e) => e.name === name)!;
+    expect([entry("one").title, entry("one").error]).toEqual(["Ember Arena", undefined]);
+    expect(entry("torn").error).toBe('line 1: the file ends too early: a "}" is missing');
   });
 
   it("refuses an empty name", () => {
@@ -133,7 +161,7 @@ describe("a game's folder that can't be read", () => {
 describe("commands", () => {
   it("print the message alone for a mistyped folder or a broken game", () => {
     const check = run("check", "--rules", "no-such-folder");
-    expect([check.status, check.stderr.trim()]).toEqual([1, "No folder no-such-folder or rulesets/battle/no-such-folder"]);
+    expect([check.status, check.stderr.trim()]).toEqual([1, "No folder rulesets/battle/no-such-folder or no-such-folder"]);
     const sim = run("sim", "--family", "battle", "--rules", broken());
     expect(sim.status).toBe(1);
     expect(sim.stderr).toContain("decks/quick-sparks.json, line 1: ");

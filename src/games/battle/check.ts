@@ -1,5 +1,6 @@
 import { BattleSchema, scenarioMistakes, type BattleRules } from "./format.js";
 import { inPlaces, type Mistake, type Path } from "./mistakes.js";
+import { neverHappens } from "./never.js";
 
 export { nearest } from "./mistakes.js";
 
@@ -27,7 +28,7 @@ function placeOf(path: (string | number)[], raw: any, origin?: Origin): string {
     const list = path[i - 1];
     if (file && (i === 0 || (i === 1 && section === "decks"))) return;                 // the file says it already
     if (section === "decks" && i === 2 && key === "cards") return;
-    if (typeof key !== "number") place.push(key);
+    if (typeof key !== "number") place.push(...(key.trim() ? [key.trim()] : []));
     else if (list === "turn") {
       const phase = raw.turn[key]?.phase;
       place.push(typeof phase === "string" ? phase : `phase ${key + 1}`);
@@ -98,14 +99,21 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
     const { type, damage } = r.asSoonAs?.each ?? {}, number = typeof damage === "string" ? damage : damage?.atLeast;
     return typeof number === "string" && r.do.some((e: any) => e.destroy === "it") ? [{ type, number }] : [];
   });
+  const { tapToAttack, who, damage: { power }, defence } = rules.combat;
   for (const [name, card] of Object.entries(rules.cards)) {
-    for (const { type, number } of deadly) {
-      if (card[number] === undefined && (type === undefined ? rules.types[card.type].goesTo === "table" : type === card.type)) {
-        warn(["cards", name], `no "${number}", so damage never destroys it`);
-      }
+    const { goesTo, stats = [] } = rules.types[card.type], path = ["cards", name];
+    if (!card.token && card.cost === undefined) warn(path, 'no "cost", so it is free to play; if you mean that, write "cost": {}');
+    const vital = new Set(deadly.filter(({ type }) => (type === undefined ? goesTo === "table" : type === card.type)).map(({ number }) => number));
+    for (const number of vital) if (card[number] === undefined) warn(path, `no "${number}", so damage never destroys it`);
+    if (goesTo !== "table" || (who.type !== undefined && who.type !== card.type)) continue;                       // it can't attack
+    for (const number of stats) {
+      if (card[number] !== undefined || vital.has(number)) continue;
+      if (number === power) warn(path, `no "${number}", so its attacks do no damage`);
+      // A card without the number that defends is one that can't defend: that is how a game says so.
+      else if (number !== defence.stat) warn(path, `no "${number}": it counts as 0, and no filter that asks for it finds this card`);
     }
   }
-  const { tapToAttack, who } = rules.combat;
+  for (const { path, message } of neverHappens(rules)) warn(path, message);
   if (!tapToAttack || who.ready !== true) {
     warn(["combat"], 'a card can attack again and again in one turn; "tapToAttack": true and "ready": true in "who" prevent that');
   }

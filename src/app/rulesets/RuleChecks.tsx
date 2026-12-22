@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_MAX_PLIES, type AnyGame } from "../../core/game.js";
 import type { RuleProfile } from "../../core/profile.js";
+import { stuckTurns } from "../../games/battle/inspect.js";
 import { getFamily } from "../../games/registry.js";
 import { viewOf } from "../../sim/replay.js";
 import { sampleStart, sanityCheck, type Sanity } from "../lib/engine.js";
@@ -31,7 +32,7 @@ export function RuleChecks({ family, game, rules, saved, changed }: { family: st
   useEffect(() => {
     setSanity(null);
     if (!game) return;
-    const t = setTimeout(() => { try { setSanity(sanityCheck(game, 6)); } catch (e) { setSanity({ games: [], capped: 0, collisions: [`playout crashed: ${(e as Error).message}`], ms: 0 }); } }, 700);
+    const t = setTimeout(() => { try { setSanity(sanityCheck(game, 6)); } catch (e) { setSanity({ games: [], capped: 0, endless: 0, collisions: [`playout crashed: ${(e as Error).message}`], ms: 0 }); } }, 700);
     return () => clearTimeout(t);
   }, [game]);
 
@@ -64,9 +65,9 @@ export function RuleChecks({ family, game, rules, saved, changed }: { family: st
               <h3 className="sub-h" style={{ marginTop: 12 }}>Random playouts <span className="muted small">(a conformance check, not a balance measure)</span></h3>
               {!sanity ? <p className="muted small">running…</p> : (
                 <div className="small">
-                  {sanity.capped > 0
-                    ? <div className="errors">{sanity.capped} of {sanity.games.length} random games hit the {(game.maxPlies ?? DEFAULT_MAX_PLIES).toLocaleString("en-GB")}-ply safety cap: the rules may not always end. Add or tighten an end condition.</div>
-                    : <div>All {sanity.games.length} random games ended (lengths {Math.min(...sanity.games.map((g) => g.plies))}–{Math.max(...sanity.games.map((g) => g.plies))} plies; endings: {[...new Set(sanity.games.map((g) => g.reason))].join(", ")}).</div>}
+                  {sanity.endless > 0 && <div className="errors">{stuckTurns(sanity.endless, sanity.games.length)}</div>}
+                  {sanity.capped > sanity.endless && <div className="errors">{sanity.capped - sanity.endless} of {sanity.games.length} random games hit the {(game.maxPlies ?? DEFAULT_MAX_PLIES).toLocaleString("en-GB")}-ply safety cap: the rules may not always end. Add or tighten an end condition.</div>}
+                  {sanity.capped === 0 && <div>All {sanity.games.length} random games ended (lengths {Math.min(...sanity.games.map((g) => g.plies))}–{Math.max(...sanity.games.map((g) => g.plies))} plies; endings: {[...new Set(sanity.games.map((g) => g.reason))].join(", ")}).</div>}
                   {sanity.collisions.length > 0
                     ? <div className="errors">Move texts are not unique, so saved games could not be replayed: {sanity.collisions.slice(0, 3).join("; ")}</div>
                     : <div className="muted">Move texts are unique in every position tried.</div>}

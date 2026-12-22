@@ -57,8 +57,10 @@ export function sampleStart(game: AnyGame, seed = 1): { state: unknown; chancePl
 
 export interface Sanity {
   games: { plies: number; reason: string; winner: number | null }[];
-  /** Games stopped by the runner's safety cap: the rules may not always end. */
+  /** Games stopped by a limit on their steps: the rules may not always end. */
   capped: number;
+  /** Those of them that a game stopped itself, because a turn didn't end. */
+  endless: number;
   /** Duplicate move texts (saved games could not be replayed). */
   collisions: string[];
   ms: number;
@@ -72,8 +74,9 @@ export function sanityCheck(game: AnyGame, games = 8, maxPlies = game.maxPlies ?
     const r = playGame(game, agents, 9000 + g, { maxPlies });
     return { plies: r.plies, reason: r.reason, winner: r.winner };
   });
+  const ended = (reason: string) => out.filter((g) => g.reason === reason).length, endless = ended("step-limit");
   return {
-    games: out, capped: out.filter((g) => g.reason === "safety-cap").length,
+    games: out, capped: ended("safety-cap") + endless, endless,
     collisions: moveTextCollisions(game, 77, 3, 300), ms: performance.now() - t0,
   };
 }

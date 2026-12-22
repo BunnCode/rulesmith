@@ -78,6 +78,14 @@ it("names every file that uses an unknown word", () => {
     'cards/other.json › C › effect 1: unknown effect "scry"',
   ]);
 });
+it("names the file in which a card or a deck has an empty name, or one with spaces around it", () => {
+  const files = { "cards/more.json": '{ "": { "type": "trick" }, "Dart ": { "type": "trick" } }', "decks/more.json": '{ "name": "Slow ", "cards": {} }' };
+  expect(problems(files)).toEqual([
+    "cards/more.json: a card's name can't be empty",
+    'cards/more.json › Dart: a card\'s name can\'t start or end with a space, as "Dart " does',
+    'decks/more.json: a deck\'s name can\'t start or end with a space, as "Slow " does',
+  ]);
+});
 it("keeps $schema and note where they stand when it lays a file out", () => {
   const cards = '{\n  "$schema": "x",\n  "note": "y",\n  "Dart": {\n    "type": "trick"\n  }\n}\n';
   expect(layOut("cards/a.json", JSON.parse(cards))).toBe(cards);

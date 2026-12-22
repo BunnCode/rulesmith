@@ -207,6 +207,13 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
             {!seen.playable && rules && <div className="muted small" style={{ marginTop: 4 }}>Until then, Play, the quick check and the preview below use the last version that worked.</div>}
           </div>
         ) : <ValidNote family={FAMILY} game={game!} />}
+        {seen.warnings.length > 0 && (
+          <div className="notice" style={{ marginTop: 8 }}>
+            <b>{seen.warnings.length} warning{seen.warnings.length > 1 ? "s" : ""}</b>: the game can be played, but {seen.warnings.length > 1 ? "these look" : "this looks"} wrong.
+            {seen.warnings.slice(0, 3).map((p, i) => <Finding key={i} found={p} onGo={goTo} />)}
+            {seen.warnings.length > 3 && <div><button className="link" onClick={() => openTab("problems")}>… and {seen.warnings.length - 3} more</button></div>}
+          </div>
+        )}
         {seen.failing.length > 0 && (
           <div className="notice" style={{ marginTop: 8 }}>
             {seen.failing.length} of {seen.scenarios} scenarios {seen.failing.length === 1 ? "doesn't" : "don't"} end as {seen.failing.length === 1 ? "it says" : "they say"}. <button className="link" onClick={() => openTab("problems")}>See which</button>

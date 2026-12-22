@@ -185,9 +185,9 @@ it("refuses names that are empty or have spaces around them", () => {
   const card = { type: "trick" };
   expect(problems(mergePatch(ember(), { cards: { "": card, "Dart ": card, " Dart": card }, decks: { "Slow ": { cards: {} } } }))).toEqual([
     "cards: a card's name can't be empty",
-    'cards: a card\'s name can\'t start or end with a space, as "Dart " does',
-    'cards: a card\'s name can\'t start or end with a space, as " Dart" does',
-    'decks: a deck\'s name can\'t start or end with a space, as "Slow " does',
+    'cards › Dart: a card\'s name can\'t start or end with a space, as "Dart " does',
+    'cards › Dart: a card\'s name can\'t start or end with a space, as " Dart" does',
+    'decks › Slow: a deck\'s name can\'t start or end with a space, as "Slow " does',
   ]);
 });
 it.each(["P1", "P2", "P1 Pup", "P2 Ash Guard"])("refuses %j as a card's name, because moves call the players so", (name) => {

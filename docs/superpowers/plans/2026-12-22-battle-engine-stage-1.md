@@ -832,6 +832,27 @@ it("logs only what this player may know", () => {
 
 ## Part 1b: two Magic decks
 
+### Before part 1b
+
+From the review of part 1a (2026-12-22). Read this before Task 15, and again before each task that it names.
+
+Drift risk: a new filter field forgotten in `compileFilter` (`compile.ts:266`), `matches` (`values.ts:54`) or `filterWords` (`english.ts:29-42`) silently becomes a test on a number of the game. `canStillHappen` (`blocks/events.ts:99`) is "everything but `enters`". The first task that adds a field adds a test that walks the schema's fields and fails when one is not handled.
+
+Places that need changing first in tasks 15 to 25:
+1. Attacks (18): `BState.attack` is one `{attacker, target, defenders, step}`, used by values, combat, view, estimate and engine. Turn it into a list as its own step, with Ember Arena unchanged, before writing rules for attacking together.
+2. Costs with choices (15, 18, 20): `play` and `use` pay and go on the stack in one call. They need queued steps between the move and the stack, and `canPay` and `pay` must share one source.
+3. Zones (15): leaving play always means the discard pile. Zones are listed by hand in `isInPlay`/`inPlayOf`, `namesIn`, the view's layout, the scenario code and the format. Define them once.
+4. Known cards in a deck (15): decks are counts without order. Cards known on top or at the bottom need a field in `BSide`, `observe`, `determinize` and `known`, all in the same change, or information leaks. `moveAnchors` uses the all-seeing layout: change it in the first task that picks from a hidden zone.
+5. Copies (16): `item.card` assumes a real card. Flag copies so that they never reach a zone.
+6. Phases with `respond` (17): `runScenario`'s "pass until nothing is under way" would pass through whole turns. `combat` is still required by the schema.
+7. Abilities that listen to others (22): `emit` reaches only the card's own abilities, its player's cards for player events, and game rules. Index listeners by event when compiling.
+8. Changes to cards not in play (22): `Given` lives only on cards in play, and `until` knows only the end of the turn.
+9. Events that ask about a card's numbers (22): `Happening` keeps only the event and the card, so the numbers at that moment must be stored.
+10. Every new field or step must also reach `kindsOf` and `waitingFrames`, `canStillHappen`, `compileFilter`, `filterWords` and `goOn` in the estimate.
+11. Measure the bot steps and the search hint again on the real pairs (19, 24, 25).
+12. At Task 19, when real cards arrive: the guard for local cards looks only in `rulesets/battle/local-*`, treats a dead link inside a folder as empty, and a one-word local card named like a word of the format blocks most saves.
+13. The warnings about what can never happen (`never.ts`, from the fixes after this review) know only today's rules. Every new event, effect, zone, way to attack or defend, and place for effects (`may`, `if`, `as … do`, a verb) must be added there in the same change: a wrong warning misleads as much as none. A new effect says what it deals with (`Block.deals`); a test fails if it doesn't. The warning about a missing `cost` must leave out cards that nobody pays for: lands (17), heroes, gear and weapons (20).
+
 ### Task 15: Moving cards and choosing them
 
 **Files:**

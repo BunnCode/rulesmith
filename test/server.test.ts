@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { results, winnerOf } from "../src/core/game.js";
+import type { FileText } from "../src/games/battle/files.js";
 import { makeGame } from "../src/games/registry.js";
 import { current, playMove, startLine } from "../src/app/play/session.js";
 import { HUMAN, type Playtest } from "../src/sim/playtest.js";
 import { startAppServer, type AppServer } from "../src/node/server/app-server.js";
+import { readFolder } from "../src/node/rulesets.js";
 
 /**
  * The app's API over a temporary library folder: rulesets, experiments and playtests are
@@ -188,4 +190,122 @@ describe("app server: sweeps", () => {
     expect(end.state, end.log.join("\n")).toBe("stopped");
     expect(JSON.parse(readFileSync(join(root, "results", `${run}.json`), "utf8")).status).toBe("stopped");
   }, 70_000);
+});
+
+describe("app server: game folders", () => {
+  const files = readFolder("rulesets/battle/ember-arena");
+  const change = (path: string, from: string, to: string, of: FileText[] = files) =>
+    of.map((f) => (f.path === path ? { path, text: f.text.replace(from, to) } : f));
+  const edited = change("cards/fighters.json", '"power": 2, "health": 1', '"power": 3, "health": 1');
+  const disk = (p: string) => readFileSync(join(root, "rulesets/battle/mine", p), "utf8");
+  const game = (name: string) => join(root, "rulesets/battle", name);
+  const at = "/api/rulesets/battle/mine/files";
+
+  it("saves a folder, keeps changes made on disk, and deletes only what is a game's", async () => {
+    expect((await call("PUT", at, { files, base: null })).status).toBe(200);
+    expect((await call("GET", "/api/rulesets/battle/mine")).body.files).toEqual(files);
+    expect((await call("PUT", at, { files, base: null })).status).toBe(409);                       // the name is taken
+    const mtime = statSync(join(root, "rulesets/battle/mine/rules.json")).mtimeMs;
+    expect((await call("PUT", at, { files: edited, base: files })).status).toBe(200);
+    expect(disk("cards/fighters.json")).toContain('"power": 3, "health": 1');
+    expect(statSync(join(root, "rulesets/battle/mine/rules.json")).mtimeMs).toBe(mtime);           // untouched
+    const late = await call("PUT", at, { files, base: files });                                    // the disk has moved on since
+    expect([late.status, late.body.error]).toEqual([409, "cards/fighters.json has changed on disk since you opened it. Reload it, or save your version under another name."]);
+    expect((await call("PUT", at, { files: [{ path: "../x.json", text: "{}" }], base: edited })).status).toBe(400);
+    mkdirSync(join(root, "rulesets/battle/mine/.git"));
+    expect((await call("DELETE", "/api/rulesets/battle/mine")).status).toBe(409);                  // it holds more than the game
+    expect(existsSync(join(game("mine"), "rules.json"))).toBe(true);
+    rmSync(join(game("mine"), ".git"), { recursive: true });
+    expect((await call("DELETE", "/api/rulesets/battle/mine")).status).toBe(200);
+    expect(existsSync(game("mine"))).toBe(false);
+  });
+
+  it("writes a changed file in the one layout, deletes a removed one, and nothing when the game has a problem", async () => {
+    const url = "/api/rulesets/battle/tidy/files", folder = game("tidy");
+    expect((await call("PUT", url, { files, base: null })).status).toBe(200);
+    const broken = change("cards/tricks.json", "{", "", edited);
+    const refused = await call("PUT", url, { files: broken, base: files });
+    expect([refused.status, refused.body.error]).toEqual([422, expect.stringContaining("cards/tricks.json, line")]);
+    expect(readFolder(folder)).toEqual(files);                                                     // not even the good file
+
+    const squeezed = files.map((f) => (f.path === "decks/slow-burn.json" ? { path: f.path, text: JSON.stringify(JSON.parse(f.text)) } : f))
+      .filter((f) => f.path !== "scenarios/swift.json");
+    const saved = await call("PUT", url, { files: squeezed, base: files });
+    expect(saved.body).toEqual({ name: "tidy", files: files.filter((f) => f.path !== "scenarios/swift.json") });
+    expect(existsSync(join(folder, "scenarios/swift.json"))).toBe(false);
+
+    // A new file on disk is a change, too.
+    writeFileSync(join(folder, "cards/extra.json"), "{}\n");
+    expect((await call("PUT", url, { files: squeezed, base: saved.body.files })).body.error).toMatch(/^cards\/extra\.json has changed on disk/);
+    rmSync(folder, { recursive: true });
+  });
+
+  it("lists folders with their first problem, and leaves built-in games alone", async () => {
+    mkdirSync(game("half"), { recursive: true });
+    mkdirSync(game("ember-arena"), { recursive: true });                                           // the preset's own folder
+    const list: any[] = (await call("GET", "/api/library")).body.rulesets.filter((r: any) => r.family === "battle");
+    expect(list.filter((r) => r.name === "ember-arena")).toEqual([expect.objectContaining({ preset: true, folder: true })]);
+    expect(list).toContainEqual(expect.objectContaining({ name: "half", preset: false, folder: true, error: "rules.json: this file is missing" }));
+    expect((await call("GET", "/api/rulesets/battle/half")).body.problems[0].message).toBe("this file is missing");
+
+    const preset = (await call("GET", "/api/rulesets/battle/ember-arena")).body;
+    expect(preset).toMatchObject({ preset: true, files });                                         // scenarios included
+    // Windows takes these for the preset's own folder.
+    for (const name of ["ember-arena", "Ember-Arena", "ember-arena."]) {
+      expect((await call("PUT", `/api/rulesets/battle/${name}/files`, { files: edited, base: files })).status, name).toBeGreaterThanOrEqual(400);
+      expect((await call("DELETE", `/api/rulesets/battle/${name}`)).status, name).toBeGreaterThanOrEqual(400);
+    }
+    expect(existsSync(game("ember-arena"))).toBe(true);
+    rmSync(game("half"), { recursive: true });
+    rmSync(game("ember-arena"), { recursive: true });
+  });
+
+  it("keeps cards of local- folders out of everything that git sees", async () => {
+    const cart = { path: "cards/coal.json", text: '{\n  "Coal Cart": {\n    "type": "fighter", "cost": { "energy": 1 }, "power": 1, "health": 2\n  }\n}\n' };
+    const local = [...files, cart].sort((a, b) => (a.path < b.path ? -1 : 1));
+    const save = (name: string, body: FileText[]) => call("PUT", `/api/rulesets/battle/${name}/files`, { files: body, base: null });
+    expect((await save("local-x", local)).status).toBe(200);
+    const why = '"Coal Cart" comes from local-x, which must stay out of git.';
+    const under = `${why} Start the copy's name with "local-".`;
+
+    const copy = await save("mine-2", local);
+    expect([copy.status, copy.body.error]).toEqual([422, under]);
+    expect(existsSync(game("mine-2"))).toBe(false);
+    const rules = (await call("GET", "/api/rulesets/battle/local-x")).body.rules;
+    const single = await call("PUT", "/api/rulesets/battle/mine-2", rules);
+    expect([single.status, single.body.error]).toEqual([422, under]);
+    expect((await save("local-mine", local)).status).toBe(200);
+    expect((await call("PUT", "/api/rulesets/battle/local-mine", rules)).status).toBe(409);        // a folder has the name
+    expect((await save("mine-3", files)).status).toBe(200);                                        // a built-in game's cards are no secret
+
+    const run = { name: "cart", description: "", family: "battle", base: rules, axes: [], selfPlay: { agents: ["random"], games: 1 } };
+    const experiment = await call("PUT", "/api/experiments/cart", run);
+    expect([experiment.status, experiment.body.error]).toEqual([422, `${why} Run it without saving: the run file keeps the rules.`]);
+    const patched = { ...run, base: "ember-arena", axes: [{ name: "with", values: [{ label: "cart", set: { cards: { "Coal Cart": JSON.parse(cart.text)["Coal Cart"] } } }] }] };
+    expect((await call("PUT", "/api/experiments/cart", patched)).status).toBe(422);
+    expect(existsSync(join(root, "experiments/cart.json"))).toBe(false);
+
+    const g = makeGame({ family: "battle", rules });
+    let line = startLine(g, 1);
+    while (g.actor(current(line)) !== null) line = playMove(line, g, g.legalMoves(current(line))[0], 1);
+    const o = g.outcome(current(line))!;
+    const played: Playtest = {
+      format: 1, family: "battle", ruleset: "local-x", rules, seats: [HUMAN, "random"], seed: 1,
+      playedAt: new Date().toISOString(), durationSec: 1, undos: 0,
+      record: { moves: line.texts, actors: line.actors, plies: line.texts.length, scores: o.scores, results: results(o, g.teams), winner: winnerOf(o, g.teams), reason: o.reason },
+      rating: null,
+    };
+    expect((await call("POST", "/api/playtests", played)).body).toEqual({ family: "battle", index: 0 });
+    expect((await call("POST", "/api/playtests", { ...played, ruleset: "renamed" })).body).toEqual({ family: "battle", index: 1 });
+    expect(existsSync(join(root, "playtests", "battle.jsonl"))).toBe(false);
+    expect(readFileSync(join(root, "results/local-playtests/battle.jsonl"), "utf8").trim().split("\n")).toHaveLength(2);
+    expect((await call("GET", "/api/playtests")).body.playtests.filter((p: any) => p.family === "battle")).toHaveLength(2);
+
+    // While a local file can't be read, a card that no built-in game has may be one of its own.
+    writeFileSync(join(game("local-x"), "cards/coal.json"), "{");
+    rmSync(game("local-mine"), { recursive: true });
+    const unsure = await save("mine-4", local);
+    expect([unsure.status, unsure.body.error]).toEqual([422, expect.stringContaining("local-x/cards/coal.json can't be read")]);
+    expect((await save("mine-4", files)).status).toBe(200);
+  });
 });

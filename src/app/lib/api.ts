@@ -2,6 +2,8 @@ import type { SweepReport } from "../../analysis/report.js";
 import type { Comparison } from "../../analysis/compare.js";
 import type { GameView } from "../../core/game.js";
 import type { GameAnalysis, GameSummary } from "../../analysis/games.js";
+import type { Issue } from "../../games/battle/check.js";
+import type { FileText } from "../../games/battle/files.js";
 import type { Playtest } from "../../sim/playtest.js";
 import type { PlaytestSummary } from "../../analysis/playtests.js";
 
@@ -100,14 +102,17 @@ export const runsApi = {
 
 // ---- library ----------------------------------------------------------------------------
 
-export interface RulesetEntry { family: string; name: string; title?: string; preset: boolean; mtime?: number; error?: string }
+export interface RulesetEntry { family: string; name: string; title?: string; preset: boolean; folder?: boolean; mtime?: number; error?: string }
 export interface ExperimentEntry { name: string; description: string; family: string; variants: number; mtime: number; error?: string }
 export interface BriefEntry { name: string; description: string; builtin: boolean; error?: string }
 export interface LibraryList { rulesets: RulesetEntry[]; experiments: ExperimentEntry[]; briefs: BriefEntry[] }
 
 export const libraryApi = {
   list: () => api.get<LibraryList>("/api/library"),
-  ruleset: (family: string, name: string) => api.get<{ rules: Record<string, unknown>; preset: boolean }>(`/api/rulesets/${enc(family)}/${enc(name)}`),
+  ruleset: (family: string, name: string) =>
+    api.get<{ rules: Record<string, unknown>; preset: boolean; files?: FileText[]; problems?: Issue[] }>(`/api/rulesets/${enc(family)}/${enc(name)}`),
+  saveFiles: (family: string, name: string, files: FileText[], base: FileText[] | null) =>
+    api.put<{ name: string; files: FileText[] }>(`/api/rulesets/${enc(family)}/${enc(name)}/files`, { files, base }),
   saveRuleset: (family: string, name: string, rules: unknown) => api.put<{ family: string; name: string }>(`/api/rulesets/${enc(family)}/${enc(name)}`, rules),
   deleteRuleset: (family: string, name: string) => api.del(`/api/rulesets/${enc(family)}/${enc(name)}`),
   experiment: (name: string) => api.get<Record<string, unknown>>(`/api/experiments/${enc(name)}`),

@@ -1,11 +1,16 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DEFAULT_BRIEF, parseBrief } from "../../analysis/brief.js";
 import { expandVariants, parseExperiment } from "../../experiments/experiment.js";
+import type { Issue } from "../../games/battle/check.js";
+import type { FileText } from "../../games/battle/files.js";
 import { FAMILIES, getFamily, makeGame, parseRules } from "../../games/registry.js";
 import { PlaytestSchema, type Playtest } from "../../sim/playtest.js";
 import { replayMoves } from "../../sim/replay.js";
+import { readFolder } from "../rulesets.js";
+import { builtInFiles, deleteFolder, folderSummary, isBuiltIn, isFolder, lookAt, saveFolder } from "./game-folders.js";
 import { HttpError } from "./http.js";
+import { isLocalName, privateReason } from "./private-cards.js";
 
 /**
  * The designer's files: rulesets, experiments, briefs and playtests, as plain JSON in the
@@ -14,7 +19,12 @@ import { HttpError } from "./http.js";
  * left out stay out).
  *
  *   rulesets/<family>/<name>.json   experiments/<name>.json   briefs/<name>.json
+ *   rulesets/battle/<name>/         (a game as a folder of files, see game-folders.ts)
  *   playtests/<family>.jsonl        (one game per line, appended)
+ *
+ * Nothing that git sees may hold a card of a `local-` folder (private-cards.ts): such a ruleset
+ * needs a `local-` name, such an experiment isn't saved, and such a playtest goes to
+ * results/local-playtests/<family>.jsonl.
  */
 
 const NAME = /^[\w.-]+$/;
@@ -40,6 +50,8 @@ function validated<T>(f: () => T): T {
 
 const readJsonFile = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 const writeJsonFile = (path: string, body: unknown) => writeFileSync(path, JSON.stringify(body, null, 2) + "\n");
+const readLines = (path: string): Playtest[] =>
+  existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as Playtest) : [];
 
 export interface RulesetEntry {
   family: string;
@@ -48,6 +60,8 @@ export interface RulesetEntry {
   title?: string;
   /** Built into the code (read-only). */
   preset: boolean;
+  /** A game of several files: getRuleset gives them. */
+  folder?: boolean;
   mtime?: number;
   /** Validation problem, for files that no longer validate (e.g. after a schema change). */
   error?: string;
@@ -67,7 +81,7 @@ export class Library {
     const out: RulesetEntry[] = [];
     for (const fam of Object.values(FAMILIES)) {
       for (const [name, rules] of Object.entries(fam.presets)) {
-        out.push({ family: fam.id, name, title: (rules as { name?: string }).name, preset: true });
+        out.push({ family: fam.id, name, title: (rules as { name?: string }).name, preset: true, ...(fam.id === "battle" && { folder: true }) });
       }
       const d = this.dir("rulesets", fam.id);
       if (!existsSync(d)) continue;
@@ -81,18 +95,38 @@ export class Library {
         } catch (err) { e.error = (err as Error).message; }
         out.push(e);
       }
+      if (fam.id !== "battle") continue;
+      for (const name of readdirSync(d).sort()) {
+        const path = join(d, name);
+        if (name.startsWith(".") || isBuiltIn(name) || !isFolder(path)) continue;
+        out.push({ family: fam.id, name, preset: false, folder: true, ...folderSummary(path) });
+      }
     }
     return out;
   }
 
-  /** A ruleset as written (library file) or a preset (complete). */
-  getRuleset(family: string, name: string): { rules: unknown; preset: boolean } {
+  /** A game's folder that isn't a built-in one's. */
+  private gameFolder(family: string, name: string): string | null {
+    const path = this.dir("rulesets", family, name);
+    return family === "battle" && !isBuiltIn(name) && isFolder(path) ? path : null;
+  }
+
+  /**
+   * A ruleset as written (library file or folder) or a preset (complete). A game of several files
+   * also comes with them, and a folder with what is wrong with it.
+   */
+  getRuleset(family: string, name: string): { rules: unknown; preset: boolean; files?: FileText[]; problems?: Issue[] } {
     checkFamily(family);
     checkName(name);
+    const folder = this.gameFolder(family, name);
+    if (folder) {
+      const files = readFolder(folder);
+      return { ...lookAt(files), preset: false, files };
+    }
     const path = this.dir("rulesets", family, `${name}.json`);
     if (existsSync(path)) return { rules: readJsonFile(path), preset: false };
     const preset = getFamily(family).presets[name];
-    if (preset) return { rules: preset, preset: true };
+    if (preset) return { rules: preset, preset: true, ...(family === "battle" && { files: builtInFiles(name) }) };
     throw new HttpError(404, `no ${family} ruleset "${name}"`);
   }
 
@@ -100,15 +134,32 @@ export class Library {
     checkFamily(family);
     checkName(name);
     if (getFamily(family).presets[name]) throw new HttpError(409, `"${name}" is a built-in preset; save under another name`);
+    if (this.gameFolder(family, name)) throw new HttpError(409, `"${name}" is a game's folder; save its files, or use another name`);
     validated(() => makeGame({ family, rules }));
+    if (family === "battle" && !isLocalName(name)) {
+      const why = privateReason(this.root, rules);
+      if (why) throw new HttpError(422, `${why} Start the copy's name with "local-".`);
+    }
     mkdirSync(this.dir("rulesets", family), { recursive: true });
     writeJsonFile(this.dir("rulesets", family, `${name}.json`), rules);
     return { family, name };
   }
 
+  saveFiles(family: string, name: string, body: unknown): { name: string; files: FileText[] } {
+    checkFamily(family);
+    checkName(name);
+    if (family !== "battle") throw new HttpError(400, `${family} rulesets are single files`);
+    return saveFolder(this.root, name, body);
+  }
+
   deleteRuleset(family: string, name: string): { deleted: boolean } {
     checkFamily(family);
-    const path = this.dir("rulesets", family, `${checkName(name)}.json`);
+    checkName(name);
+    if (family === "battle" && (isBuiltIn(name) || this.gameFolder(family, name))) {
+      deleteFolder(this.root, name);
+      return { deleted: true };
+    }
+    const path = this.dir("rulesets", family, `${name}.json`);
     if (!existsSync(path)) throw new HttpError(404, `no ${family} ruleset file "${name}"`);
     unlinkSync(path);
     return { deleted: true };
@@ -152,6 +203,9 @@ export class Library {
     const declared = (def as { name?: unknown })?.name;
     if (declared !== name) throw new HttpError(422, `the experiment's "name" field (${JSON.stringify(declared)}) must match its file name "${name}"`);
     const { variants } = this.validateExperiment(def);
+    // No name helps: git sees every saved experiment.
+    const why = (def as { family?: unknown }).family === "battle" ? privateReason(this.root, def) : null;
+    if (why) throw new HttpError(422, `${why} Run it without saving: the run file keeps the rules.`);
     mkdirSync(this.dir("experiments"), { recursive: true });
     writeJsonFile(this.dir("experiments", `${name}.json`), def);
     return { name, variants };
@@ -217,18 +271,23 @@ export class Library {
       return t;
     });
     checkFamily(p.family);
-    mkdirSync(this.dir("playtests"), { recursive: true });
-    const path = this.dir("playtests", `${p.family}.jsonl`);
-    const before = existsSync(path) ? this.readPlaytests(p.family).length : 0;
+    const hidden = p.family === "battle" && (isLocalName(p.ruleset) || privateReason(this.root, p) !== null);
+    const [committed, local] = this.playtestFiles(p.family);
+    const path = hidden ? local : committed;
+    const before = readLines(committed).length + (hidden ? readLines(local).length : 0);
+    mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, JSON.stringify(p) + "\n");
     return { family: p.family, index: before };
   }
 
+  /** Where a family's playtests are: the file that git sees, then the one for games with local cards. */
+  private playtestFiles(family: string): [string, string] {
+    return [this.dir("playtests", `${family}.jsonl`), this.dir("results", "local-playtests", `${family}.jsonl`)];
+  }
+
   readPlaytests(family: string): Playtest[] {
     checkFamily(family);
-    const path = this.dir("playtests", `${family}.jsonl`);
-    if (!existsSync(path)) return [];
-    return readFileSync(path, "utf8").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as Playtest);
+    return this.playtestFiles(family).flatMap(readLines);
   }
 
   listPlaytests(): (Playtest & { index: number })[] {

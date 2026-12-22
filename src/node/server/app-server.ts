@@ -24,7 +24,8 @@ import { SweepManager, type SweepRequest } from "./sweeps.js";
  *   GET  /api/reports                      runs and baselines that can be compared
  *   GET  /api/compare?a=&b=&alpha=         compare two reports (refs: run:<name> or baseline:<dir>/<name>)
  *   GET  /api/library                      rulesets (presets + files), experiments, briefs
- *   GET|PUT|DELETE /api/rulesets/:family/:name
+ *   GET|PUT|DELETE /api/rulesets/:family/:name   (a battle game also comes as `files`, a folder with its `problems`)
+ *   PUT  /api/rulesets/:family/:name/files { files, base }   save a game's folder; base = the files as opened, null = new
  *   GET|PUT|DELETE /api/experiments/:name
  *   POST /api/experiments-validate         validate a definition without saving it
  *   GET|PUT /api/briefs/:name
@@ -125,6 +126,7 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     }))
     .on("GET", "/api/rulesets/:family/:name", ({ params }) => library.getRuleset(params.family, params.name))
     .on("PUT", "/api/rulesets/:family/:name", async ({ req, params }) => library.saveRuleset(params.family, params.name, await body(req)))
+    .on("PUT", "/api/rulesets/:family/:name/files", async ({ req, params }) => library.saveFiles(params.family, params.name, await body(req)))
     .on("DELETE", "/api/rulesets/:family/:name", ({ params }) => library.deleteRuleset(params.family, params.name))
     .on("GET", "/api/experiments/:name", ({ params }) => library.getExperiment(params.name))
     .on("PUT", "/api/experiments/:name", async ({ req, params }) => library.saveExperiment(params.name, await body(req)))

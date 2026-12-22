@@ -163,7 +163,8 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   const secret = useMemo(() => askedInSecret(game, s, viewer), [line, viewer]);
 
   useEffect(() => {
-    if (typeof actor !== "number" || seats[actor] === HUMAN || paused || seatErrors[actor]) return;
+    // A secret question is answered even while bots are paused: a halt with nothing to do would tell that one was asked.
+    if (typeof actor !== "number" || seats[actor] === HUMAN || (paused && (!secret || botError)) || seatErrors[actor]) return;
     const spec = seats[actor], seat = actor, id = ++reqId.current, since = performance.now();
     const w = getWorker();
     let answered = false, timer: number | undefined;
@@ -261,14 +262,17 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   const log = useMemo(() => logOf(line, game, viewer), [line, viewer]);
   const shown = filter ? choices.filter((c) => c.text.toLowerCase().includes(filter.toLowerCase())) : choices;
 
-  let status: string;
+  let status: string, dot = typeof actor === "number" && !outcome ? actor : null;
   if (outcome) status = `Game over · ${outcomeText(outcome, game)} (${outcome.reason})`;
   else if (botError) status = "Stopped: a bot failed";
-  else if (secret && !paused) status = "…";
   else if (thinking) status = `${seatLabel(thinking.seat)} (${thinking.spec}) is thinking… ${((performance.now() - thinking.since) / 1000).toFixed(1)} s`;
   else if (humanToAct) status = `${seatLabel(actor as number)} to move${humans.length === 1 ? " (you)" : ""}`;
   else if (paused) status = "Paused";
   else status = typeof actor === "number" && seatErrors[actor] ? `${seatLabel(actor)}: fix the bot spec` : "…";
+  // While somebody is asked in secret, what was there before stays.
+  const lastStatus = useRef({ status, dot });
+  if (secret && !botError) ({ status, dot } = lastStatus.current);
+  else lastStatus.current = { status, dot };
 
   return (
     <>
@@ -318,7 +322,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
           </div>
           <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
             <div className={`status-line${outcome ? " over" : ""}`}>
-              {typeof actor === "number" && !outcome && !secret && <><SeatDot p={actor} /> </>}{status}
+              {dot !== null && <><SeatDot p={dot} /> </>}{status}
               {outcome && <div className="muted small" style={{ fontWeight: 400 }}>scores {outcome.scores.join(" · ")} · {line.texts.length} plies · {undos} undo{undos === 1 ? "" : "s"}</div>}
             </div>
             {botError && <div className="errors">{botError} <button className="link" onClick={() => { setBotError(null); setPaused(false); }}>retry</button></div>}

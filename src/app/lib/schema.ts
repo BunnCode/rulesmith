@@ -114,6 +114,18 @@ export function skeleton(schema: Schema, root: Schema): unknown {
   }
 }
 
+/** Whether a value is of a schema's kind, right or wrong in its details. */
+export const isKind = (schema: Schema, value: unknown, root: Schema): boolean => fit(schema, value, root) > 0;
+
+/** What could take the place of a value of another kind: the same in the right kind, if that can be told, or a start. */
+export function insteadOf(schema: Schema, value: unknown, root: Schema): unknown {
+  const s = follow(schema, root), type = typeOf(s);
+  if (type === "array" && s.items && isKind(s.items, value, root)) return [value];
+  if (type === "string" && typeof value === "number") return String(value);
+  if ((type === "integer" || type === "number") && typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return skeleton(s, root);
+}
+
 /** What a value becomes when another form is chosen: that form's start, with the fields kept that both have. */
 export function changeForm(value: unknown, to: Schema, root: Schema): unknown {
   const start = skeleton(to, root), s = follow(to, root);

@@ -1,17 +1,15 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { issueText, type Issue } from "../../../games/battle/check.js";
 import { createBattle } from "../../../games/battle/engine.js";
-import { parseText, type FileText } from "../../../games/battle/files.js";
-import { battleJsonSchemas } from "../../../games/battle/format.js";
+import type { FileText } from "../../../games/battle/files.js";
 import { ApiError, libraryApi } from "../../lib/api.js";
-import { issuesByPath, setAt } from "../../lib/paths.js";
+import { issuesByPath } from "../../lib/paths.js";
 import { href, navigate } from "../../lib/router.js";
-import type { Schema } from "../../lib/schema.js";
-import { Seg, Tabs } from "../../ui/common.js";
+import { Tabs } from "../../ui/common.js";
 import { EditorHead, type SaveMessage } from "../EditorHead.js";
 import { RuleChecks, ValidNote } from "../RuleChecks.js";
-import { SchemaForm } from "../SchemaForm.js";
-import { afterSave, isChanged, isUpToDate, look, openDraft, setRules, setText, setValue, textOf, type Draft, type Found, type Look } from "./draft.js";
+import { afterSave, isChanged, isUpToDate, look, openDraft, serverOnly, setRules, setText, setValue, textOf, type Draft, type Found, type Look } from "./draft.js";
+import { DecksTab, RULES, RulesTab, type ErrorsIn } from "./FormTabs.js";
 import { TextFile, type Goal, type Note } from "./TextFile.js";
 
 /**
@@ -22,7 +20,6 @@ import { TextFile, type Goal, type Note } from "./TextFile.js";
 
 type Tab = "rules" | "cards" | "decks" | "problems";
 const FAMILY = "battle";
-const RULES = "rules.json";
 
 const tabOf = (file: string): Tab =>
   file.startsWith("cards/") ? "cards" : file.startsWith("decks/") ? "decks" : file.startsWith("scenarios/") ? "problems" : "rules";
@@ -67,11 +64,9 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
   // Typing comes first; what is worked out from the texts follows.
   const settled = useDeferredValue(draft.files);
   const seen = useMemo(() => look(openDraft(settled)), [settled]);
-  // What only the server can say: a file's name that it wouldn't save.
-  const unsavable = useMemo(() => {
-    const known = new Set(look(openDraft(files)).problems.map(issueText));
-    return problems.filter((p) => !known.has(issueText(p)));
-  }, [files, problems]);
+  /** The files on disk when they were last seen, and what the server said about them. */
+  const [disk, setDisk] = useState({ files, problems });
+  const unsavable = useMemo(() => serverOnly(disk.files, disk.problems), [disk]);
 
   const [firstVersion] = useState(() => (seen.playable ? null : firstGood(kept?.good, draft.base, files)));
   const good = useRef<Good | null>(firstVersion);
@@ -118,7 +113,9 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
   const loadFromDisk = async () => {
     if (isChanged(latest.current) && !confirm("Load the files as they are on disk? Your unsaved changes here will be gone.")) return;
     try {
-      setDraft(openDraft((await libraryApi.ruleset(FAMILY, name)).files!));
+      const now = await libraryApi.ruleset(FAMILY, name), read = now.files!;
+      setDisk({ files: read, problems: now.problems ?? [] });
+      setDraft(openDraft(read));
       setRestored(false);
       setMsg({ ok: true, text: "Loaded the files from disk." });
       onSaved();
@@ -137,6 +134,7 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
         navigate(href("rulesets", FAMILY, as));
         return;
       }
+      setDisk({ files: saved.files, problems: [] });
       setDraft(now);
       setRestored(false);
       setMsg({ ok: true, text: "Saved." });
@@ -163,7 +161,7 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
     navigate(href("play", { family: FAMILY, ruleset: name, draft: unsaved ? 1 : undefined }));
   };
   // Restored changes may belong to files that have changed on disk since: then back to the newer ones.
-  const revert = () => { setDraft(openDraft(restored ? files : draft.base)); setRestored(false); setMsg(null); };
+  const revert = () => { setDraft(openDraft(restored ? disk.files : draft.base)); setRestored(false); setMsg(null); };
 
   const oneFile = draft.files.length === 1 && draft.files[0].path === RULES;
   const wrong = seen.problems.length + unsavable.length;
@@ -197,13 +195,14 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
       <EditorHead family={FAMILY} name={name} preset={preset} file={`rulesets/${FAMILY}/${name}${oneFile ? "" : "/"}`} dirty={dirty} msg={msg}
         cantSave={blocked ? "fix the problems first" : undefined} cantCheck={rules ? undefined : "fix the problems first"}
         play={{ can: rules !== null, extra: !seen.playable ? "last version that worked" : dirty ? "unsaved" : undefined, go: play }} quickRules={rules}
-        restored={restored && <>Restored unsaved changes from earlier in this browser tab.{isUpToDate(draft, files) ? "" : " The files on disk have changed since then, so these can only be saved under another name."}</>}
+        restored={restored && <>Restored unsaved changes from earlier in this browser tab.{isUpToDate(draft, disk.files) ? "" : " The files on disk have changed since then, so these can only be saved under another name."}</>}
         onSave={save} onRevert={revert} onDelete={remove}>
         {wrong > 0 ? (
           <div className="errors">
             <b>{wrong} problem{wrong > 1 ? "s" : ""}{blocked ? `; the game can be saved once ${wrong > 1 ? "they are" : "it is"} fixed` : " in the scenarios"}:</b>
             {seen.problems.slice(0, 3).map((p, i) => <Finding key={i} found={p} onGo={goTo} />)}
             {unsavable.map((p, i) => <div key={i}>{issueText(p)}</div>)}
+            {unsavable.length > 0 && <div><button className="btn small" onClick={loadFromDisk}>Load the files from disk again</button></div>}
             {seen.problems.length > 3 && <div><button className="link" onClick={() => openTab("problems")}>… and {seen.problems.length - 3} more</button></div>}
             {!seen.playable && rules && <div className="muted small" style={{ marginTop: 4 }}>Until then, Play, the quick check and the preview below use the last version that worked.</div>}
           </div>
@@ -267,106 +266,4 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
 /** A problem or warning; a click opens its file at the line. */
 function Finding({ found, onGo }: { found: Found; onGo: (g: Goal) => void }) {
   return <div className="finding"><button className="link" onClick={() => onGo(found)}>{found.place}</button>: {found.message}</div>;
-}
-
-const without = (schema: Schema, ...fields: string[]): Schema =>
-  ({ ...schema, properties: Object.fromEntries(Object.entries(schema.properties!).filter(([k]) => !fields.includes(k))) });
-
-/** The problems in a file by their place in it, or in the part of it at `inside`. */
-type ErrorsIn = (file: string, inside?: string[]) => Map<string, string[]>;
-
-const FORM_OR_TEXT = [{ id: "form", label: "Form" }, { id: "text", label: "Text" }] as const;
-
-/** A file's form, or its text: the text also while the file can't be read, or when a line in it was asked for. */
-function useFormOrText(path: string, goal: Goal | null): ["form" | "text", (v: "form" | "text") => void] {
-  const [view, setView] = useState<"form" | "text">("form");
-  useLayoutEffect(() => { if (goal?.file === path) setView("text"); }, [goal]); // eslint-disable-line react-hooks/exhaustive-deps
-  return [view, setView];
-}
-
-/** The rules without cards and decks, which have tabs of their own. `rules`: the whole ruleset, whose words the form offers. */
-function RulesTab({ text, rules, errors, goal, onChange, children }: {
-  text: string; rules: unknown; errors: Map<string, string[]>; goal: Goal | null; onChange: (rules: unknown) => void; children: (open: boolean) => React.ReactNode;
-}) {
-  const [view, setView] = useFormOrText(RULES, goal);
-  const parsed = useMemo(() => parseText(text), [text]);
-  const root = useMemo(() => battleJsonSchemas(rules).rules as Schema, [rules]);
-  const form = "value" in parsed && view === "form";
-  return (
-    <>
-      <FileHead path={RULES} view={form ? "form" : "text"} canForm={"value" in parsed} onView={setView} />
-      {form && <SchemaForm schema={without(root, "$schema", "format", "cards", "decks")} root={root} value={parsed.value} errors={errors} onChange={onChange} partial compact />}
-      <div hidden={form}>{children(!form)}</div>
-    </>
-  );
-}
-
-function FileHead({ path, title, view, canForm, onView }: { path: string; title?: string; view: "form" | "text"; canForm: boolean; onView: (v: "form" | "text") => void }) {
-  return (
-    <div className="card-head">
-      <h3 className="sub-h">{title} <code>{path}</code></h3>
-      {canForm ? <Seg label={`Show ${path} as`} value={view} onChange={onView} options={[...FORM_OR_TEXT]} />
-        : <span className="muted small">The form is back once the file can be read.</span>}
-    </div>
-  );
-}
-
-function DecksTab({ files, rules, warnings, errorsIn, goal, onChange, textFile }: {
-  files: FileText[]; rules: unknown; warnings: Found[]; errorsIn: ErrorsIn; goal: Goal | null;
-  onChange: (path: string, value: unknown) => void; textFile: (path: string, open: boolean) => React.ReactNode;
-}) {
-  const schemas = useMemo(() => battleJsonSchemas(rules) as Record<"rules" | "deck", Schema>, [rules]);
-  const paths = files.filter((f) => f.path.startsWith("decks/")).map((f) => f.path);
-  // A game in one file has its decks there.
-  const parsed = useMemo(() => parseText(textOf(files, RULES) ?? ""), [files]), whole = "value" in parsed ? parsed.value as any : null;
-  const inside = Object.entries((whole?.decks ?? {}) as Record<string, unknown>).filter(([k, v]) => k !== "note" && v !== null && typeof v === "object");
-  const inRules = schemas.rules.properties!.decks.additionalProperties as Schema;
-  return (
-    <div className="decks">
-      {paths.map((path) => (
-        <DeckFile key={path} path={path} text={textOf(files, path)!} schema={schemas.deck} errors={errorsIn(path)} warnings={warnings.filter((w) => w.file === path)}
-          goal={goal} onChange={(v) => onChange(path, v)}>{(open) => textFile(path, open)}</DeckFile>
-      ))}
-      {inside.map(([deck, value]) => (
-        <div key={deck} className="subform">
-          <h3 className="sub-h">{deck} <DeckSize value={value} /> <code>{RULES}</code></h3>
-          <DeckForm schema={inRules} root={schemas.rules} value={value} warnings={warnings.filter((w) => w.path[0] === "decks" && w.path[1] === deck)}
-            errors={errorsIn(RULES, ["decks", deck])} onChange={(v) => onChange(RULES, setAt(whole, ["decks", deck], v))} />
-        </div>
-      ))}
-      {!paths.length && !inside.length && <p className="muted">This game has no decks yet.</p>}
-    </div>
-  );
-}
-
-function DeckFile({ path, text, schema, errors, warnings, goal, onChange, children }: {
-  path: string; text: string; schema: Schema; errors: Map<string, string[]>; warnings: Found[]; goal: Goal | null; onChange: (v: unknown) => void; children: (open: boolean) => React.ReactNode;
-}) {
-  const [view, setView] = useFormOrText(path, goal);
-  const parsed = useMemo(() => parseText(text), [text]), form = "value" in parsed && view === "form";
-  return (
-    <div className={`subform${form ? "" : " wide"}`}>
-      <FileHead path={path} view={form ? "form" : "text"} canForm={"value" in parsed} onView={setView} />
-      {form && <><DeckSize value={parsed.value} /><DeckForm schema={schema} root={schema} value={parsed.value} errors={errors} warnings={warnings} onChange={onChange} /></>}
-      <div hidden={form}>{children(!form)}</div>
-    </div>
-  );
-}
-
-function DeckForm({ schema, root, value, errors, warnings, onChange }: {
-  schema: Schema; root: Schema; value: unknown; errors: Map<string, string[]>; warnings: Found[]; onChange: (v: unknown) => void;
-}) {
-  return (
-    <>
-      {warnings.map((w, i) => <div key={i} className="ft-note warning">{w.message}</div>)}
-      <SchemaForm schema={without(schema, "$schema")} root={root} value={value} errors={errors} onChange={onChange} partial compact />
-    </>
-  );
-}
-
-/** "30 cards". */
-function DeckSize({ value }: { value: unknown }) {
-  const counts = Object.values((value as { cards?: Record<string, unknown> } | null)?.cards ?? {}).filter((n) => typeof n === "number");
-  const total = counts.reduce((a, b) => a + b, 0);
-  return <span className="muted small">{total} card{total === 1 ? "" : "s"}, {counts.length} different</span>;
 }

@@ -1,4 +1,4 @@
-import type { Issue, Origin } from "../../../games/battle/check.js";
+import { issueText, type Issue, type Origin } from "../../../games/battle/check.js";
 import { createBattle } from "../../../games/battle/engine.js";
 import { readCard } from "../../../games/battle/english.js";
 import { layOut, lineFinder, parseText, type FileText } from "../../../games/battle/files.js";
@@ -47,7 +47,7 @@ export interface Found extends Issue { file: string; at: Path; line: number }
 
 export interface Look {
   /** The files as one ruleset, unchecked. */
-  rules: unknown;
+  rules: object;
   /** The checked ruleset; null while a problem keeps it from being played. */
   battle: BattleRules | null;
   /** Everything wrong with the files, the rules and the scenarios. */
@@ -93,6 +93,13 @@ export function look(d: Draft): Look {
     playable: battle !== null && own.every((p) => p.file.startsWith("scenarios/")),
     savable: !own.length,
   };
+}
+
+/** What only the server can say about the files on disk (a name that it wouldn't save), of all the problems it gave. */
+export function serverOnly(disk: FileText[], problems: Issue[]): Issue[] {
+  if (!problems.length) return [];
+  const own = new Set(look(openDraft(disk)).problems.map(issueText));
+  return problems.filter((p) => !own.has(issueText(p)));
 }
 
 /** The file that a place of the ruleset is in, and the place inside it. A problem of a file itself has the file as its path. */

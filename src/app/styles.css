@@ -407,7 +407,7 @@ textarea.in.ft-box { display: block; width: 100%; padding: 8px; font: 12px/18px 
 .finding { font-size: 13px; padding: 2px 0; }
 .finding .link { text-align: left; }
 .decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
-.decks .wide { grid-column: 1 / -1; }
+.decks .subform:has(> .file-text:not([hidden])) { grid-column: 1 / -1; }
 .decks .form.compact .field:not(.nested) { grid-template-columns: 170px minmax(0, 1fr); padding: 4px 0; }
 .decks .form.compact .field > .fctl > input.in { min-width: 0 !important; }
 .decks .form.compact .field .row-gap > .muted { display: none; }

@@ -154,7 +154,7 @@ function replaceFiles(
     }
     for (const w of writes) {
       path = w.path;
-      made.push(...makeFolder(dirname(w.target)));
+      makeFolder(dirname(w.target), made);
       writeFileSync(temporary(w.target), w.text);
     }
     for (const r of renames) {
@@ -173,20 +173,25 @@ function replaceFiles(
       done.push(r.path);
     }
   } catch (e) {
-    for (const w of writes) rmSync(temporary(w.target), { force: true });
+    for (const w of writes) attempt(() => rmSync(temporary(w.target), { force: true }));
     // An empty folder would stand in the way of saving a new game again.
-    if (!done.length) for (const folder of made.reverse()) rmdirSync(folder);
+    if (!done.length) for (const folder of made.reverse()) attempt(() => rmdirSync(folder));
     const left = done.length ? `only these were changed: ${done.join(", ")}. Reload the game before you save again` : "nothing was changed";
     throw new HttpError(500, `the game could not be saved (${(e as NodeJS.ErrnoException).code} at ${path}); ${left}.`);
   }
 }
 
-/** Makes a folder and those around it that are missing; gives the ones it made, the outermost first. */
-function makeFolder(path: string): string[] {
-  if (isFolder(path)) return [];
-  const around = makeFolder(dirname(path));
+/** Makes a folder and those around it that are missing, and adds each to `made` as soon as it is there. */
+function makeFolder(path: string, made: string[]): void {
+  if (isFolder(path)) return;
+  makeFolder(dirname(path), made);
   mkdirSync(path);
-  return [...around, path];
+  made.push(path);
+}
+
+/** For cleaning up after an error: another one must not hide the first. */
+function attempt(cleanUp: () => void): void {
+  try { cleanUp(); } catch { /* what can't be removed stays */ }
 }
 
 /** Delete a game's folder, unless it holds anything that isn't the game's (a repository, notes…). */

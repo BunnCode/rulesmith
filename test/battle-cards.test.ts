@@ -24,6 +24,27 @@ it("draws when both players lose, and when abilities never stop", () => expectSc
   { name: "both", start: { you: { hand: ["Both Go Down"] } }, moves: ["play Both Go Down"], expect: { winner: "draw", ending: "both-lose" } },
   { name: "loop", start: { you: { hand: ["Shout"] } }, moves: ["play Shout"], expect: { winner: "draw", ending: "step-limit" } },
 ]));
+it("ends a loop quickly, even if somebody could answer each time", () => {
+  const start = { you: { hand: ["Shout"] }, opponent: { energy: 2, hand: ["Fire Dart"] } };
+  expectScenarios(withRules(own), [{ name: "loop", start, moves: ["play Shout"], expect: { winner: "draw", ending: "step-limit" } }]);
+});
+it("looks at each card in play only a few times to list the moves", () => {
+  const dies = { when: "dies", do: [{ gainLife: 1 }] };
+  const game = createBattle(withRules({ cards: { Moth: { type: "fighter", cost: {}, power: 1, health: 1, abilities: [dies] } } }));
+  const reads = (n: number) => {
+    const s = startPosition(game, { you: { energy: 2, hand: ["Fire Dart"], table: new Array(n).fill("Moth") } });
+    let count = 0;
+    const counted = <T extends object>(list: T): T => new Proxy(list, { get: (t, k) => { count++; return Reflect.get(t, k); } });
+    s.happened = counted(s.sides[0].table.map((who) => ({ event: "enters", who })));
+    s.cards = counted(s.cards);
+    s.sides[0].table = counted(s.sides[0].table);
+    s._legal = undefined;
+    expect(game.legalMoves(s).length).toBe(4);                                      // P1, P2, one Moth, end turn
+    return count;
+  };
+  expect(reads(400) / reads(200)).toBeLessThan(2.1);
+  expect(reads(400)).toBeLessThan(400 * 20);
+});
 it("asks only players who can answer", () => expectScenarios(withRules({}), [
   { name: "no energy", start: { you: { energy: 1, hand: ["Cinder Pup"] }, opponent: { hand: ["Fire Dart"] } }, moves: ["play Cinder Pup"], legal: ["end turn"] },
   { name: "energy", start: { you: { energy: 1, hand: ["Cinder Pup"] }, opponent: { energy: 2, hand: ["Fire Dart"] } }, moves: ["play Cinder Pup"], legal: ["pass", "play Fire Dart > P1"] },
@@ -184,6 +205,11 @@ it("offers cards that are alike once", () => {
   expect(table(watcher, "Bad", "Watcher", "Bad")).toEqual(["Bad", "Watcher"]);
   expect(table(watcher, "Watcher", "Bad", "Watcher")).toEqual(["Watcher", "Bad"]);
   expect(table({ ...watcher, Ender: watcher.Watcher }, "Watcher", "Ender", "Watcher")).toEqual(["Watcher", "Ender", "Watcher #2"]);
+  // What happens as a card comes into play is over, so its order doesn't matter for that.
+  const enters = { Host: fighter({ when: "enters", do: [{ gainLife: 1 }] }), Both: fighter({ when: ["enters", "dies"], do: [{ gainLife: 1 }] }) };
+  expect(table(enters, "Host", "Good", "Host")).toEqual(["Host", "Good"]);
+  expect(table(enters, "Bad", "Host", "Bad")).toEqual(["Bad", "Host"]);
+  expect(table(enters, "Bad", "Both", "Bad")).toEqual(["Bad", "Both", "Bad #2"]);
   // An ability aims at its own card or at another, and that isn't the same.
   const keepers = after(game, { you: { energy: 1, table: ["Kiln Keeper", "Kiln Keeper", "Kiln Keeper"] } }).legal;
   expect(keepers).toEqual(["use Kiln Keeper > P1", "use Kiln Keeper > P2", "use Kiln Keeper > Kiln Keeper", "use Kiln Keeper > Kiln Keeper #2", "end turn"]);
@@ -270,11 +296,13 @@ it("doesn't tell the other player which draw a played card was", () => {
   const { state } = after(game, { turn: 2, opponent: { energy: 8, hand: a } }, "play Fire Dart > P1");
   expect(cardsIn(game, state, 1, "hand")).toEqual(["Cinder Pup", "Ash Guard", "Warm Hearth"]);
 });
-it("doesn't tell a player whether the other was asked and passed, or couldn't answer", () => {
-  const game = createBattle(withRules({}));
+/** Rules that are true all the time: some change nothing when they act, and must leave no trace either. */
+const eager = fighter({ asSoonAs: { each: { of: "you", type: "fighter" } }, do: [{ ready: "it" }] });
+it.each([[[]], [["Eager"]], [["Eager", "Eager", "Ash Guard"]]])("doesn't tell a player whether the other was asked and passed, or couldn't answer, with %j in play", (table) => {
+  const game = withCards({ Eager: eager });
   // Seen by one player: the other holds a card that could answer, or one that can't. Hand and deck together are the same.
   const views = (viewer: 0 | 1, hand: string, deck: string, ...moves: string[]) => {
-    const holder = { energy: 3, hand: ["Cinder Pup", hand], deck: [deck] }, viewing = { energy: 2, hand: ["Cinder Pup"], deck: ["Ember"] };
+    const holder = { energy: 3, hand: ["Cinder Pup", hand], deck: [deck], table }, viewing = { energy: 2, hand: ["Cinder Pup"], deck: ["Ember"], table };
     const start = viewer === 0 ? { you: viewing, opponent: { ...holder, energy: 2 } } : { you: holder, opponent: viewing };
     const { state } = after(game, start, "play Cinder Pup", ...moves);
     return [state.stack.length, plain(game.observe!(state, viewer))];

@@ -1,4 +1,5 @@
 import { blockOf, type Block, type Compiler } from "./blocks/block.js";
+import { canStillHappen } from "./blocks/events.js";
 import type { BattleRules, CardRules } from "./format.js";
 import { notBuilt } from "./mistakes.js";
 
@@ -58,6 +59,8 @@ export interface CardDef {
   uses: UseDef[];
   triggers: TriggerDef[];
   asSoonAs: StandingDef[];
+  /** Whether something can set one of its triggers off while it is in play. */
+  waits: boolean;
   /** An ability that can't be played yet. */
   unbuilt?: string;
 }
@@ -138,7 +141,7 @@ export function compileBattle(rules: BattleRules): Battle {
       numbers: new Map((type.stats ?? []).filter((n) => card[n] !== undefined).map((n) => [n, card[n]])),
       token: !!card.token, takesDamage: damaged.some((each) => each.type === undefined || each.type === card.type),
       cost: compileCost(card.cost ?? {}), anytime: type.play === "anytime", goesTo: type.goesTo, script: script(card.do ?? []),
-      uses: [], triggers: [], asSoonAs: [],
+      uses: [], triggers: [], asSoonAs: [], waits: false,
     };
     for (const a of [...(card.keywords ?? []).map((k) => r.keywords![k]), ...(card.abilities ?? [])]) {
       const { word } = blockOf("ability", a);
@@ -147,6 +150,7 @@ export function compileBattle(rules: BattleRules): Battle {
       else if (word === "asSoonAs") def.asSoonAs.push(standing(a));
       else def.unbuilt ??= word;
     }
+    def.waits = def.triggers.some(({ events }) => events.some(canStillHappen));
     return def;
   };
   const deckOf = (name: string) => {

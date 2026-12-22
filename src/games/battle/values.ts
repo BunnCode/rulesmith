@@ -74,36 +74,67 @@ export function refsOf(picks: PickDef[], f: Frame, s: BState, b: Battle): Ref[] 
 
 /** Without those that are like an earlier one in every way. `marked` cards are like no other: something is about to happen to them. */
 export function distinct(b: Battle, s: BState, refs: Ref[], marked: Ref[]): Ref[] {
-  const out: Ref[] = [];
-  for (const ref of refs) if (!out.some((earlier) => alike(s, earlier, ref, marked) && isInStep(b, s, earlier, ref, marked))) out.push(ref);
+  let out = refs;
+  for (const p of [0, 1] as const) {
+    if (!hasNamesakes(s, refs, p)) continue;                                      // most often there is nothing to compare
+    const kinds = kindsOf(b, s, p, marked), seen = new Set<number | string>();
+    out = out.filter((ref) => {
+      const kind = kinds.get(ref);
+      if (kind === undefined) return true;                                       // a player, or a card of the other side
+      if (seen.has(kind)) return false;
+      seen.add(kind);
+      return true;
+    });
+  }
   return out;
 }
 
+/** Whether two of these cards are p's and have the same name. */
+function hasNamesakes(s: BState, refs: Ref[], p: Player): boolean {
+  const names: number[] = [];
+  for (const ref of refs) {
+    if (ref < 0) continue;
+    const { def, owner } = s.cards[ref]!;
+    if (owner !== p) continue;
+    if (names.includes(def)) return true;
+    names.push(def);
+  }
+  return false;
+}
+
+/** Rows of like cards along the table, among those that go by the same order. */
+interface Rows { last: number | string; row: number }
+
 /**
- * Whether it makes no difference which of these two like cards came first. Triggers, and rules that
- * act as soon as something is true, go by order of arrival: so it does if a different card with some
- * of the same kind stands between the two.
+ * For each card on p's side of the table a key, the same for cards between which nothing makes a
+ * difference. Triggers, and rules that act as soon as something is true, go by order of arrival. So
+ * two like cards that have some differ if a different card with some of the same sort stands between them.
  */
-function isInStep(b: Battle, s: BState, x: Ref, y: Ref, marked: Ref[]): boolean {
-  const { table } = s.sides[s.cards[x]!.owner];
-  return (["triggers", "asSoonAs"] as const).every((kind) => {
-    const has = (ref: Ref) => b.cards[s.cards[ref]!.def][kind].length > 0;
-    return !has(x) || table.slice(table.indexOf(x) + 1, table.indexOf(y)).every((ref) => !has(ref) || alike(s, x, ref, marked));
-  });
+function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, number | string> {
+  const single = new Set(marked), past = new Map<Ref, string>(), out = new Map<Ref, number | string>();
+  for (const { self, that, it, targets } of waitingFrames(s)) for (const ref of [self, that ?? self, ...it, ...targets.flat()]) single.add(ref);
+  for (const { event, who } of s.happened) past.set(who, `${past.get(who) ?? ""} ${event}`);
+  const waiting: Rows = { last: "", row: 0 }, standing: Rows = { last: "", row: 0 };
+  for (const ref of s.sides[p].table) {
+    const card = s.cards[ref]!, { waits, asSoonAs } = b.cards[card.def], events = past.get(ref);
+    let like: number | string = -1 - ref;
+    if (!single.has(ref)) {
+      like = (card.damage * 4 + (card.ready ? 2 : 0) + (isNew(s, card) ? 1 : 0)) * b.cards.length + card.def;
+      if (events) like = `${like}${events}`;
+    }
+    out.set(ref, waits || asSoonAs.length ? `${like}/${waits ? rowOf(waiting, like) : ""}/${asSoonAs.length ? rowOf(standing, like) : ""}` : like);
+  }
+  return out;
 }
 
-/** Whether two cards are the same in every way but their order. */
-function alike(s: BState, x: Ref, y: Ref, marked: Ref[]): boolean {
-  if (x < 0 || y < 0) return false;
-  const a = s.cards[x]!, b = s.cards[y]!;
-  if (a.def !== b.def || a.owner !== b.owner || a.ready !== b.ready || a.damage !== b.damage || isNew(s, a) !== isNew(s, b)) return false;
-  if ([x, y].some((ref) => marked.includes(ref) || isMentioned(s, ref))) return false;
-  const past = (ref: Ref) => s.happened.filter(({ who }) => who === ref).map(({ event }) => event).join();
-  return past(x) === past(y);
+function rowOf(rows: Rows, like: number | string): number {
+  if (rows.last !== like) rows.row++;
+  rows.last = like;
+  return rows.row;
 }
 
-/** Whether something that waits to happen comes from this card or points at it. */
-function isMentioned(s: BState, ref: Ref): boolean {
-  const asked = s.queue[0]?.t === "target" ? [s.queue[0].item] : [];
-  return [...s.stack, ...s.triggers, ...asked].some(({ f }) => f.self === ref || f.that === ref || f.it.includes(ref) || f.targets.some((t) => t.includes(ref)));
+/** What waits to happen: on the stack, before it, and the trigger whose target is being chosen. */
+function waitingFrames(s: BState): Frame[] {
+  const head = s.queue[0];
+  return [...s.stack, ...s.triggers, ...(head?.t === "target" ? [head.item] : [])].map(({ f }) => f);
 }

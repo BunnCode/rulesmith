@@ -59,7 +59,7 @@ function applyMove(b: Battle, before: BState, m: BMove): BState {
     case "play": play(b, s, m.ref, m.targets); break;
     case "use": use(b, s, m.ref, m.at, m.targets); break;
     case "pass":
-      // Being asked took a step. Without this, `steps` would tell the other player who could have answered.
+      // As if nobody had been asked: otherwise `steps` would tell the other player who could have answered.
       s.steps--;
       s.passes++;
       break;
@@ -72,13 +72,15 @@ function applyMove(b: Battle, before: BState, m: BMove): BState {
       putInHand(s, p, newCard(s, p, m.def, 1 << p));
     }
   }
-  settle(b, s);
+  settle(b, s, m.k !== "pass");
   return s;
 }
 
-/** Does what happens by itself, until a player or chance has to act or the game is over. */
-export function settle(b: Battle, s: BState): void {
-  let changed = true;                                                            // since the rules were last checked
+/**
+ * Does what happens by itself, until a player or chance has to act or the game is over. `changed`:
+ * something has changed since the rules that always apply were last checked.
+ */
+export function settle(b: Battle, s: BState, changed = true): void {
   while (!s.outcome) {
     if (++s.steps > STEPS_PER_TURN) {
       s.outcome = drawOutcome(2, "step-limit");

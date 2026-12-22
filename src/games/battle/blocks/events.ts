@@ -30,5 +30,8 @@ export const events: Block[] = [
 /** Whether it happens to a card, not to a player. */
 export const isCardEvent = (word: string): boolean => cardEvents.some((e) => e.word === word);
 
+/** Whether it can happen to a card that is in play already, or to its player. */
+export const canStillHappen = (word: string): boolean => word !== "enters";
+
 /** What the event with this word says. */
 export const eventSays = (word: string, t: Teller, node: unknown = word): string => events.find((e) => e.word === word)!.say(node, t);

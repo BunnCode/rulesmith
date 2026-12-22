@@ -223,7 +223,7 @@ export function BattleEditor({ name, preset, files, problems, onSaved }: {
         </div>
         <div hidden={tab !== "rules"}>
           <RulesTab text={textOf(draft.files, RULES) ?? ""} rules={seen.rules} errors={errorsIn(RULES)} goal={goal}
-            onChange={(v) => setDraft((d) => setRules(d, v))}>{(open) => textFile(RULES, "rules", open)}</RulesTab>
+            onChange={(v) => setDraft((d) => setRules(d, v as object))}>{(open) => textFile(RULES, "rules", open)}</RulesTab>
         </div>
         <div hidden={tab !== "cards"}>
           <p className="muted small">Beside each card is what the tool reads from it. The words that cards are written with are explained in <code>docs/battle-blocks.md</code>.

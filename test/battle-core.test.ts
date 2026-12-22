@@ -141,7 +141,7 @@ it.each<[string, object]>([
   ['start: unknown phase "mian". Did you mean "main"?', { start: { phase: "mian" } }],
   ['start › you: unknown field "hnad". Did you mean "hand"?', { start: { you: { hnad: [] } } }],
   ['start › you: unknown card "Fire Drat". Did you mean "Fire Dart"?', { start: { you: { hand: ["Fire Drat"] } } }],
-  ["start › you › hand: Invalid input: expected array, received number", { start: { you: { hand: 3 } } }],
+  ["start › you › hand: needs a list in [ ]", { start: { you: { hand: 3 } } }],
   ['start › you › table 1: unknown field "redy". Did you mean "ready"?', pup({ redy: false })],
   ['start › you › table 1: unknown field "counters"', pup({ counters: 1 })],
   ['start › you › table 1: unknown field "faceDown"', pup({ faceDown: true })],

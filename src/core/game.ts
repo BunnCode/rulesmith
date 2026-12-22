@@ -82,8 +82,10 @@ export interface Game<S, M, Obs = S> {
   /** Heuristic per-player value estimate, each in [0, 1] (expected result). */
   evaluate?(s: S): number[];
   /**
-   * How far random moves go before `evaluate`, and how much a search explores; for games whose
-   * estimate is better than random play. MCTS and ISMCTS use it where the agent's spec says nothing.
+   * For games whose estimate is better than random play: how many random moves are played before
+   * `evaluate`, and `explore`, the constant of the UCB formula by which a search tries out moves
+   * that look worse. MCTS and ISMCTS use it where the agent's spec says nothing. The values of
+   * `battle` were measured with ismctsN only, never with mctsN.
    */
   readonly search?: { rollout?: number; explore?: number };
   /** Feature vector from p's point of view, for learned evaluators (e.g. piece values). */

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { oneLine } from "./files.js";
 
 /**
  * Mistakes in a ruleset, in the words of the format: what a schema found wrong, said so that a
@@ -25,6 +26,9 @@ export interface Mistake {
   missing?: boolean;
   /** The value is of another kind altogether (text instead of a list, say). */
   otherKind?: boolean;
+  /** What belongs here instead of the whole value, and what that could look like. */
+  needs?: string;
+  like?: string;
 }
 
 /** The known word closest to this one: edit distance at most 2, else null. */
@@ -72,8 +76,8 @@ export function mistakesIn(schema: z.ZodType, value: unknown): Mistake[] {
 function explain(issue: z.core.$ZodRawIssue): Mistake[] {
   const path = (issue.path ?? []) as Path;
   const def = (issue.inst as z.ZodType | undefined)?._zod.def as any;
-  if (issue.code === "custom" && issue.params) return [{ ...(issue.params as Mistake), path }];
   if (issue.input === undefined && path.length) return [{ path, word: true, missing: true, message: `needs "${path.at(-1)}"` }];
+  if (issue.code === "custom" && issue.params) return [{ ...(issue.params as Mistake), path }];
   if (issue.code === "unrecognized_keys") {
     const label = labels.get(def) ?? { what: "field" };
     return (issue.keys as string[]).map((key) => unknownWord(label, key, Object.keys(def.shape), [...path, key]));
@@ -81,10 +85,55 @@ function explain(issue: z.core.$ZodRawIssue): Mistake[] {
   if (issue.code === "invalid_union") {
     // The shape of the value shows which form was meant: one whose mistakes lie deeper, or at least one of the same kind.
     const tries = (def.options as z.ZodType[]).map((o) => mistakesIn(o, issue.input));
+    if (tries.every(([m]) => m.needs !== undefined && !m.path.length)) {
+      const all = [...new Set(tries.map(([m]) => m.needs!))], last = all.pop()!;
+      return [needing(path, all.length ? `${all.join(", ")} or ${last}` : last, tries.find(([m]) => m.like)?.[0].like)];
+    }
     const meant = tries.find((t) => t.every((m) => m.path.length)) ?? tries.find((t) => !t.some((m) => m.otherKind)) ?? tries[0];
     return meant.map((m) => ({ ...m, path: [...path, ...m.path] }));
   }
-  return [{ path, message: z.core.util.finalizeIssue(issue, undefined, z.config()).message, otherKind: issue.code === "invalid_type" }];
+  if (issue.code === "invalid_type") return [{ ...needing(path, ...expected(def, issue.input)), otherKind: true }];
+  if (issue.code === "invalid_value") return [needing(path, issue.values.map((v) => JSON.stringify(v)).join(" or "))];
+  const message = (issue.code === "too_small" || issue.code === "too_big") && outOfBounds(issue);
+  return [{ path, message: message || z.core.util.finalizeIssue(issue, undefined, z.config()).message }];
+}
+
+/** Something else belongs here. `like`: an example, where one is sure to help. */
+export const needing = (path: Path, needs: string, like?: string): Mistake =>
+  ({ path, needs, like, message: `needs ${needs}${like === undefined ? "" : `, like ${like}`}` });
+
+const LIST = "a list in [ ]", FIELDS = "fields in { }";
+/** Longer examples don't help. */
+const EXAMPLE = 60;
+
+/** `{ "life": … }` */
+export const fieldsNeeded = (field: string): [needs: string, like: string] => [FIELDS, `{ ${JSON.stringify(field)}: … }`];
+
+/** What a schema wants instead of a value of another kind, shown with that value where it only lacks what goes around it. */
+function expected(def: any, input: unknown): [needs: string, like?: string] {
+  const fits = (schema: z.ZodType) => !mistakesIn(schema, input).length, shown = input !== undefined && oneLine(input).length <= EXAMPLE;
+  switch (def?.type) {
+    case "array": return shown && fits(def.element) ? ["a list", oneLine([input])] : [LIST];
+    case "tuple": return [LIST];
+    case "object": {
+      const fields = Object.entries(def.shape as Record<string, z.ZodType>).filter(([key]) => key !== "$schema" && key !== "note");
+      const field = shown && fields.find(([, schema]) => fits(schema));
+      if (field) return [FIELDS, oneLine({ [field[0]]: input })];
+      const first = fields.find(([, schema]) => !(schema instanceof z.ZodOptional));
+      return first ? fieldsNeeded(first[0]) : [FIELDS];
+    }
+    case "number": return typeof input === "string" && /^-?\d+$/.test(input) ? ["a whole number without quotes", input] : ["a whole number"];
+    case "boolean": return [`true or false${input === "true" || input === "false" ? ", without quotes" : ""}`];
+    default: return ["a text in quotes"];
+  }
+}
+
+/** A number, text or list that is too small, too long… */
+function outOfBounds(issue: z.core.$ZodRawIssue<z.core.$ZodIssueTooSmall | z.core.$ZodIssueTooBig>): string {
+  const least = issue.code === "too_small", bound = Number(least ? issue.minimum : issue.maximum), { input } = issue;
+  if (!Array.isArray(input) && typeof input !== "string") return `needs ${bound} or ${least ? "more" : "less"}`;
+  if (!input.length) return `this ${typeof input === "string" ? "text" : "list"} can't be empty`;
+  return `needs ${bound} entries, not ${input.length}`;
 }
 
 export function report(ctx: { addIssue(issue: any): void }, found: Mistake[]): void {

@@ -34,7 +34,11 @@ export function setText(d: Draft, path: string, text: string): Draft {
 /** A file's content from a form, in the one layout. */
 export const setValue = (d: Draft, path: string, value: unknown): Draft => setText(d, path, layOut(path, value));
 
-export const setRules = (d: Draft, rules: unknown): Draft => setValue(d, "rules.json", rules);
+/** The rules from their form. It doesn't show `format`, so a file that had none gets it here. */
+export function setRules(d: Draft, rules: object): Draft {
+  const { $schema, ...rest } = rules as Record<string, unknown>;
+  return setValue(d, "rules.json", "format" in rest ? rules : { $schema, format: 1, ...rest });
+}
 
 /** After a save: `saved` is what the server wrote for the draft that was `sent`. What was typed in the meantime stays. */
 export function afterSave(now: Draft, sent: Draft, saved: FileText[]): Draft {

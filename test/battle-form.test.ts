@@ -6,7 +6,7 @@ import { setAt, type Path } from "../src/app/lib/paths.js";
 import { insteadOf, type Schema } from "../src/app/lib/schema.js";
 import { DecksTab, RulesTab } from "../src/app/rulesets/battle/FormTabs.js";
 import { look, openDraft, serverOnly, setValue, textOf } from "../src/app/rulesets/battle/draft.js";
-import { FileView, FormGuard } from "../src/app/rulesets/battle/FormOrText.js";
+import { FileView, FormGuard, viewOf } from "../src/app/rulesets/battle/FormOrText.js";
 import { SchemaForm } from "../src/app/rulesets/SchemaForm.js";
 import type { FileText } from "../src/games/battle/files.js";
 import { mergeFiles } from "../src/games/battle/files.js";
@@ -78,6 +78,18 @@ describe("the forms of a battle game", () => {
     expect(shown).toContain("aria-label=\"the text\"");
     expect(shown).not.toContain("hidden");
     expect(shown).toContain("The form can&#x27;t show this file");
+  });
+
+  it("stay away after the file couldn't be read, until they are asked for", () => {
+    let view = viewOf("form", true);
+    expect(view).toBe("form");
+    view = viewOf(view, false);                                                  // a brace is missing
+    expect(view).toBe("text");
+    view = viewOf(view, true);                                                   // and now it is there
+    expect(view).toBe("text");
+    const start = (text: string) => html(createElement(RulesTab, { text, rules: {}, errors: new Map(), goal: null, onChange: never, children: open("rules.json") }));
+    expect(start("{")).toMatch(/<div class="file-text"><textarea/);
+    expect(start("{}")).toMatch(/<div class="file-text" hidden=""><textarea/);
   });
 
   it("leave a draft with a wrong kind of value readable, with its problems", () => {

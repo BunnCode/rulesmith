@@ -26,6 +26,12 @@ it("changes only the rules file from the form, and shows which scenario that bre
   expect(look(openDraft(files)).failing).toEqual([]);
   expect(look(d).failing.map((f) => f.scenario)).toContain("Flare Up gives power and swift");           // a third attack is legal now
 });
+it("writes the format's version with rules from the form, which doesn't show it", () => {
+  const { format, ...rest } = rulesFile, written = (rules: object) => JSON.parse(setRules(openDraft(files), rules).files.find((f) => f.path === "rules.json")!.text);
+  expect(written(rest)).toEqual(rulesFile);
+  expect(Object.keys(written(rest))).toEqual(Object.keys(rulesFile));            // at its usual place
+  expect(written({ ...rest, format: 2 }).format).toBe(2);                        // a wrong one is for the person to change
+});
 it("offers a card's numbers as knobs for experiments", () => {
   const all = mergeFiles(files).rules, knob = knobsOf(jsonSchemaOf("battle", all), all).find((k) => k.path.join(" ") === "cards Spark Runner power");
   expect(knob?.current).toBe(2);

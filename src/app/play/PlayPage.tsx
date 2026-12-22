@@ -330,7 +330,8 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
             <div className="row-gap">
               <button className="btn" disabled={!undoLine(line, humanSet)} onClick={undo} title="Take back your last move (and the replies after it)">Undo</button>
               {seats.some((x) => x !== HUMAN) && !outcome && (
-                <button className="btn" onClick={() => { setPaused((p) => !p); setBotError(null); }}>{paused ? "Resume bots" : "Pause bots"}</button>
+                <button className="btn" title={paused ? undefined : "Stops the bots before their own moves. A bot may still answer yours."}
+                  onClick={() => { setPaused((p) => !p); setBotError(null); }}>{paused ? "Resume bots" : "Pause bots"}</button>
               )}
               {selected !== null && <span className="muted small">piece picked up: click a target, or Esc</span>}
               {picked.length > 0 && <span className="muted small">card picked: click a target, or Esc</span>}

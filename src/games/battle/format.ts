@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
 import { isCardEvent } from "./blocks/events.js";
-import { gather, labelKeys, mistakesIn, nearest, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
+import { fieldsNeeded, gather, labelKeys, mistakesIn, nearest, needing, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
 
 /**
  * `battle`: two-player card battles whose rules, cards and decks are data.
@@ -156,7 +156,8 @@ function oneOf(w: Words, group: Group): z.ZodType {
       return;
     }
     if (v === null || typeof v !== "object" || Array.isArray(v)) {
-      ctx.addIssue({ code: "invalid_type", expected: "object", input: v });
+      const [needs, like] = fieldsNeeded(typeof v === "string" && known().has(v) ? v : [...known().keys()][0]);
+      report(ctx, [{ ...needing([], [...bare.map((b) => JSON.stringify(b)), needs].join(", ").replace(/, (?=fields)/, " or "), like), otherKind: true }]);
       return;
     }
     const keys = keysOf(v), blocks = known(), words = keys.filter((k) => blocks.has(k));

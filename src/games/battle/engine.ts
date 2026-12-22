@@ -42,7 +42,7 @@ export function createBattle(rules: BattleRules): BattleGame {
     observe: (s, p) => observe(s, p as Player),
     determinize: (obs, p, rng) => determinize(obs, p as Player, rng),
     evaluate: (s) => estimate(b, s),
-    search: { rollout: 2, explore: 0.18 },                                       // a move changes the estimate by hundredths: more would drown that
+    search: { rollout: 2, explore: 0.18 },                                       // a compromise between 100 and 400 iterations of ISMCTS, tuned on one pair of decks
     moveToString: (s, m) => moveText(b, s, m),
     logText: (s, m, viewer) => logText(b, s, m, viewer),
     ...viewsOf(b, rules),

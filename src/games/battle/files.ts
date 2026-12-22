@@ -295,7 +295,8 @@ function formOf(path: string, value: unknown): Form {
 
 const fieldsOf = (v: object) => Object.entries(v).filter(([, value]) => value !== undefined);
 
-function oneLine(v: unknown): string {
+/** A value as the one layout writes it where it fits on one line. */
+export function oneLine(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(oneLine).join(", ")}]`;
   if (!isObject(v)) return JSON.stringify(v);
   const fields = fieldsOf(v).map(([key, value]) => `${JSON.stringify(key)}: ${oneLine(value)}`);

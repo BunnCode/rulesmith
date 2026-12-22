@@ -19,6 +19,12 @@ it("counts an attack that is under way", () => {
   expect(p1(start, "attack with Ash Guard")).toBeGreaterThan(p1(start) + 0.2);
 });
 
+it("asks a search for few random moves and little exploring", () => {
+  const { rollout, explore } = g.search!;
+  expect(rollout).toBeLessThanOrEqual(5);                                        // 20 without a hint
+  expect(explore).toBeLessThan(0.7 / 2);                                         // 0.7 without a hint
+});
+
 /** By how many points of life P1 is ahead, if the estimate says so. */
 const lead = (chance: number) => 8 * Math.log(chance / (1 - chance));
 

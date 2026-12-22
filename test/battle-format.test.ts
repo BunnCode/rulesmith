@@ -20,7 +20,7 @@ const wrong: [message: string, patch: object][] = [
   ['decks › Quick Sparks: unknown card "Spark Runer". Did you mean "Spark Runner"?', { decks: { "Quick Sparks": { cards: { "Spark Runer": 3 } } } }],
   ['seats: unknown deck "Quick Spark". Did you mean "Quick Sparks"?', { seats: ["Quick Spark", "Slow Burn"] }],
   ['rules: unknown field "responces". Did you mean "responses"?', { responces: true }],
-  ['setup › openingHand: Too small: expected number to be >=0', { setup: { openingHand: -1 } }],
+  ['setup › openingHand: needs 0 or more', { setup: { openingHand: -1 } }],
   ['combat › damage: unknown number "powr". Did you mean "power"?', { combat: { damage: { power: "powr" } } }],
   ['keywords › swift: unknown event "attack". Did you mean "attacks"?', { keywords: { swift: { when: "attack" } } }],
   ['turn › start › effect 1: unknown effect "drew". Did you mean "draw"?', { turn: [{ phase: "start", do: [{ drew: 1 }] }, { phase: "main", act: true, combat: "any time" }] }],
@@ -57,7 +57,7 @@ it("leaves out what only follows from another mistake", () => {
   const { keywords, types, resources, ...rest } = ember();
   expect(problems({ ...rest, types, resources, keyword: keywords })).toEqual(['rules: unknown field "keyword". Did you mean "keywords"?']);
   expect(problems({ ...rest, keywords, resources, typs: types })).toEqual(['rules: unknown field "typs". Did you mean "types"?']);
-  expect(problems({ ...rest, keywords, types, resources: { ...resources, kinds: "energy" } })).toEqual(["resources › kinds: Invalid input: expected array, received string"]);
+  expect(problems({ ...rest, keywords, types, resources: { ...resources, kinds: "energy" } })).toEqual(['resources › kinds: needs a list, like ["energy"]']);
   expect(problems(mergePatch(ember(), { turn: [{ phase: "main", atc: true, combat: "any time" }] }))).toEqual(['turn › main: unknown field "atc". Did you mean "act"?']);
   expect(problems(mergePatch(ember(), { cards: { "Fire Dart": { do: [{ damage: 3, too: "this" }] } } }))).toEqual(['cards › Fire Dart › effect 1: unknown field "too". Did you mean "to"?']);
 });
@@ -74,9 +74,34 @@ it("reports every mistake, and explains the form that was meant", () => {
     'cards › Fire Dart › effect 1: unknown pick "thiss". Did you mean "this"?',
     'cards › Fire Dart › effect 2 › to › target: unknown type "figther". Did you mean "fighter"?',
     "cards › Fire Dart › effect 3: this effect is empty",
-    "cards › Spark Runner › ability 1 › effect 1 › draw: Too small: expected number to be >=0",
+    "cards › Spark Runner › ability 1 › effect 1 › draw: needs 0 or more",
     'cards › Spark Runner › ability 1: unknown event "hit". Did you mean "hits"?',
   ]);
+});
+it.each<[message: string, patch: object]>([
+  ['cards › Fire Dart › do: needs a list, like [{ "draw": 1 }]', { cards: { "Fire Dart": { do: { draw: 1 } } } }],
+  ["cards › Fire Dart › do: needs a list in [ ]", { cards: { "Fire Dart": { do: 5 } } }],
+  ['cards › Fire Dart › effect 1: needs fields in { }, like { "draw": … }', { cards: { "Fire Dart": { do: ["draw"] } } }],
+  ['cards › Fire Dart › cost: needs fields in { }, like { "energy": 2 }', { cards: { "Fire Dart": { cost: 2 } } }],
+  ["cards › Spark Runner › power: needs a whole number without quotes, like 3", { cards: { "Spark Runner": { power: "3" } } }],
+  ["cards › Spark Runner › power: needs a whole number", { cards: { "Spark Runner": { power: 2.5 } } }],
+  ["cards › Spark Runner › power: needs 1000 or less", { cards: { "Spark Runner": { power: 1001 } } }],
+  ['cards › Spark Runner › keywords: needs a list, like ["swift"]', { cards: { "Spark Runner": { keywords: "swift" } } }],
+  ["cards › Spark Runner › type: needs a text in quotes", { cards: { "Spark Runner": { type: 5 } } }],
+  ["cards › Spark Runner › ability 1 › when: needs a text in quotes or a list in [ ]", { cards: { "Spark Runner": { abilities: [{ when: 5, do: [] }] } } }],
+  ['cards › Fire Dart › effect 1 › to › target: needs "any" or fields in { }, like { "type": "fighter" }', { cards: { "Fire Dart": { do: [{ damage: 3, to: { target: "fighter" } }] } } }],
+  ['cards › Fire Dart › effect 1 › to: needs "this", "it", "you", "opponent" or fields in { }, like { "target": … }', { cards: { "Fire Dart": { do: [{ damage: 3, to: true }] } } }],
+  ['players: needs fields in { }, like { "life": 20 }', { players: 20 }],
+  ["responses: needs true or false, without quotes", { responses: "true" }],
+  ["responses: needs true or false", { responses: 1 }],
+  ['types › trick › play: needs "main" or "anytime"', { types: { trick: { play: "anytme" } } }],
+  ["format: needs 1", { format: 2 }],
+  ["name: this text can't be empty", { name: "" }],
+  ['combat › canAttack 1: needs "opponent" or fields in { }', { combat: { canAttack: ["oponent"] } }],
+  ["seats: needs 2 entries, not 1", { seats: ["Slow Burn"] }],
+  ["seats: needs a list in [ ]", { seats: "Slow Burn" }],
+])("says in plain words what belongs there: %s", (message, patch) => {
+  expect(problems(mergePatch(ember(), patch))).toEqual([message]);
 });
 it("names the file, and is silent about words that an unread file may define", () => {
   const raw = mergePatch(ember(), { cards: { "Fire Dart": null, "Spark Runner": { keywords: ["swfit"] } }, combat: { damage: { power: "powr" } } });
@@ -93,7 +118,7 @@ it("never takes a note for a card, a deck or a word", () => {
   const noted = { $schema: "x", note: "x" };
   const patch = { ...noted, cards: noted, decks: { note: "x", "Quick Sparks": { note: "x", cards: { note: "x" } } }, keywords: { note: "x" }, types: { note: "x" } };
   expect(withRules(patch)).toEqual(mergePatch(ember(), { ...noted, decks: { "Quick Sparks": { note: "x" } } }));
-  expect(problems(mergePatch(ember(), { cards: { note: { type: "trick" } } }))).toEqual(["cards › note: Invalid input: expected string, received object"]);
+  expect(problems(mergePatch(ember(), { cards: { note: { type: "trick" } } }))).toEqual(["cards › note: needs a text in quotes"]);
 });
 it("collects a game's words, whatever it is given", () => {
   expect(wordsOf(ember())).toMatchObject({ kinds: ["energy"], numbers: ["power", "health", "defence"], types: ["fighter", "trick"], phases: ["start", "main", "end"], decks: ["Quick Sparks", "Slow Burn"] });
@@ -201,7 +226,7 @@ it("takes a list of picks, and says which of them is wrong", () => {
   expect(dart(["you", "opponent", { target: "any" }, { each: { type: "fighter", note: "x" } }])).toEqual([]);
   expect(dart(["you", "oponent"])).toEqual(['cards › Fire Dart › effect 1: unknown pick "oponent". Did you mean "opponent"?']);
   expect(dart(["you", { each: { type: "figther" } }])).toEqual(['cards › Fire Dart › effect 1 › to 2 › each: unknown type "figther". Did you mean "fighter"?']);
-  expect(dart([])).toEqual(["cards › Fire Dart › effect 1 › to: Too small: expected array to have >=1 items"]);
+  expect(dart([])).toEqual(["cards › Fire Dart › effect 1 › to: this list can't be empty"]);
   const cards = z.fromJSONSchema(battleJsonSchemas().cards as any);
   const fits = (to: unknown) => cards.safeParse({ "Fire Dart": { type: "trick", do: [{ damage: 1, to }] } }).success;
   expect([fits(["you", "opponent"]), fits("you"), fits(["you", 3])]).toEqual([true, true, false]);

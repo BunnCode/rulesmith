@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { drawOutcome, results, winOutcome, winnerOf, type AnyGame, type Game, type Outcome } from "../src/core/game.js";
-import { agentFromSpec, alphaBetaAgent, greedyAgent, mctsAgent, type Agent } from "../src/agents/agents.js";
+import { agentFromSpec, alphaBetaAgent, greedyAgent, ismctsAgent, mctsAgent, type Agent } from "../src/agents/agents.js";
 import { deriveSeed, makeRng } from "../src/core/rng.js";
 import { getFamily } from "../src/games/registry.js";
 import { playGame } from "../src/sim/runner.js";
@@ -136,16 +135,17 @@ describe("hidden information", () => {
 });
 
 describe("a game's search hint", () => {
-  const movesOf = (game: AnyGame, spec: string) => playGame(game, new Array(game.numPlayers).fill(agentFromSpec(spec)), 7, { recordMoves: true }).moves!;
+  const movesOf = (game: AnyGame, by: string | Agent) =>
+    playGame(game, new Array(game.numPlayers).fill(typeof by === "string" ? agentFromSpec(by) : by), 7, { recordMoves: true }).moves!;
   const preset = (family: string, name: string): AnyGame => getFamily(family).create(getFamily(family).presets[name]);
   /** Nim that says how to search it. */
   const hinted = (search: AnyGame["search"]): AnyGame => ({ ...nim, evaluate: () => [0.5, 0.5], search });
 
   it.each([
-    ["duel", "skirmish", "ismcts30", "e5860dca66faf346"], ["duel", "skirmish", "mcts30", "0e3d570cf698642b"],
-    ["tricks", "three", "ismcts30", "bb0943b6dad8e237"], ["tricks", "three", "mcts30", "2d33dd111d016857"],
-  ])("changes nothing for games without one: %s %s with %s", (family, name, spec, hash) => {
-    expect(createHash("sha256").update(movesOf(preset(family, name), spec).join("\n")).digest("hex").slice(0, 16)).toBe(hash);
+    ["duel", "skirmish", "ismcts30", ismctsAgent(30, 20, 0.7)], ["duel", "skirmish", "mcts30", mctsAgent(30, 20, 1.2)],
+    ["tricks", "three", "ismcts30", ismctsAgent(30, 20, 0.7)], ["tricks", "three", "mcts30", mctsAgent(30, 20, 1.2)],
+  ])("changes nothing for games without one: %s %s with %s", (family, name, spec, before) => {
+    expect(movesOf(preset(family, name), spec)).toEqual(movesOf(preset(family, name), before));
   });
 
   it.each(["ismcts30", "mcts30"])("sets how far random moves go for %s, unless the spec says it", (spec) => {

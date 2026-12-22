@@ -153,13 +153,16 @@ export function alphaBetaAgent(depth: number, noise = 0.02): Agent {
   });
 }
 
+/** Random moves before a leaf is scored, if neither the spec nor the game (`Game.search`) says it. */
+const ROLLOUT = 20;
+
 /**
  * UCT Monte-Carlo Tree Search for any number of players. Chance nodes are sampled by
  * their weights (not chosen by UCT). Rollouts run `rolloutDepth` random plies and the
  * leaf is scored with game.evaluate when available (rolloutDepth 0 = evaluate directly).
  * Hidden information: one determinization per decision (ISMCTS comes in M1d).
  */
-export function mctsAgent(iterations: number, rolloutDepth = 20, c = 1.2): Agent {
+export function mctsAgent(iterations: number, rollout?: number, explore?: number): Agent {
   interface Node {
     move: any;
     state: any;
@@ -173,7 +176,7 @@ export function mctsAgent(iterations: number, rolloutDepth = 20, c = 1.2): Agent
     reward: number;
   }
   return simpleAgent(`mcts${iterations}`, (game, rootState, _seat, rng) => {
-    const n = game.numPlayers;
+    const n = game.numPlayers, rolloutDepth = rollout ?? game.search?.rollout ?? ROLLOUT, c = explore ?? game.search?.explore ?? 1.2;
     const rewardsOf = (s: any): number[] => {
       const o = game.outcome(s);
       if (o) return results(o, game.teams);
@@ -249,7 +252,7 @@ export function mctsAgent(iterations: number, rolloutDepth = 20, c = 1.2): Agent
  * "strategy fusion" of searching each determinization as if hidden cards were known.
  * In perfect-information games it is plain UCT keyed by move text.
  */
-export function ismctsAgent(iterations: number, rolloutDepth = 20, c = 0.7): Agent {
+export function ismctsAgent(iterations: number, rollout?: number, explore?: number): Agent {
   interface Node {
     mover: number;
     kids: Map<string, Node>;
@@ -262,7 +265,7 @@ export function ismctsAgent(iterations: number, rolloutDepth = 20, c = 0.7): Age
   return {
     name: `ismcts${iterations}`,
     createPlayer(game, seat, rng) {
-      const n = game.numPlayers;
+      const n = game.numPlayers, rolloutDepth = rollout ?? game.search?.rollout ?? ROLLOUT, c = explore ?? game.search?.explore ?? 0.7;
       const rewardsOf = (s: any): number[] => {
         const o = game.outcome(s);
         if (o) return results(o, game.teams);
@@ -356,7 +359,7 @@ export function omniscientAgent(inner: Agent): Agent {
  * Parse agent specs: "random", "greedy", "ab2", "mcts500", "mcts500r0", "ismcts500", "perfect", "omni:<spec>".
  * "perfect" solves the game exactly (small perfect-information games only, see solver.ts).
  * For MCTS, rN sets the random-rollout depth before the leaf is scored with
- * game.evaluate (r0 = evaluate the new node directly; default r20).
+ * game.evaluate (r0 = evaluate the new node directly; default: the game's `search` hint, else r20).
  */
 export function agentFromSpec(spec: string): Agent {
   if (spec.startsWith("omni:")) return omniscientAgent(agentFromSpec(spec.slice(5)));
@@ -367,12 +370,12 @@ export function agentFromSpec(spec: string): Agent {
   if (m) return alphaBetaAgent(Number(m[1]));
   m = /^ismcts(\d+)(?:r(\d+))?$/.exec(spec);
   if (m) {
-    const agent = ismctsAgent(Number(m[1]), m[2] === undefined ? 20 : Number(m[2]));
+    const agent = ismctsAgent(Number(m[1]), m[2] === undefined ? undefined : Number(m[2]));
     return { ...agent, name: spec };
   }
   m = /^mcts(\d+)(?:r(\d+))?$/.exec(spec);
   if (m) {
-    const agent = mctsAgent(Number(m[1]), m[2] === undefined ? 20 : Number(m[2]));
+    const agent = mctsAgent(Number(m[1]), m[2] === undefined ? undefined : Number(m[2]));
     return { ...agent, name: spec };
   }
   throw new Error(`Unknown agent spec "${spec}" (use random | greedy | abN | mctsN | mctsNrD | ismctsN | ismctsNrD | perfect | omni:<spec>)`);

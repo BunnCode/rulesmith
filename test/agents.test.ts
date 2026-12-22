@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { drawOutcome, results, winOutcome, winnerOf, type Game, type Outcome } from "../src/core/game.js";
+import { drawOutcome, results, winOutcome, winnerOf, type AnyGame, type Game, type Outcome } from "../src/core/game.js";
 import { agentFromSpec, alphaBetaAgent, greedyAgent, mctsAgent, type Agent } from "../src/agents/agents.js";
 import { deriveSeed, makeRng } from "../src/core/rng.js";
+import { getFamily } from "../src/games/registry.js";
 import { playGame } from "../src/sim/runner.js";
 
 const decide = <S, M, O>(agent: Agent, game: Game<S, M, O>, s: S, seed = 1, seat = 0) =>
@@ -130,6 +132,38 @@ describe("hidden information", () => {
     expect(winRate("mcts100")).toBeLessThan(0.6);
     expect(winRate("omni:ab1")).toBe(1);
     expect(winRate("omni:mcts100")).toBe(1);
+  });
+});
+
+describe("a game's search hint", () => {
+  const movesOf = (game: AnyGame, spec: string) => playGame(game, new Array(game.numPlayers).fill(agentFromSpec(spec)), 7, { recordMoves: true }).moves!;
+  const preset = (family: string, name: string): AnyGame => getFamily(family).create(getFamily(family).presets[name]);
+  /** Nim that says how to search it. */
+  const hinted = (search: AnyGame["search"]): AnyGame => ({ ...nim, evaluate: () => [0.5, 0.5], search });
+
+  it.each([
+    ["duel", "skirmish", "ismcts30", "e5860dca66faf346"], ["duel", "skirmish", "mcts30", "0e3d570cf698642b"],
+    ["tricks", "three", "ismcts30", "bb0943b6dad8e237"], ["tricks", "three", "mcts30", "2d33dd111d016857"],
+  ])("changes nothing for games without one: %s %s with %s", (family, name, spec, hash) => {
+    expect(createHash("sha256").update(movesOf(preset(family, name), spec).join("\n")).digest("hex").slice(0, 16)).toBe(hash);
+  });
+
+  it.each(["ismcts30", "mcts30"])("sets how far random moves go for %s, unless the spec says it", (spec) => {
+    const moves = (game: AnyGame, s: string) => {
+      let played = 0;
+      const counting = { ...game, applyMove: (st: any, m: any) => { played++; return game.applyMove(st, m); } };
+      agentFromSpec(s).createPlayer(counting, 0, makeRng(1)).decide(game.initialState());
+      return played;
+    };
+    expect(moves(hinted({ rollout: 0 }), spec)).toBe(moves(hinted(undefined), `${spec}r0`));
+    expect(moves(hinted({ rollout: 0 }), `${spec}r20`)).toBe(moves(hinted(undefined), spec));
+    expect(moves(hinted({ rollout: 0 }), spec)).toBeLessThan(moves(hinted(undefined), spec));
+  });
+
+  it.each(["ismcts60", "mcts60"])("sets how much %s explores", (spec) => {
+    const duel = preset("duel", "skirmish"), withHint = (search: AnyGame["search"]): AnyGame => Object.create(duel, { search: { value: search } });
+    expect(movesOf(withHint({ explore: 0.01 }), spec)).not.toEqual(movesOf(duel, spec));
+    expect(movesOf(withHint({}), spec)).toEqual(movesOf(duel, spec));
   });
 });
 

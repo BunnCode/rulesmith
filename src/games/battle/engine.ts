@@ -2,6 +2,7 @@ import { drawOutcome, winOutcome, type Game } from "../../core/game.js";
 import type { Run } from "./blocks/block.js";
 import { declareAttack, defenceMoves, defendWith, endAttack, isUnderWay, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
+import { estimate } from "./estimate.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
 import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, moveText } from "./moves.js";
@@ -40,6 +41,8 @@ export function createBattle(rules: BattleRules): BattleGame {
     turnOf: (s) => s.turn,
     observe: (s, p) => observe(s, p as Player),
     determinize: (obs, p, rng) => determinize(obs, p as Player, rng),
+    evaluate: (s) => estimate(b, s),
+    search: { rollout: 2, explore: 0.18 },                                       // a move changes the estimate by hundredths: more would drown that
     moveToString: (s, m) => moveText(b, s, m),
     ...viewsOf(b, rules),
   };
@@ -53,7 +56,7 @@ function setup(b: Battle): BState {
   return s;
 }
 
-function applyMove(b: Battle, before: BState, m: BMove): BState {
+export function applyMove(b: Battle, before: BState, m: BMove): BState {
   const s = copy(before);
   s.quiet = m.k === "leave" && (s.quiet || b.phases[s.phase].act);
   switch (m.k) {

@@ -52,6 +52,8 @@ export interface CardDef {
   token: boolean;
   /** Whether a rule of the game looks at the damage on such cards. */
   takesDamage: boolean;
+  /** The damage at which that rule acts: a number, or the name of one of the card's own; undefined if there is none. */
+  damageLimit?: number | string;
   cost: Cost;
   /** It can also be played as an answer. */
   anytime: boolean;
@@ -199,10 +201,12 @@ export function compileBattle(rules: BattleRules): Battle {
 
   const cardOf = (name: string, card: CardRules): CardDef => {
     const type = r.types[card.type], known = placesOf(card.keywords);
+    const limits = damaged.filter((each) => each.type === undefined || each.type === card.type).map(({ damage }) => damage.atLeast ?? damage.exactly ?? damage);
     return {
       name, type: card.type,
       numbers: new Map((type.stats ?? []).filter((n) => card[n] !== undefined).map((n) => [n, card[n]])),
-      token: !!card.token, takesDamage: damaged.some((each) => each.type === undefined || each.type === card.type),
+      token: !!card.token, takesDamage: limits.length > 0,
+      damageLimit: limits.find((n) => typeof n === "number" || (typeof n === "string" && card[n] !== undefined)),
       cost: compileCost(card.cost ?? {}), anytime: type.play === "anytime", goesTo: type.goesTo, script: script(card.do ?? []),
       keywords: known, abilities: [...known.map((k) => keywords[k]), ...(card.abilities?.length ? [abilitiesOf(card.abilities)] : [])],
     };

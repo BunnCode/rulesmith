@@ -1,0 +1,56 @@
+import { results } from "../../core/game.js";
+import type { Battle } from "./compile.js";
+import { applyMove } from "./engine.js";
+import type { BMove, BState, Player, Ref } from "./state.js";
+import { inPlayOf, num } from "./values.js";
+
+/** Who is ahead, for the bots: what each player has, in points of life. */
+
+/** A card in hand, or one in play that neither attacks nor takes damage. */
+const CARD = 2;
+const RESOURCE = 0.5;
+/** A lead of this many points makes a win 73% likely. */
+const SCALE = 8;
+/** What is under way after this many moves may never end. */
+const MOVES = 20;
+
+/** Each player's chance to win, from 0 to 1, adding up to 1. */
+export function estimate(b: Battle, s: BState): [number, number] {
+  const end = finish(b, s);
+  if (end.outcome) return results(end.outcome) as [number, number];
+  const first = 1 / (1 + Math.exp((pointsOf(b, end, 1) - pointsOf(b, end, 0)) / SCALE));
+  return [first, 1 - first];
+}
+
+/** Lets what is on the stack and the attack happen: nobody answers or defends (any more). It stops where there is something to choose, or chance. */
+function finish(b: Battle, s: BState): BState {
+  for (let i = 0; i < MOVES; i++) {
+    const move = goOn(s);
+    if (!move) break;
+    s = applyMove(b, s, move);
+  }
+  return s;
+}
+
+/** The move that lets what is under way go on, if there is one. */
+function goOn(s: BState): BMove | undefined {
+  if (s.outcome) return undefined;
+  if (s.queue.length) return s.queue[0].t === "defend" ? { k: "done" } : undefined;
+  return s.stack.length || s.attack ? { k: "pass" } : undefined;
+}
+
+function pointsOf(b: Battle, s: BState, p: Player): number {
+  const { life, hand, resources } = s.sides[p];
+  let points = life + CARD * hand.length;
+  for (const kind in resources) points += RESOURCE * resources[kind];
+  for (const ref of inPlayOf(s, p)) points += worth(b, s, ref);
+  return points;
+}
+
+/** What a card in play is worth: its attack and the damage that it can still take. */
+function worth(b: Battle, s: BState, ref: Ref): number {
+  const { def, damage } = s.cards[ref]!, { numbers, damageLimit } = b.cards[def], { power } = b.combat;
+  if (damageLimit === undefined && !numbers.has(power)) return CARD;
+  const most = typeof damageLimit === "string" ? num(b, s, ref, damageLimit) : damageLimit ?? 0;
+  return num(b, s, ref, power) + Math.max(0, most - damage);
+}

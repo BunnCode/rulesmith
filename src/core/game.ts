@@ -81,6 +81,11 @@ export interface Game<S, M, Obs = S> {
 
   /** Heuristic per-player value estimate, each in [0, 1] (expected result). */
   evaluate?(s: S): number[];
+  /**
+   * How far random moves go before `evaluate`, and how much a search explores; for games whose
+   * estimate is better than random play. MCTS and ISMCTS use it where the agent's spec says nothing.
+   */
+  readonly search?: { rollout?: number; explore?: number };
   /** Feature vector from p's point of view, for learned evaluators (e.g. piece values). */
   features?(s: S, p: PlayerId): number[];
   moveHints?(s: S, m: M): MoveHints;

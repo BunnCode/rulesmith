@@ -185,6 +185,7 @@ const cardFields = (w: Words) => ({
   abilities: z.array(w.schema.ability as z.ZodType<any>).optional(),
   do: (w.schema.effects as z.ZodType<any[]>).optional().describe("What happens when it is played, in order"),
   token: z.boolean().optional().describe("Only made by other cards, never in a deck"),
+  simplified: z.string().optional().describe("What the card does differently from what it stands for; read out with it"),
   note,
 });
 type CardFields = z.output<z.ZodObject<ReturnType<typeof cardFields>>>;

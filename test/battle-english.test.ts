@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import { readCard } from "../src/games/battle/english.js";
+import { battleJsonSchemas } from "../src/games/battle/format.js";
+import { ember, withRules } from "./battle-helpers.js";
+
+const sentences = [
+  "Cinder Pup. Fighter, cost 1, 2/1.",
+  "Spark Runner. Fighter, cost 2, 2/2. Swift (the first time this attacks each turn, ready it). When this hits, draw a card.",
+  "Coal Hatchling. Fighter, cost 2, 2/1. When this dies, create an Ember.",
+  "Torch Bearer. Fighter, cost 2, 1/3. Your other fighters get +1 power.",
+  "Flame Dancer. Fighter, cost 3, 3/2. When this enters, deal 1 damage to any target.",
+  "Pack Howler. Fighter, cost 3, 2/3. While you have 3 or more fighters, this gets +2 power.",
+  "Kiln Keeper. Fighter, cost 3, 1/4. Pay 1 and tap this: deal 1 damage to any target.",
+  "Ash Guard. Fighter, cost 4, 3/6.",
+  "Smoulder Giant. Fighter, cost 6, 6/6. When this attacks, draw a card.",
+  "Ember. Fighter token, 1/1.",
+  "Smoke Screen. Trick, cost 1, defence 3. Target attacking card gets −2 power until end of turn.",
+  "Flare Up. Trick, cost 1, defence 2. Target fighter you have gets +2 power and swift until end of turn.",
+  "Fire Dart. Trick, cost 2, defence 2. Deal 3 damage to any target.",
+  "Warm Hearth. Trick, cost 2, defence 3. Gain 4 life.",
+  "Burn to Ash. Trick, cost 4, defence 2. Destroy target fighter.",
+];
+
+/** A card "Owl" added to Ember Arena: what stands after its name and type. */
+function owl(card: object, patch: Record<string, any> = {}): string {
+  const rules = withRules({ ...patch, cards: { ...patch.cards, Owl: { type: "fighter", ...card } } });
+  return readCard(rules, "Owl").replace(/^Owl\. Fighter(\. |, |\.$)/, "");
+}
+const does = (...effects: object[]) => owl({ abilities: [{ when: "dies", do: effects }] });
+const always = (to: object | string, give: object = { power: 1 }) => owl({ abilities: [{ always: true, give, to }] });
+
+describe("battle: cards as sentences", () => {
+  const rules = withRules({});
+  it.each(sentences)("%s", (s) => expect(readCard(rules, s.split(".")[0])).toBe(s));
+
+  it("reads every card of Ember Arena above", () => {
+    expect(sentences.map((s) => s.split(".")[0]).sort()).toEqual(Object.keys(ember().cards).sort());
+  });
+
+  it("joins a list of events", () => {
+    expect(owl({ abilities: [{ when: ["enters", "dies"], do: [{ draw: 1 }] }] })).toBe("When this enters or dies, draw a card.");
+    expect(owl({ abilities: [{ when: ["enters", "attacks", "emptyDraw"], limit: "firstEachTurn", do: [{ draw: 1 }] }] }))
+      .toBe("The first time this enters, attacks or you should draw from an empty deck each turn, draw a card.");
+  });
+
+  it("reads several effects in order", () => {
+    expect(does({ draw: 2 }, { gainLife: 1 }, { damage: 2, to: "opponent" }))
+      .toBe("When this dies, draw 2 cards, then gain 1 life, then deal 2 damage to the opponent.");
+    expect(owl({ do: [{ draw: 0 }, { create: "Ember" }] })).toBe("Draw 0 cards, then create an Ember.");
+  });
+
+  it("names the kinds of a game with several, in the order written", () => {
+    const resources = { kinds: ["energy", "any", "sun"] };
+    expect(owl({ cost: { any: 1, sun: 1 } }, { resources })).toBe("cost 1 any + 1 sun.");
+    expect(owl({ abilities: [{ pay: { sun: 2, energy: 1, tap: "this" }, do: [{ ready: "this" }] }] }, { resources }))
+      .toBe("Pay 2 sun + 1 energy and tap this: ready this.");
+  });
+
+  it("reads a cost that is only a tap, and one that is nothing", () => {
+    expect(owl({ abilities: [{ pay: { tap: "this" }, do: [{ draw: 1 }] }] })).toBe("Tap this: draw a card.");
+    expect(owl({ abilities: [{ pay: {}, do: [{ draw: 1 }] }] })).toBe("Pay nothing: draw a card.");
+  });
+
+  it("says a keyword without a limit, and several keywords", () => {
+    const keywords = { eager: { when: "enters", do: [{ ready: "this" }] }, armoured: { always: true, give: { health: 2 } } };
+    expect(owl({ keywords: ["eager", "armoured"] }, { keywords }))
+      .toBe("Eager (when this enters, ready it). Armoured (this gets +2 health).");
+  });
+
+  it("calls this card \"it\" only just after naming it, and never confuses the two", () => {
+    expect(does({ ready: "this" }, { destroy: "this" })).toBe("When this dies, ready it, then destroy this.");
+    expect(does({ ready: "it" })).toBe("When this dies, ready what was last dealt with.");
+    expect(does({ destroy: { target: {} } }, { ready: "it" })).toBe("When this dies, destroy target card, then ready it.");
+    expect(owl({ abilities: [{ when: "emptyDraw", do: [{ destroy: "this" }] }] }))
+      .toBe("When you should draw from an empty deck, destroy this.");
+  });
+
+  it("reads who is picked", () => {
+    expect(does({ damage: 1, to: "you" })).toBe("When this dies, deal 1 damage to you.");
+    expect(does({ damage: 1, to: { each: {} } })).toBe("When this dies, deal 1 damage to all cards.");
+    expect(does({ destroy: { each: { of: "opponent", type: "fighter" } } })).toBe("When this dies, destroy the opponent's fighters.");
+    expect(does({ destroy: { target: { of: "opponent" } } })).toBe("When this dies, destroy target card the opponent has.");
+    expect(always("opponent")).toBe("The opponent gets +1 power.");
+    expect(always("you")).toBe("You get +1 power.");
+    expect(owl({ abilities: [{ always: true, give: { power: -1, health: 0, keywords: ["swift"] } }] }))
+      .toBe("This gets −1 power, +0 health and swift.");
+  });
+
+  it("reads conditions", () => {
+    const when = (condition: object) => owl({ abilities: [{ while: condition, give: { power: 1 } }] });
+    expect(when({ count: { type: "trick" }, atLeast: 1 })).toBe("While there are 1 or more tricks, this gets +1 power.");
+    expect(when({ count: { of: "opponent", other: true }, atLeast: 2 }))
+      .toBe("While the opponent has 2 or more other cards, this gets +1 power.");
+    expect(when({ you: { life: { atMost: 5 }, energy: 2 } }))
+      .toBe("While you have 5 or less life and exactly 2 energy, this gets +1 power.");
+    expect(when({ happened: "attacks" })).toBe("While this has attacked this turn, this gets +1 power.");
+    expect(when({ happened: "dies", who: "opponent" }))
+      .toBe("While one of the opponent's cards has died this turn, this gets +1 power.");
+    expect(when({ happened: "enters", who: "you" })).toBe("While one of your cards has entered this turn, this gets +1 power.");
+    expect(when({ happened: "hits" })).toBe("While this has hit this turn, this gets +1 power.");
+    expect(when({ happened: "emptyDraw" })).toBe("While you have had to draw from an empty deck this turn, this gets +1 power.");
+    expect(when({ happened: "emptyDraw", who: "opponent" }))
+      .toBe("While the opponent has had to draw from an empty deck this turn, this gets +1 power.");
+  });
+
+  it("reads an ability that waits for a card to be in a state", () => {
+    expect(owl({ abilities: [{ asSoonAs: { each: { of: "you", attacking: true, damage: { atLeast: "health" } } }, do: [{ destroy: "it" }] }] }))
+      .toBe("As soon as there is an attacking card you have with damage of at least its health, destroy it.");
+  });
+
+  // Each field a filter has must show in the sentence; a new field needs an example here.
+  const fields: Record<string, [unknown, string]> = {
+    of: ["you", "your cards"],
+    type: ["trick", "all tricks"],
+    other: [true, "all other cards"],
+    ready: [false, "all tapped cards"],
+    attacking: [false, "all non-attacking cards"],
+    here: ["since your turn began", "all cards that have been in play since your turn began"],
+    damage: [{ atLeast: 1, atMost: 3 }, "all cards with 1 or more damage and 3 or less damage"],
+    power: [2, "all cards with exactly 2 power"],
+    health: ["power", "all cards with health of exactly its power"],
+    defence: [{ exactly: 1, note: "not read" }, "all cards with exactly 1 defence"],
+  };
+  it("has an example for every field of a filter", () => {
+    const schema = battleJsonSchemas(ember()).rules as any;
+    expect(Object.keys(fields).sort()).toEqual(Object.keys(schema.$defs.filter.properties).filter((k) => k !== "note").sort());
+  });
+  it.each(Object.entries(fields))("reads the filter field %s", (field, [value, words]) => {
+    const subject = words[0].toUpperCase() + words.slice(1);
+    expect(always({ each: { [field]: value } })).toBe(`${subject} get +1 power.`);
+  });
+  it("reads all of a filter's fields together", () => {
+    expect(does({ destroy: { target: { of: "you", type: "fighter", other: true, ready: true, attacking: true, power: { atMost: 2 }, here: "since your turn began" } } }))
+      .toBe("When this dies, destroy target other ready attacking fighter you have with 2 or less power that has been in play since your turn began.");
+  });
+
+  it("doesn't read notes out", () => {
+    const note = "secret";
+    expect(owl({
+      note, cost: { energy: 1, note },
+      abilities: [{ always: true, note, give: { power: 1, note }, to: { each: { of: "you", note }, note } }],
+    })).toBe("cost 1. Your cards get +1 power.");
+  });
+
+  it("gives numbers by name unless the type has two and the first attacks", () => {
+    expect(owl({ power: 2 })).toBe("power 2.");
+    const types = { fighter: { stats: ["health", "power"] } };
+    expect(owl({ power: 2, health: 1 }, { types, cards: { "Cinder Pup": { health: 1 } } })).toBe("health 1, power 2.");
+  });
+
+  it("ends with what was simplified", () => {
+    expect(owl({ simplified: "it can't fly" })).toBe("Simplified: it can't fly.");
+    expect(owl({ do: [{ draw: 1 }], simplified: "It can't fly." })).toBe("Draw a card. Simplified: It can't fly.");
+    expect(() => owl({ simplified: 3 })).toThrow(/simplified/);
+  });
+});

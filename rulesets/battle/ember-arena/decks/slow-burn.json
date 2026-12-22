@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../../schemas/battle.deck.schema.json",
   "name": "Slow Burn",
   "cards": {
     "Spark Runner": 3,

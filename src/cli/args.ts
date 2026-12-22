@@ -1,3 +1,13 @@
+/** Runs what reads the user's input: a mistake there prints its message, without a stack trace, and ends with code 1. */
+export function orStop<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
+}
+
 /** Minimal `--key value` parser with defaults. */
 export function parseArgs(argv: string[], defaults: Record<string, string>): Record<string, string> {
   const out = { ...defaults };

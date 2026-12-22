@@ -1,0 +1,738 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "For editors: the schema this file follows",
+      "type": "string"
+    },
+    "note": {
+      "description": "Anything you want to remember; the game ignores it",
+      "type": "string"
+    }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "description": "One of the game's card types"
+      },
+      "cost": {
+        "$ref": "#/$defs/cost"
+      },
+      "keywords": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "abilities": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ability"
+        }
+      },
+      "do": {
+        "description": "What happens when it is played, in order",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/effect"
+        }
+      },
+      "token": {
+        "description": "Only made by other cards, never in a deck",
+        "type": "boolean"
+      },
+      "simplified": {
+        "description": "What the card does differently from what it stands for; read out with it",
+        "type": "string"
+      },
+      "note": {
+        "description": "Anything you want to remember; the game ignores it",
+        "type": "string"
+      }
+    },
+    "required": [
+      "type"
+    ],
+    "additionalProperties": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    }
+  },
+  "$defs": {
+    "effect": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/effect.damage"
+        },
+        {
+          "$ref": "#/$defs/effect.gainLife"
+        },
+        {
+          "$ref": "#/$defs/effect.draw"
+        },
+        {
+          "$ref": "#/$defs/effect.create"
+        },
+        {
+          "$ref": "#/$defs/effect.destroy"
+        },
+        {
+          "$ref": "#/$defs/effect.give"
+        },
+        {
+          "$ref": "#/$defs/effect.ready"
+        },
+        {
+          "$ref": "#/$defs/effect.own"
+        }
+      ]
+    },
+    "effect.damage": {
+      "type": "object",
+      "properties": {
+        "damage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "to": {
+          "$ref": "#/$defs/picks",
+          "description": "Which cards and players"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "damage",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "Deal this much damage to something"
+    },
+    "picks": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pick"
+        },
+        {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pick"
+          }
+        }
+      ]
+    },
+    "pick": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "this",
+            "it",
+            "you",
+            "opponent"
+          ]
+        },
+        {
+          "$ref": "#/$defs/pick.target"
+        },
+        {
+          "$ref": "#/$defs/pick.each"
+        }
+      ]
+    },
+    "pick.target": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "any"
+            },
+            {
+              "$ref": "#/$defs/filter"
+            }
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false,
+      "description": "One that the player chooses as the card is played or the ability is used"
+    },
+    "number": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "atLeast": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "atMost": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "exactly": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "filter": {
+      "type": "object",
+      "properties": {
+        "of": {
+          "description": "Whose cards",
+          "type": "string",
+          "enum": [
+            "you",
+            "opponent"
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "other": {
+          "description": "true: not this card itself",
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "attacking": {
+          "type": "boolean"
+        },
+        "here": {
+          "description": "Since when it has been in play",
+          "type": "string",
+          "enum": [
+            "since your turn began"
+          ]
+        },
+        "damage": {
+          "description": "The damage on it",
+          "$ref": "#/$defs/number"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/number"
+      }
+    },
+    "pick.each": {
+      "type": "object",
+      "properties": {
+        "each": {
+          "$ref": "#/$defs/filter"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "each"
+      ],
+      "additionalProperties": false,
+      "description": "All cards like this"
+    },
+    "effect.gainLife": {
+      "type": "object",
+      "properties": {
+        "gainLife": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gainLife"
+      ],
+      "additionalProperties": false,
+      "description": "Gain this much life"
+    },
+    "effect.draw": {
+      "type": "object",
+      "properties": {
+        "draw": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draw"
+      ],
+      "additionalProperties": false,
+      "description": "Draw this many cards"
+    },
+    "effect.create": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "string"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "create"
+      ],
+      "additionalProperties": false,
+      "description": "Put a new card with this name into play"
+    },
+    "effect.destroy": {
+      "type": "object",
+      "properties": {
+        "destroy": {
+          "$ref": "#/$defs/picks"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "destroy"
+      ],
+      "additionalProperties": false,
+      "description": "Destroy something in play"
+    },
+    "effect.give": {
+      "type": "object",
+      "properties": {
+        "give": {
+          "$ref": "#/$defs/changes"
+        },
+        "to": {
+          "$ref": "#/$defs/picks",
+          "description": "Which cards"
+        },
+        "until": {
+          "description": "When it is over; if left out, when the card leaves play",
+          "type": "string",
+          "enum": [
+            "endOfTurn"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "give",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "Change something: its numbers or its keywords"
+    },
+    "changes": {
+      "type": "object",
+      "properties": {
+        "keywords": {
+          "description": "It also has these keywords",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -1000,
+        "maximum": 1000,
+        "description": "Add this much to the number (less than 0 takes away)"
+      }
+    },
+    "effect.ready": {
+      "type": "object",
+      "properties": {
+        "ready": {
+          "$ref": "#/$defs/picks"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ready"
+      ],
+      "additionalProperties": false,
+      "description": "Ready something, so that it can be used again"
+    },
+    "effect.own": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^(?!(damage|gainLife|draw|create|destroy|give|ready)$).+$"
+      },
+      "description": "A verb that the game defines"
+    },
+    "ability": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ability.when"
+        },
+        {
+          "$ref": "#/$defs/ability.pay"
+        },
+        {
+          "$ref": "#/$defs/ability.while"
+        },
+        {
+          "$ref": "#/$defs/ability.always"
+        },
+        {
+          "$ref": "#/$defs/ability.asSoonAs"
+        }
+      ]
+    },
+    "ability.when": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/event"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/event"
+              }
+            }
+          ]
+        },
+        "do": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          },
+          "description": "The effects, in order"
+        },
+        "limit": {
+          "description": "Only the first time in each turn",
+          "type": "string",
+          "enum": [
+            "firstEachTurn"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "When this happens, do that. A list means any of these events"
+    },
+    "event": {
+      "type": "string"
+    },
+    "ability.pay": {
+      "type": "object",
+      "properties": {
+        "pay": {
+          "$ref": "#/$defs/cost"
+        },
+        "do": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          },
+          "description": "The effects, in order"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pay",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "Pay this to do that"
+    },
+    "cost": {
+      "type": "object",
+      "properties": {
+        "tap": {
+          "description": "Tap this card; it must be ready",
+          "type": "string",
+          "const": "this"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000,
+        "description": "Pay this many of the resource"
+      }
+    },
+    "ability.while": {
+      "type": "object",
+      "properties": {
+        "while": {
+          "$ref": "#/$defs/condition"
+        },
+        "give": {
+          "$ref": "#/$defs/changes",
+          "description": "What is different: one or more changes"
+        },
+        "to": {
+          "description": "Which cards are different",
+          "$ref": "#/$defs/picks"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "while",
+        "give"
+      ],
+      "additionalProperties": false,
+      "description": "As long as this is true, that is different (for this card, if `to` is left out)"
+    },
+    "condition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/condition.count"
+        },
+        {
+          "$ref": "#/$defs/condition.happened"
+        },
+        {
+          "$ref": "#/$defs/condition.you"
+        }
+      ]
+    },
+    "condition.count": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "$ref": "#/$defs/filter"
+        },
+        "atLeast": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "How many there must be, or more"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "count",
+        "atLeast"
+      ],
+      "additionalProperties": false,
+      "description": "There are this many of these cards"
+    },
+    "condition.happened": {
+      "type": "object",
+      "properties": {
+        "happened": {
+          "$ref": "#/$defs/event"
+        },
+        "who": {
+          "description": "To which player, or to one of whose cards; if left out, to this card or to you",
+          "type": "string",
+          "enum": [
+            "you",
+            "opponent"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "happened"
+      ],
+      "additionalProperties": false,
+      "description": "This happened this turn"
+    },
+    "condition.you": {
+      "type": "object",
+      "properties": {
+        "you": {
+          "$ref": "#/$defs/player"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "you"
+      ],
+      "additionalProperties": false,
+      "description": "Your life or resources are like this"
+    },
+    "player": {
+      "type": "object",
+      "properties": {
+        "life": {
+          "$ref": "#/$defs/number"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/number"
+      }
+    },
+    "ability.always": {
+      "type": "object",
+      "properties": {
+        "always": {
+          "type": "boolean",
+          "const": true
+        },
+        "give": {
+          "$ref": "#/$defs/changes",
+          "description": "What is different: one or more changes"
+        },
+        "to": {
+          "description": "Which cards are different",
+          "$ref": "#/$defs/picks"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "always",
+        "give"
+      ],
+      "additionalProperties": false,
+      "description": "As long as this is in play, that is different (for this card, if `to` is left out)"
+    },
+    "ability.asSoonAs": {
+      "type": "object",
+      "properties": {
+        "asSoonAs": {
+          "type": "object",
+          "properties": {
+            "each": {
+              "$ref": "#/$defs/filter"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "each"
+          ],
+          "additionalProperties": false
+        },
+        "do": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          },
+          "description": "The effects, in order; `it` is the card"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asSoonAs",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "As soon as this is true of a card, do that to it"
+    }
+  }
+}

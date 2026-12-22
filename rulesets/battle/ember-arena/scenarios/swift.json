@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../../schemas/battle.scenario.schema.json",
   "name": "Swift lets a fighter attack twice",
   "start": { "you": { "table": ["Spark Runner"] }, "opponent": { "life": 20, "hand": [] } },
   "moves": ["attack with Spark Runner", "attack with Spark Runner"],

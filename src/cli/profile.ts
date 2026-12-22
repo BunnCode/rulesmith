@@ -7,17 +7,17 @@
  *   npm run profile -- --family race --rules race24 --set '{"hitting":false}'   (JSON merge patch)
  *   npm run profile -- --family race --rules long40 --budget 4000000           (larger exact solves)
  */
-import { readFileSync } from "node:fs";
 import type { CellFormat, ProfileSection } from "../core/profile.js";
 import { mergePatch } from "../experiments/experiment.js";
 import { getFamily, resolveRules } from "../games/registry.js";
-import { parseArgs } from "./args.js";
+import { loadRules } from "../node/rulesets.js";
+import { orStop, parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), { family: "duel", rules: "", samples: "", budget: "", set: "" });
 if (!args.rules) throw new Error("Pass --rules <preset name or file.json> (and --family)");
 const family = getFamily(args.family);
 if (!family.profile) throw new Error(`The ${args.family} family has no rule profile yet`);
-let rules = resolveRules(args.family, args.rules.endsWith(".json") ? JSON.parse(readFileSync(args.rules, "utf8")) : args.rules);
+let rules = orStop(() => loadRules(args.family, args.rules));
 if (args.set) rules = resolveRules(args.family, mergePatch(rules, JSON.parse(args.set)) as object);
 const profile = family.profile(rules, {
   samples: args.samples ? Number(args.samples) : undefined,

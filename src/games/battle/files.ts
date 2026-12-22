@@ -6,7 +6,8 @@ import type { Scenario } from "./format.js";
  * one layout. Text in, text out, so that the app can do the same as the command line.
  */
 
-export interface FileText { path: string; text: string }                      // path inside the folder, with "/"
+/** A file of a game's folder. `path`: inside the folder, with "/"; `problem`: why its text couldn't be read. */
+export interface FileText { path: string; text: string; problem?: string }
 
 // ---------------------------------------------------------------------------------------------
 // Reading. Our own reader, because JSON.parse drops a repeated name silently and often can't say where it failed.
@@ -145,11 +146,15 @@ export function mergeFiles(files: FileText[]): { rules: any; scenarios: (Scenari
   const problem = (path: string, message: string, place = path) => problems.push({ path: [path], place, message });
   /** A file that the ruleset goes without. Words it may define are then not called unknown. */
   const lose = (path: string, message: string, place = path) => { problem(path, message, place); unread.push(path); };
-  const contentOf = ({ path, text }: FileText): { value: unknown } | null => {
-    const parsed = parseText(text);
-    if ("value" in parsed) return parsed;
+  const contentOf = ({ path, text, problem: unreadable }: FileText): { value: unknown } | null => {
     // A scenario isn't part of the ruleset, so the game can do without it.
-    (path.startsWith("scenarios/") ? problem : lose)(path, parsed.problem, `${path}, line ${parsed.line}`);
+    const without = path.startsWith("scenarios/") ? problem : lose;
+    if (unreadable !== undefined) without(path, unreadable);
+    else {
+      const parsed = parseText(text);
+      if ("value" in parsed) return parsed;
+      without(path, parsed.problem, `${path}, line ${parsed.line}`);
+    }
     return null;
   };
 
@@ -158,7 +163,8 @@ export function mergeFiles(files: FileText[]): { rules: any; scenarios: (Scenari
   if (!rulesFile) lose("rules.json", "this file is missing");
   else {
     const read = contentOf(rulesFile);
-    if (read && isObject(read.value)) rules = read.value;
+    // "$schema" is about the file, not the game.
+    if (read && isObject(read.value)) rules = Object.fromEntries(Object.entries(read.value).filter(([key]) => key !== "$schema"));
     else if (read) lose("rules.json", "this file must hold { … }");
   }
 

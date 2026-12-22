@@ -69,12 +69,16 @@ function ObjectFields({ schema, value, path, ctx }: { schema: Schema; value: unk
   const obj = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const required = new Set(schema.required ?? []);
   const known = Object.keys(schema.properties ?? {});
-  const unknownKeys = ctx.partial && path.length === 0 ? [] : Object.keys(obj).filter((k) => !known.includes(k));
+  const extraKeys = Object.keys(obj).filter((k) => !known.includes(k));
+  // Beside its own fields, an object may hold names of the writer's choosing (cards, decks…), all of one shape.
+  const named = typeof schema.additionalProperties === "object" ? schema.additionalProperties : null;
+  const unknownKeys = named || (ctx.partial && path.length === 0) ? [] : extraKeys;
   return (
     <>
       {Object.entries(schema.properties ?? {}).map(([key, sub]) => (
         <Field key={key} name={key} schema={sub} value={obj[key]} path={[...path, key]} required={required.has(key)} ctx={ctx} />
       ))}
+      {named && extraKeys.map((k) => <Field key={k} name={k} schema={named} value={obj[k]} path={[...path, k]} required ctx={ctx} />)}
       {unknownKeys.map((k) => (
         <div className="field" key={k}>
           <div className="flabel">{k}<span className="fdesc">not part of this family's schema</span></div>

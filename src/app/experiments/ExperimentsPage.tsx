@@ -327,7 +327,7 @@ function parseList(text: string): unknown[] {
 }
 
 function AxesEditor({ family, axes, baseRules, errors, onChange }: { family: string; axes: Axis[]; baseRules: unknown; errors: Map<string, string[]>; onChange: (a: Axis[]) => void }) {
-  const knobs = useMemo(() => (baseRules ? knobsOf(jsonSchemaOf(family), baseRules) : []), [family, baseRules]);
+  const knobs = useMemo(() => (baseRules ? knobsOf(jsonSchemaOf(family, baseRules), baseRules) : []), [family, baseRules]);
   const knobByKey = useMemo(() => new Map(knobs.map((k) => [pathKey(k.path), k])), [knobs]);
   const setAxis = (i: number, a: Axis | null) => onChange(a ? axes.map((x, j) => (j === i ? a : x)) : axes.filter((_, j) => j !== i));
   const uniqueName = (n: string) => { let name = n, k = 2; while (axes.some((a) => a.name === name)) name = `${n}${k++}`; return name; };

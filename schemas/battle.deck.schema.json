@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "For editors: the schema this file follows",
+      "type": "string"
+    },
+    "note": {
+      "description": "Anything you want to remember; the game ignores it",
+      "type": "string"
+    },
+    "cards": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "description": "Card name → how many"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The deck's name"
+    }
+  },
+  "required": [
+    "cards",
+    "name"
+  ],
+  "additionalProperties": false,
+  "$defs": {}
+}

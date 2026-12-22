@@ -12,6 +12,12 @@ export interface Family<R = any> {
   description: string;
   /** Validates a ruleset and fills in defaults. Source of truth for types, ranges and docs. */
   schema: z.ZodType<R>;
+  /**
+   * JSON Schemas for editors and forms, one per kind of file ("rules", …), for a family that
+   * keeps a ruleset in several files or whose `schema` `z.toJSONSchema` can't describe. With a
+   * ruleset, its own words are the choices.
+   */
+  jsonSchemas?(rules?: unknown): Record<string, object>;
   presets: Record<string, R>;
   /** Build a game from a ruleset that has already passed `schema`. */
   create(rules: R): AnyGame;

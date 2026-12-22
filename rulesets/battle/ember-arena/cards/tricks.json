@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../../schemas/battle.cards.schema.json",
   "Smoke Screen": {
     "type": "trick", "cost": { "energy": 1 }, "defence": 3,
     "do": [{ "give": { "power": -2 }, "to": { "target": { "attacking": true } }, "until": "endOfTurn" }]

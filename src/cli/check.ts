@@ -8,15 +8,18 @@
 import { statSync } from "node:fs";
 import { inspect } from "../games/battle/inspect.js";
 import { readFolder } from "../node/rulesets.js";
-import { parseArgs } from "./args.js";
+import { orStop, parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), { rules: "", games: "200", cards: "0" });
 if (!args.rules) throw new Error("Pass --rules <a game's folder, or its name in rulesets/battle>");
 const games = Number(args.games);
 if (!Number.isInteger(games) || games < 0) throw new Error(`--games needs a number, not "${args.games}"`);
-const places = [args.rules, `rulesets/battle/${args.rules}`];
-const dir = places.find((d) => statSync(d, { throwIfNoEntry: false })?.isDirectory());
-if (!dir) throw new Error(`No folder ${places.join(" or ")}`);
+const dir = orStop(() => {
+  const places = [args.rules, `rulesets/battle/${args.rules}`];
+  const found = places.find((d) => statSync(d, { throwIfNoEntry: false })?.isDirectory());
+  if (!found) throw new Error(`No folder ${places.join(" or ")}`);
+  return found;
+});
 
 const { ok, lines } = inspect(readFolder(dir), { games, cards: args.cards === "1" });
 console.log(lines.join("\n"));

@@ -1,5 +1,6 @@
 import type { AnyGame } from "../core/game.js";
 import type { Family } from "./family.js";
+import { battleFamily } from "./battle/family.js";
 import { chesslikeFamily } from "./chesslike/family.js";
 import { duelFamily } from "./duel/family.js";
 import { linesFamily } from "./lines/family.js";
@@ -13,6 +14,7 @@ export const FAMILIES: Record<string, Family> = {
   [raceFamily.id]: raceFamily,
   [tricksFamily.id]: tricksFamily,
   [duelFamily.id]: duelFamily,
+  [battleFamily.id]: battleFamily,
 };
 
 export function getFamily(id: string): Family {

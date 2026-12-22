@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../schemas/battle.rules.schema.json",
   "format": 1,
   "name": "Ember Arena",
   "note": "A small example: attack one fighter at a time, defend with cards from your hand.",

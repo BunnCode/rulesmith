@@ -4,19 +4,19 @@
  *   npm run sim -- --rules mini6 --a ab2 --b ab2 --games 40
  *   npm run sim -- --rules chess --a ab1 --b random --games 10 --show 1
  *   npm run sim -- --family chesslike --rules my-variant.json
+ *   npm run sim -- --family battle --rules path/to/my-game --a random --b random
  */
-import { readFileSync } from "node:fs";
 import { agentFromSpec } from "../agents/agents.js";
-import { getFamily, resolveRules } from "../games/registry.js";
+import { getFamily } from "../games/registry.js";
+import { loadRules } from "../node/rulesets.js";
 import { pairSeats, playGame, playMatch } from "../sim/runner.js";
 import { selfPlayMetrics, skillScore } from "../analysis/metrics.js";
-import { parseArgs } from "./args.js";
+import { orStop, parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), {
   family: "chesslike", rules: "mini6", a: "ab2", b: "ab2", games: "20", seed: "1", show: "0",
 });
-const rules = resolveRules(args.family,
-  args.rules.endsWith(".json") ? JSON.parse(readFileSync(args.rules, "utf8")) : args.rules);
+const rules = orStop(() => loadRules(args.family, args.rules));
 const game = getFamily(args.family).create(rules);
 const a = agentFromSpec(args.a), b = agentFromSpec(args.b);
 

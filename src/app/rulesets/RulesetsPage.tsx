@@ -106,6 +106,7 @@ function Editor({ family, name, onSaved, lib }: { family: string; name: string; 
 
   const v = useMemo(() => (draft === undefined ? null : validateRules(family, draft)), [family, draft]);
   const errors = useMemo(() => issuesByPath(v?.issues ?? []), [v]);
+  const schema = useMemo(() => jsonSchemaOf(family, draft), [family, draft]);
   const start = useMemo(() => {
     if (!v?.game) return null;
     try { return { ...sampleStart(v.game), error: null }; } catch (e) { return { state: null, chancePlies: 0, error: (e as Error).message }; }
@@ -250,7 +251,7 @@ function Editor({ family, name, onSaved, lib }: { family: string; name: string; 
 
       <Card title="Edit" right={<Tabs value={tab} onChange={switchTab} options={[{ id: "form", label: "Form" }, { id: "json", label: "JSON" }]} />}>
         {tab === "form"
-          ? <SchemaForm schema={jsonSchemaOf(family)} value={draft} onChange={setDraft} errors={errors}
+          ? <SchemaForm schema={schema} value={draft} onChange={setDraft} errors={errors}
               extra={(path, val) => family === "chesslike" && path.length === 2 && path[0] === "pieces" && val && typeof val === "object" && typeof (val as { betza?: unknown }).betza === "string" && pieces
                 ? <div style={{ maxWidth: 220 }}><PiecePreview symbol={String(path[1])} name={String((val as { name?: unknown }).name ?? "")} betza={(val as { betza: string }).betza} width={pieces.width} height={pieces.height} /></div>
                 : null} />

@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../../schemas/battle.deck.schema.json",
   "name": "Quick Sparks",
   "cards": {
     "Cinder Pup": 3,

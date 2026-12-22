@@ -58,7 +58,8 @@ it.each<[string, Record<string, string | null>, string[]]>([
 
 it("never takes a file's $schema or note for a card or a deck", () => {
   const top = '"$schema": "x", "note": "y"';
-  const files = readFolder(EMBER).map((f) => (f.path === "rules.json" || f.path.startsWith("scenarios/") ? f : { ...f, text: f.text.replace("{", `{ ${top},`) }));
+  const own = /\n  "\$schema": .*,/;                                        // the file's own line makes way
+  const files = readFolder(EMBER).map((f) => (f.path === "rules.json" || f.path.startsWith("scenarios/") ? f : { ...f, text: f.text.replace(own, "").replace("{", `{ ${top},`) }));
   const m = mergeFiles(files), plain = mergeFiles(readFolder(EMBER));
   expect(m.problems).toEqual([]);
   expect(Object.keys(m.rules.cards)).toEqual(Object.keys(plain.rules.cards));

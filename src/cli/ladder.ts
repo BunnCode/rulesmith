@@ -5,21 +5,20 @@
  *   npm run ladder -- --rules mini6 --agents random,greedy,ab1,ab2,ab3 --games 40
  *   npm run ladder -- --family chesslike --rules my-variant.json --agents ab1,ab2,ab3 --games 100
  */
-import { readFileSync } from "node:fs";
 import { agentFromSpec } from "../agents/agents.js";
 import { analyzeLadder, roundRobinPairs } from "../analysis/ladder.js";
 import { deriveSeed, makeRng } from "../core/rng.js";
 import { SEED_OFFSETS } from "../experiments/driver.js";
-import { getFamily, resolveRules } from "../games/registry.js";
+import { getFamily } from "../games/registry.js";
+import { loadRules } from "../node/rulesets.js";
 import { pairSeats } from "../sim/runner.js";
 import { runJobs, type Job } from "../node/pool.js";
-import { parseArgs } from "./args.js";
+import { orStop, parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), {
   family: "chesslike", rules: "mini6", agents: "random,greedy,ab1,ab2,ab3", games: "40", seed: "1000", threads: "",
 });
-const rules = resolveRules(args.family,
-  args.rules.endsWith(".json") ? JSON.parse(readFileSync(args.rules, "utf8")) : args.rules);
+const rules = orStop(() => loadRules(args.family, args.rules));
 const agents = args.agents.split(",").map((s) => s.trim());
 agents.forEach(agentFromSpec); // validate specs early
 const games = Number(args.games), seed = Number(args.seed);

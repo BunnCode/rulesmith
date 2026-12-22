@@ -10,15 +10,15 @@
  * default random) chooses under one, the same moves are made under the other, and the game
  * differs at the first ply where who acts, the result or the legal moves differ. Both ways.
  */
-import { readFileSync } from "node:fs";
 import { probeActivation, summarizeActivation, type ActivationSummary } from "../analysis/activation.js";
 import { mergePatch } from "../experiments/experiment.js";
 import { resolveRules } from "../games/registry.js";
-import { parseArgs } from "./args.js";
+import { loadRules } from "../node/rulesets.js";
+import { orStop, parseArgs } from "./args.js";
 
 const args = parseArgs(process.argv.slice(2), { family: "", rules: "", b: "", set: "", agent: "random", games: "200", seed: "1" });
 if (!args.family || !args.rules || (!args.b && !args.set)) throw new Error("Pass --family, --rules (A) and --b or --set (B)");
-const load = (x: string) => resolveRules(args.family, x.endsWith(".json") ? JSON.parse(readFileSync(x, "utf8")) : x);
+const load = (x: string) => orStop(() => loadRules(args.family, x));
 const A = load(args.rules);
 const B = args.b ? load(args.b) : resolveRules(args.family, mergePatch(A, JSON.parse(args.set)) as object);
 const opts = { games: Number(args.games), agent: args.agent, seed: Number(args.seed) };

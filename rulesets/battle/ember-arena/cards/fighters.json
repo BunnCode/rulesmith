@@ -1,4 +1,5 @@
 {
+  "$schema": "../../../../schemas/battle.cards.schema.json",
   "Cinder Pup": {
     "type": "fighter", "cost": { "energy": 1 }, "power": 2, "health": 1
   },

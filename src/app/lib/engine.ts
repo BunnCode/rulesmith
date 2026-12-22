@@ -14,8 +14,13 @@ import { moveTextCollisions } from "../../sim/replay.js";
 
 const jsonSchemas = new Map<string, any>();
 
-/** The family's ruleset schema as JSON Schema (input form: fields with defaults are optional). */
-export function jsonSchemaOf(family: string): any {
+/**
+ * The family's ruleset schema as JSON Schema (input form: fields with defaults are optional).
+ * A family with `jsonSchemas` offers the words of `rules` as choices.
+ */
+export function jsonSchemaOf(family: string, rules?: unknown): any {
+  const own = getFamily(family).jsonSchemas;
+  if (own) return own(rules).rules;
   if (!jsonSchemas.has(family)) jsonSchemas.set(family, z.toJSONSchema(getFamily(family).schema, { io: "input", unrepresentable: "any" }));
   return jsonSchemas.get(family);
 }

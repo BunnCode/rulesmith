@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
-import { gather, labelKeys, mistakesIn, nearest, report, unknownWord, type Definition, type Label, type Mistake } from "./mistakes.js";
+import { gather, labelKeys, mistakesIn, nearest, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
 
 /**
  * `battle`: two-player card battles whose rules, cards and decks are data.
@@ -323,6 +323,9 @@ const scenarioSchema = (w: Words) => {
 /** A small test of a game's rules. Its file holds one or a list. */
 export interface Scenario extends Omit<z.output<ReturnType<typeof scenarioSchema>>, "$schema"> {}
 
+/** Everything wrong with a scenario for this game. */
+export const scenarioMistakes = (rules: BattleRules, scenario: unknown): Mistake[] => mistakesIn(scenarioSchema(wordsOf(rules)), scenario);
+
 // ---------------------------------------------------------------------------------------------
 // The whole ruleset
 
@@ -363,6 +366,20 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
   for (const name of w.phases) {
     const n = list(r.turn).filter((p) => obj(p).phase === name).length;
     if (n > 1) out.push({ path: ["turn"], message: `${n} phases are called "${name}"; moves and scenarios go by the name, so each needs its own` });
+  }
+  // A number's name means this card's number. The rules of the game stand on no card.
+  const conditions: [Path, any][] = [
+    ...list(r.loses).map((c, i): [Path, any] => [["loses", i], c]),
+    ...list(r.gameRules).map((rule, i): [Path, any] => [["gameRules", i, "while"], obj(rule).while]),
+  ];
+  for (const [path, condition] of conditions) {
+    const you = obj(obj(condition).you);
+    for (const what of keysOf(you)) {
+      const names = [you[what], ...Object.values(obj(you[what]))].filter((v) => w.numbers.includes(v));
+      for (const name of new Set(names)) {
+        out.push({ path: [...path, "you", what], message: `there is no card here that could have a number "${name}"` });
+      }
+    }
   }
   return out;
 }

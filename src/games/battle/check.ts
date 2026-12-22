@@ -1,4 +1,4 @@
-import { BattleSchema, type BattleRules } from "./format.js";
+import { BattleSchema, scenarioMistakes, type BattleRules } from "./format.js";
 import { inPlaces, type Mistake, type Path } from "./mistakes.js";
 
 export { nearest } from "./mistakes.js";
@@ -72,6 +72,14 @@ export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRule
   });
   const battle = parsed.success && !unread.length && !origin?.lost?.length ? parsed.data : null;
   return { battle, problems, warnings: battle ? warningsOf(battle, origin) : [] };
+}
+
+/** Everything wrong with a scenario for this game, before it is played. */
+export function checkScenario(rules: BattleRules, scenario: unknown): string[] {
+  return scenarioMistakes(rules, scenario).map((m) => {
+    const path = m.word ? holder(m.path) : m.path;
+    return `${path.length ? placeOf(path, scenario) : "scenario"}: ${m.message}`;
+  });
 }
 
 /** What can be played but looks wrong. */

@@ -174,3 +174,12 @@ it("explains the words that stand alone, too", () => {
   expect(alone.map((b) => b.word)).toEqual(["this", "it", "you", "opponent"]);
   expect(BLOCKS.every((b) => b.text.length > 0)).toBe(true);
 });
+it("refuses a card's number where the rules speak of a player and there is no card", () => {
+  const low = { you: { life: { atMost: "power" } } }, give = { power: 1 };
+  expect(problems(mergePatch(ember(), { loses: [low, { you: { energy: "health" } }], gameRules: [{ while: low, give }] })).sort()).toEqual([
+    'gameRules › rule 1 › while › you › life: there is no card here that could have a number "power"',
+    'loses › condition 1 › you › life: there is no card here that could have a number "power"',
+    'loses › condition 2 › you › energy: there is no card here that could have a number "health"',
+  ]);
+  expect(problems(mergePatch(ember(), { cards: { "Ash Guard": { abilities: [{ while: low, give }] } } }))).toEqual([]);      // this card's
+});

@@ -1,5 +1,8 @@
 import { sampleChance } from "../../core/game.js";
 import { deriveSeed, keyedStreams } from "../../core/rng.js";
+import { blocksOf } from "./blocks/block.js";
+import { checkScenario } from "./check.js";
+import { notBuilt } from "./compile.js";
 import { settle, type BattleGame } from "./engine.js";
 import type { Scenario } from "./format.js";
 import { refText } from "./moves.js";
@@ -23,6 +26,8 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
   s.active = (s.turn - 1) % 2 as Player;
   s.phase = b.phases.findIndex((phase) => (start.phase === undefined ? phase.act : phase.name === start.phase));
   if (s.phase < 0) throw new Error(`unknown phase "${start.phase}"`);
+  // The game would move on at once, and what the phase does as it starts would be left out.
+  if (!b.phases[s.phase].act) throw new Error(`a scenario can't start in phase "${start.phase}", because nobody can act there`);
   for (const [seat, p] of SEATS) {
     const side = s.sides[p];
     for (const [key, value] of Object.entries<any>(start[seat] ?? {})) {
@@ -39,7 +44,9 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
       } else if (key === "table") {
         for (const item of value) {
           const { card, ready = true, damage = 0, new: fresh = false } = typeof item === "string" ? { card: item } : item;
-          const ref = newCard(s, p, defOf(card), EVERYONE);
+          const ref = newCard(s, p, defOf(card), EVERYONE), { keywords = [], abilities = [] } = game.rules.cards[card];
+          // Better refused than silently without them.
+          if (keywords.length || abilities.length) throw notBuilt(keywords[0] ?? blocksOf("ability").find((a) => a.word in abilities[0])!.word);
           putOnTable(s, p, ref);
           change(s, ref, { ready, damage, arrived: fresh ? s.turn : 0 });
         }
@@ -52,45 +59,47 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
 
 /** Plays a scenario and says what went wrong; [] if it passed. */
 export function runScenario(game: BattleGame, scenario: Scenario): string[] {
-  let s: BState;
+  const wrong = checkScenario(game.rules, scenario);
+  if (wrong.length) return wrong;
+  let where = "start";
   try {
-    s = startPosition(game, scenario.start);
-  } catch (e) {
-    return [`start: ${(e as Error).message}`];
-  }
-  const chance = keyedStreams(deriveSeed(1, 0));
-  const texts = () => game.legalMoves(s).map((m) => game.moveToString(s, m));
-  const play = (at: number) => { s = game.applyMove(s, game.legalMoves(s)[at]); };
-  const roll = () => { s = game.applyMove(s, sampleChance(game, s, chance(game.chanceKey!(s)))); };
-  /** Lets the others go on: the place of `pass` or `done` among the moves, or -1. */
-  const giveWay = (legal: string[]) => legal.findIndex((t) => t === "pass" || t === "done");
-  const choices = (legal: string[]) => (s.outcome ? `the game is over (${s.outcome.reason})` : `legal: ${legal.join(", ")}`);
+    let s = startPosition(game, scenario.start);
+    const chance = keyedStreams(deriveSeed(1, 0));
+    const texts = () => game.legalMoves(s).map((m) => game.moveToString(s, m));
+    const play = (at: number) => { s = game.applyMove(s, game.legalMoves(s)[at]); };
+    const roll = () => { s = game.applyMove(s, sampleChance(game, s, chance(game.chanceKey!(s)))); };
+    /** Lets the others go on: the place of `pass` or `done` among the moves, or -1. */
+    const giveWay = (legal: string[]) => legal.findIndex((t) => t === "pass" || t === "done");
+    const choices = (legal: string[]) => (s.outcome ? `the game is over (${s.outcome.reason})` : `legal: ${legal.join(", ")}`);
 
-  for (let i = 0; i < scenario.moves.length;) {
-    const text = scenario.moves[i], legal = texts(), at = legal.indexOf(text);
-    if (at >= 0) {
-      play(at);
-      i++;
-    } else if (game.actor(s) === "chance") roll();
-    else if (giveWay(legal) >= 0) play(giveWay(legal));
-    else return [`move ${i + 1}: "${text}" isn't legal; ${choices(legal)}`];
-  }
-
-  while (game.actor(s) === "chance") roll();
-  const legal = texts(), wrong: string[] = [];
-  for (const text of scenario.legal ?? []) if (!legal.includes(text)) wrong.push(`legal: "${text}" isn't legal; ${choices(legal)}`);
-  for (const text of scenario.notLegal ?? []) if (legal.includes(text)) wrong.push(`notLegal: "${text}" is legal`);
-
-  // What is under way comes to its end before the result is looked at.
-  for (;;) {
-    if (game.actor(s) === "chance") roll();
-    else {
-      const at = giveWay(texts());
-      if (at < 0) break;
-      play(at);
+    for (let i = 0; i < scenario.moves.length;) {
+      const text = scenario.moves[i], legal = texts(), at = legal.indexOf(text);
+      if (at >= 0) {
+        where = `move ${++i} ("${text}")`;
+        play(at);
+      } else if (game.actor(s) === "chance") roll();
+      else if (giveWay(legal) >= 0) play(giveWay(legal));
+      else return [`move ${i + 1}: "${text}" isn't legal; ${choices(legal)}`];
     }
+
+    while (game.actor(s) === "chance") roll();
+    const legal = texts();
+    for (const text of scenario.legal ?? []) if (!legal.includes(text)) wrong.push(`legal: "${text}" isn't legal; ${choices(legal)}`);
+    for (const text of scenario.notLegal ?? []) if (legal.includes(text)) wrong.push(`notLegal: "${text}" is legal`);
+
+    // What is under way comes to its end before the result is looked at.
+    for (;;) {
+      if (game.actor(s) === "chance") roll();
+      else {
+        const at = giveWay(texts());
+        if (at < 0) break;
+        play(at);
+      }
+    }
+    return [...wrong, ...differences(game, s, scenario.expect ?? {})];
+  } catch (e) {
+    return [...wrong, `${where}: ${(e as Error).message}`];                      // that move, or what followed from it
   }
-  return [...wrong, ...differences(game, s, scenario.expect ?? {})];
 }
 
 function differences(game: BattleGame, s: BState, expected: any): string[] {
@@ -107,9 +116,7 @@ function differences(game: BattleGame, s: BState, expected: any): string[] {
         const names = namesIn(b, s, p, key as Zone);
         if (Array.isArray(want)) compare(`${seat} ${key}`, list(want), list(names));
         else compare(`${seat} ${key}`, want, names.length);
-      } else if (key === "life") compare(`${seat} life`, want, life);
-      else if (Object.hasOwn(resources, key)) compare(`${seat} ${key}`, want, resources[key]);
-      else out.push(`${seat}: unknown field "${key}"`);
+      } else compare(`${seat} ${key}`, want, key === "life" ? life : resources[key]);
     }
   }
   for (const [name, wants] of Object.entries<any>(expected.cards ?? {})) {

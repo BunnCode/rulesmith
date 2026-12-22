@@ -95,8 +95,8 @@ it("readies only the cards that the rules say", () => {
     { name: "P1's turn", start, moves: ["end turn", "end turn"], expect: ready(true, true) },
   ]);
   const old = createBattle(withRules({ turn: [{ phase: "start", do: [{ ready: { each: { of: "you", here: "since your turn began", power: { atLeast: "health" }, note: "x" } }, note: "x" }] }, ...ember().turn.slice(1)] }));
-  const table = ["Ash Guard", "Smoulder Giant"].map((card) => ({ card, ready: false }));
-  expect(runScenario(old, { name: "x", start: { opponent: { table } }, moves: ["end turn"], expect: { cards: { "P2 Ash Guard": { ready: false }, "P2 Smoulder Giant": { ready: true } } } })).toEqual([]);
+  const table = ["Ash Guard", "Cinder Pup"].map((card) => ({ card, ready: false }));
+  expect(runScenario(old, { name: "x", start: { opponent: { table } }, moves: ["end turn"], expect: { cards: { "P2 Ash Guard": { ready: false }, "P2 Cinder Pup": { ready: true } } } })).toEqual([]);
 });
 it("sets up positions, and says everything that isn't as expected", () => {
   const start = {
@@ -125,10 +125,43 @@ it("sets up positions, and says everything that isn't as expected", () => {
     "winner: expected you, got none yet",
     "ending: expected life, got none yet",
   ]);
-  expect(runScenario(game, { name: "x", start: { you: { hand: ["Fire Drat"] } }, moves: [] })).toEqual(['start: unknown card "Fire Drat"']);
-  expect(runScenario(game, { name: "x", start: { you: { hnad: [] } }, moves: [] })).toEqual(['start: unknown field "hnad"']);
   expect(runScenario(game, { name: "x", start: { you: { life: 0 } }, moves: ["end turn"] })).toEqual(['move 1: "end turn" isn\'t legal; the game is over (life)']);
 });
 it("lets the moves of a scenario decide a draw", () => expectScenarios(game.rules, [
   { name: "drawn", moves: ["end turn", "P2 draws Warm Hearth"], expect: { opponent: { hand: ["Warm Hearth"], deck: 29 } } },
 ]));
+
+const pup = (more: object) => ({ start: { you: { table: [{ card: "Cinder Pup", ...more }] } } });
+it.each<[string, object]>([
+  ['scenario: unknown field "expct". Did you mean "expect"?', { expct: {} }],
+  ['scenario: unknown field "notLegl". Did you mean "notLegal"?', { notLegl: ["end turn"] }],
+  ['scenario: needs "moves"', { moves: undefined }],
+  ['start: unknown field "oponent". Did you mean "opponent"?', { start: { oponent: { life: 3 } } }],
+  ['start: unknown field "trun". Did you mean "turn"?', { start: { trun: 3 } }],
+  ['start: unknown phase "mian". Did you mean "main"?', { start: { phase: "mian" } }],
+  ['start › you: unknown field "hnad". Did you mean "hand"?', { start: { you: { hnad: [] } } }],
+  ['start › you: unknown card "Fire Drat". Did you mean "Fire Dart"?', { start: { you: { hand: ["Fire Drat"] } } }],
+  ["start › you › hand: Invalid input: expected array, received number", { start: { you: { hand: 3 } } }],
+  ['start › you › table 1: unknown field "redy". Did you mean "ready"?', pup({ redy: false })],
+  ['start › you › table 1: unknown field "counters"', pup({ counters: 1 })],
+  ['start › you › table 1: unknown field "faceDown"', pup({ faceDown: true })],
+  ['expect: unknown field "oponent". Did you mean "opponent"?', { expect: { oponent: { life: 3 } } }],
+  ['expect: unknown field "winer". Did you mean "winner"?', { expect: { winer: "you" } }],
+  ['expect › cards › Ash Guard: unknown field "powr". Did you mean "power"?', { expect: { cards: { "Ash Guard": { powr: 0 } } } }],
+])("a scenario reports its own mistake: %s", (message, scenario) => {
+  expect(runScenario(game, { name: "x", moves: [], ...scenario } as any)).toEqual([message]);
+});
+it("starts only in a phase where the player can act", () => {
+  expect(runScenario(game, { name: "x", start: { phase: "start" }, moves: [] })).toEqual(['start: a scenario can\'t start in phase "start", because nobody can act there']);
+  expect(runScenario(phases(), { name: "x", start: { phase: "second main" }, moves: [], legal: ["end turn"] })).toEqual([]);
+});
+it("says which move reached something that can't be played yet", () => {
+  const lifeline = createBattle(withRules({ turn: [{ phase: "start", do: [{ draw: 1 }, { gainLife: 1 }] }, ...ember().turn.slice(1)] }));
+  expect(runScenario(lifeline, { name: "x", moves: ["end turn", "end turn"] })).toEqual(['move 1 ("end turn"): battle: the engine can\'t play "gainLife" yet']);
+});
+it("refuses cards in play whose abilities would do nothing", () => {                // until they are built
+  const table = (card: string) => runScenario(game, { name: "x", start: { you: { table: ["Cinder Pup", card] } }, moves: [] });
+  expect(table("Torch Bearer")).toEqual(['start: battle: the engine can\'t play "always" yet']);
+  expect(table("Spark Runner")).toEqual(['start: battle: the engine can\'t play "swift" yet']);
+  expect(table("Ash Guard")).toEqual([]);
+});

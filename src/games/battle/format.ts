@@ -360,6 +360,10 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
     if (!phases.some((p) => p.act)) out.push({ path: ["turn"], message: 'no phase has "act": true, so nobody could ever do anything' });
     if (!phases.some((p) => p.combat)) out.push({ path: ["combat"], message: 'no phase has "combat": "any time", so nobody could ever attack' });
   }
+  for (const name of w.phases) {
+    const n = list(r.turn).filter((p) => obj(p).phase === name).length;
+    if (n > 1) out.push({ path: ["turn"], message: `${n} phases are called "${name}"; moves and scenarios go by the name, so each needs its own` });
+  }
   return out;
 }
 

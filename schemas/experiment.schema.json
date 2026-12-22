@@ -145,9 +145,9 @@
         },
         "games": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": 0,
           "maximum": 50000,
-          "description": "Games per variant and strength (the first batch, if adaptive)"
+          "description": "Games per variant and strength (the first batch, if adaptive). 0 = no self-play of the ruleset's own seats (allowed with a meta stage, whose games are self-play at these strengths)"
         },
         "adaptive": {
           "description": "Keep playing until the key CI is narrow enough or maxGames is reached",
@@ -260,6 +260,36 @@
       },
       "additionalProperties": false
     },
+    "meta": {
+      "description": "Matchups at every self-play strength: the matchup matrix with its Nash equilibrium (the meta), entry ratings, card impact, and ban tests through variants",
+      "type": "object",
+      "properties": {
+        "entries": {
+          "description": "The decks (or other per-seat choices) in the meta. Default: every one the ruleset has",
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "games": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 50000,
+          "description": "Games per pair of entries and strength: half with each one seated first, both seatings of a pair on one seed (duplicates; odd numbers round up)"
+        },
+        "mirrors": {
+          "default": false,
+          "description": "Also play each entry against itself (its own seat balance). The matchup matrix doesn't need these games",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "games"
+      ],
+      "additionalProperties": false
+    },
     "baseline": {
       "description": "The variant others are compared with: axis name -> value label (default: each axis's first value)",
       "type": "object",
@@ -322,6 +352,12 @@
           "type": "integer",
           "minimum": 3,
           "maximum": 10000
+        },
+        "metaGames": {
+          "description": "Games per pair in a meta confirmation (default 2 × meta.games)",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 50000
         }
       },
       "additionalProperties": false

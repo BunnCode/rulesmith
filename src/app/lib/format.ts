@@ -25,7 +25,8 @@ export function duration(sec: number): string {
 export const shortName = (s: string, n = 44) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 export const KIND_LABEL: Record<string, string> = {
-  self: "self-play", skill: "skill", ladder: "ladder", luck: "luck", confirm: "confirm", "confirm-skill": "confirm skill", "confirm-luck": "confirm luck",
+  self: "self-play", skill: "skill", ladder: "ladder", luck: "luck", meta: "meta", confirm: "confirm", "confirm-skill": "confirm skill",
+  "confirm-luck": "confirm luck", "confirm-meta": "confirm meta",
 };
 
 /** "first player" / "second player" for two players, P1…Pn otherwise; undefined for chance (-1). */
@@ -33,6 +34,12 @@ export function seatName(p: number, n: number): string | undefined {
   if (p < 0) return undefined;
   if (n > 2) return `P${p + 1}`;
   return ["first player", "second player"][p] ?? `player ${p + 1}`;
+}
+
+/** Players of a game: the agents, and for meta games each seat's entry (deck). */
+export function playersText(agents: string[], lineup?: string[], sep = " vs "): string {
+  if (!lineup) return agents.join(sep);
+  return agents.every((a) => a === agents[0]) ? `${lineup.join(sep)} · ${agents[0]}` : lineup.map((e, p) => `${e} (${agents[p]})`).join(sep);
 }
 
 export const resultText = (winner: number | null, n: number) => (winner === null ? "draw" : `${seatName(winner, n)} wins`);

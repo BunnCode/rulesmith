@@ -34,6 +34,13 @@ export const BriefSchema = z.strictObject({
       }
     }
   }),
+  /** Bands for the meta stage (experiments with `meta`). */
+  meta: z.strictObject({
+    matchup: BandSchema.optional()
+      .describe("Every matchup: each entry's score against each other one. Both sides are held to the band, so the favoured side is tested against min(max, 1 − min); flag default LOPSIDED-MATCHUP"),
+    deck: BandSchema.optional()
+      .describe("Each entry's mean score against the field (every other entry, equally weighted); flags default OVERPOWERED-DECK / UNDERPOWERED-DECK"),
+  }).optional().describe("Meta stage bands (decks, factions…). An entry that beats every other one is always flagged (DOMINANT-DECK)"),
 });
 export type Brief = z.output<typeof BriefSchema>;
 export type Band = z.output<typeof BandSchema>;
@@ -52,6 +59,10 @@ export const DEFAULT_BRIEF: Brief = {
     branchingMean: { min: 6, flag: "CRAMPED" },
     mopUpFraction: { max: 0.4, flag: "LONG-MOP-UP" },
     skill: { min: 0.7, flag: "LOW-SKILL-GRADIENT" },
+  },
+  meta: {
+    matchup: { min: 0.3, max: 0.7, flag: "LOPSIDED-MATCHUP" },
+    deck: { min: 0.4, max: 0.6 },
   },
 };
 

@@ -205,3 +205,35 @@ describe("run comparison", () => {
     expect(c.onlyB).toEqual([report.variants[report.variants.length - 1].variant]);
   });
 });
+
+describe("ban-test drafts (Card impact → experiment editor)", () => {
+  it("keep the run's variant, add a ban axis, and expand to two valid variants", async () => {
+    const { banDraft } = await import("../src/app/lib/drafts.js");
+    const run = {
+      name: "duel-meta", description: "", family: "duel", base: "skirmish",
+      axes: [
+        { name: "compensation", values: [{ label: "both", set: {} }, { label: "skipDraw", set: { firstPlayerSkipsDraw: true, secondPlayerExtraCards: 0 } }] },
+        { name: "ban", values: [{ label: "none" }] },
+      ],
+      selfPlay: { agents: ["ismcts100"], games: 0 }, meta: { games: 20 },
+    };
+    const draft = banDraft(run, { compensation: "skipDraw", ban: "none" }, "Banner Captain", "swarm");
+    expect(draft.name).toBe("duel-meta-ban-Banner-Captain");
+    expect(draft.baseline).toEqual({ compensation: "skipDraw", ban: "none", ban_: "none" });
+    const variants = expandVariants(parseExperiment(draft));
+    expect(variants).toHaveLength(2);
+    const [kept, banned] = variants.map((v) => v.rules as { decks: Record<string, Record<string, number>>; firstPlayerSkipsDraw: boolean; secondPlayerExtraCards: number });
+    expect(kept.secondPlayerExtraCards).toBe(0);
+    expect(kept.decks.swarm["Banner Captain"]).toBe(3);
+    expect(banned.decks.swarm["Banner Captain"]).toBeUndefined();
+    expect(banned.decks.midrange["Banner Captain"]).toBe(2); // other decks keep it
+    expect(Object.values(banned.decks.swarm).reduce((a, b) => a + b, 0)).toBe(24);
+  });
+
+  it("add a meta stage when the run had none", async () => {
+    const { banDraft } = await import("../src/app/lib/drafts.js");
+    const draft = banDraft({ name: "x", description: "", family: "duel", base: "skirmish", axes: [], selfPlay: { agents: ["random"], games: 10 } }, {}, "Blast", "aggro");
+    expect(draft.meta).toEqual({ games: 200 });
+    expect(expandVariants(parseExperiment(draft))).toHaveLength(2);
+  });
+});

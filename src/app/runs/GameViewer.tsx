@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GameSummary } from "../../analysis/games.js";
 import { runsApi, type GameDetail, type GameFilters, type LiveGameInfo, type Snapshot } from "../lib/api.js";
-import { cap, KIND_LABEL, pct, resultText, seatName, shortName } from "../lib/format.js";
+import { cap, KIND_LABEL, pct, playersText, resultText, seatName, shortName } from "../lib/format.js";
 import { BoardView } from "../ui/BoardView.js";
 import { plyTicks, svgX } from "../ui/chart.js";
 import { SeatDot } from "../ui/common.js";
@@ -13,8 +13,8 @@ import { SeatDot } from "../ui/common.js";
  * and "now playing" boards from the sweep's live file via /api/live.
  */
 
-type Filters = Required<Pick<GameFilters, "variant" | "kind" | "agent" | "reason" | "result" | "order">>;
-const DEFAULT_FILTERS: Filters = { variant: "", kind: "", agent: "", reason: "", result: "", order: "newest" };
+type Filters = Required<Pick<GameFilters, "variant" | "kind" | "agent" | "entry" | "reason" | "result" | "order">>;
+const DEFAULT_FILTERS: Filters = { variant: "", kind: "", agent: "", entry: "", reason: "", result: "", order: "newest" };
 const LIST_REFRESH_MS = 2000, LIVE_POLL_MS = 500, AUTO_PAUSE_MS = 1500;
 
 export interface ViewerRequest { filters?: GameFilters; open?: number; nonce: number }
@@ -24,9 +24,11 @@ interface Props {
   options: Snapshot["watch"];
   running: boolean;
   request: ViewerRequest | null;
+  /** What a meta entry is ("deck"), for the entry filter. */
+  noun?: string;
 }
 
-export function GameViewer({ run, options, running, request }: Props) {
+export function GameViewer({ run, options, running, request, noun = "deck" }: Props) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem("rx.watch") !== "0");
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [list, setList] = useState<{ total: number; games: GameSummary[] }>({ total: 0, games: [] });
@@ -231,7 +233,7 @@ export function GameViewer({ run, options, running, request }: Props) {
                   <button key={lg.worker} className={`live-tile${follow === lg.worker ? " sel" : ""}`} title={lg.job.variant}
                     onClick={() => { stop(); setAuto(false); setFollow(lg.worker); }}>
                     <BoardView view={view} cell={cell} labels={false} players={lg.job.agents.length} />
-                    <div className="cap">{lg.job.agents.join(" vs ")} · ply {lg.game.ply}</div>
+                    <div className="cap">{playersText(lg.job.agents, lg.job.lineup)} · ply {lg.game.ply}</div>
                     <div className="cap">{lg.job.variant}</div>
                   </button>
                 );
@@ -293,6 +295,11 @@ export function GameViewer({ run, options, running, request }: Props) {
                 options={[["", "all stages"], ...options.kinds.map((k) => [k, KIND_LABEL[k] ?? k] as [string, string])]} />
               <FilterSelect label="Agent" value={filters.agent} onChange={(v) => setFilter("agent", v)}
                 options={[["", "any agent"], ...options.agents.map((a) => [a, a] as [string, string])]} />
+              {!!options.entries?.length && (
+                <FilterSelect label={cap(noun)} value={filters.entry} onChange={(v) => setFilter("entry", v)}
+                  options={[["", `any ${noun}`], ...options.entries.map((e) => [e, e] as [string, string]),
+                    ...(filters.entry.includes("|") ? [[filters.entry, filters.entry.split("|").join(" vs ")] as [string, string]] : [])]} />
+              )}
               <FilterSelect label="Ending" value={filters.reason} onChange={(v) => setFilter("reason", v)}
                 options={[["", "any ending"], ...options.reasons.map((r) => [r, r] as [string, string])]} />
               <FilterSelect label="Result" value={filters.result} onChange={(v) => setFilter("result", v)}
@@ -335,7 +342,7 @@ function GameList({ list, order, variants, current, watched, onPick }: { list: G
             <tr key={g.i} className={`pick${current === g.i ? " sel" : ""}${watched.has(g.i) && current !== g.i ? " watched" : ""}`} onClick={() => onPick(g.i)}>
               <td className="num">{g.i}</td>
               <td title={variants[g.variant] ?? ""}>{shortName(variants[g.variant] ?? String(g.variant), 34)}</td>
-              <td>{KIND_LABEL[g.kind] ?? g.kind}</td><td>{g.agents.join(" vs ")}</td><td>{resultText(g.winner, g.agents.length)}</td>
+              <td>{KIND_LABEL[g.kind] ?? g.kind}</td><td>{playersText(g.agents, g.lineup)}</td><td>{resultText(g.winner, g.agents.length)}</td>
               <td className="num">{g.plies}</td><td>{g.reason}</td>{extra && <td className="num">{String(extra[1](g))}</td>}
             </tr>
           ))}
@@ -353,7 +360,7 @@ function GameInfo({ game, followed, follow, error, run }: { game: GameDetail | n
       <div className="game-info">
         <h3>{followed.job.variant}</h3>
         <div className="muted">Live · worker {followed.worker + 1} · {KIND_LABEL[followed.job.kind] ?? followed.job.kind} · seed {followed.job.seed}</div>
-        {followed.job.agents.map((a, p) => <div className="row" key={p}><SeatDot p={p} /> {seatName(p, n)}: <b>{a}</b></div>)}
+        {followed.job.agents.map((a, p) => <div className="row" key={p}><SeatDot p={p} /> {seatName(p, n)}: <b>{a}</b>{followed.job.lineup && <> with <b>{followed.job.lineup[p]}</b></>}</div>)}
       </div>
     );
   }
@@ -365,7 +372,7 @@ function GameInfo({ game, followed, follow, error, run }: { game: GameDetail | n
     <div className="game-info">
       <h3>{game.variant.name}</h3>
       <div className="muted">Game #{game.i} · {KIND_LABEL[game.kind] ?? game.kind} · seed {game.seed}</div>
-      {game.agents.map((a, p) => <div className="row" key={p}><SeatDot p={p} /> {seatName(p, n)}: <b>{a}</b>{game.winner === p && <> · <b>won</b></>}</div>)}
+      {game.agents.map((a, p) => <div className="row" key={p}><SeatDot p={p} /> {seatName(p, n)}: <b>{a}</b>{game.lineup && <> with <b>{game.lineup[p]}</b></>}{game.winner === p && <> · <b>won</b></>}</div>)}
       <div>{game.winner === null ? "Draw" : "Decided"} by <b>{game.reason}</b> after {game.plies} plies</div>
       {cal.signal === "none"
         ? <div className="muted small">No win-probability signal for this game.</div>
@@ -423,14 +430,17 @@ export function MoveList({ moves, actors, cur, onPick }: { moves: string[]; acto
       if (top < list.scrollTop || top > list.scrollTop + list.clientHeight - li.offsetHeight) list.scrollTop = top - list.clientHeight / 2;
     } else if (!onPick) list.scrollTop = list.scrollHeight;
   }, [cur, moves.length, onPick]);
+  // Columns fit the longest move (long card-game moves), up to a cap; longer ones are cut with a tooltip.
+  const longest = moves.reduce((n, m) => Math.max(n, m.length), 0);
+  const minCol = Math.min(240, Math.max(118, 52 + 7 * longest));
   return (
-    <ol className="moves" aria-label="Moves" ref={ol}>
+    <ol className="moves" aria-label="Moves" ref={ol} style={{ ["--mv-min" as string]: `${minCol}px` }}>
       {moves.map((m, i) => {
         const a = actors?.[i];
         const cls = a === undefined ? "" : a < 0 ? "chance" : `p${a}`;
         return (
-          <li key={i} className={i + 1 === cur ? "cur" : ""} onClick={onPick ? () => onPick(i + 1) : undefined}>
-            <span className="n">{i + 1}.</span>{cls && <span className={`dot ${cls}`} />}{m}
+          <li key={i} className={i + 1 === cur ? "cur" : ""} onClick={onPick ? () => onPick(i + 1) : undefined} title={m}>
+            <span className="n">{i + 1}.</span>{cls && <span className={`dot ${cls}`} />}<span className="mv">{m}</span>
           </li>
         );
       })}

@@ -4,8 +4,10 @@ import { calibrate } from "../analysis/calibration.js";
 import { analyzeSweep, type AnalyzeInput, type RecordKind, type SweepReport, type TaggedRecord } from "../analysis/report.js";
 import type { Brief } from "../analysis/brief.js";
 import { pairSeats, type GameRecord } from "../sim/runner.js";
-import { makeGame } from "../games/registry.js";
-import { baselineIndex, selfPlayAgents, type Experiment, type Variant } from "./experiment.js";
+import { getFamily, makeGame } from "../games/registry.js";
+import {
+  baselineIndex, metaEntries, metaPairGames, metaPairs, metaSeating, selfPlayAgents, type Experiment, type Variant,
+} from "./experiment.js";
 
 /** One game to play. Plain data only, so it can go to a worker thread or Web Worker. */
 export interface Job {
@@ -16,8 +18,11 @@ export interface Job {
   seed: number;
   /** Replicate (luck stage): same chance streams as the seed, fresh player randomness. Default 0. */
   rep?: number;
-  /** Which variant and stage the game belongs to (for live displays; not used to play it). */
-  meta?: { variant: number; kind: RecordKind };
+  /**
+   * Which variant and stage the game belongs to, and for meta games the entry (deck) each
+   * seat plays (for live displays; not used to play it: `rules` already seats the lineup).
+   */
+  meta?: { variant: number; kind: RecordKind; lineup?: string[] };
 }
 
 /**
@@ -33,6 +38,7 @@ export type RunJobs = (jobs: Job[], label: string, onRecord?: (i: number, r: Gam
  */
 export const SEED_OFFSETS = {
   self: 0, skill: 100_000, ladder: 200_000, luck: 400_000, confirm: 500_000, "confirm-skill": 600_000, "confirm-luck": 700_000,
+  meta: 800_000, "confirm-meta": 900_000,
 } as const;
 
 export interface RunOptions {
@@ -90,6 +96,7 @@ export function compactRecord(r: GameRecord): GameRecord {
 
 /** Everything needed to re-analyse a run later. */
 export function analyzeInput(exp: Experiment, variants: Variant[], brief: Brief, records: TaggedRecord[], seed: number): AnalyzeInput {
+  const fam = getFamily(exp.family);
   return {
     variants: variants.map((v) => ({ name: v.name, labels: v.labels })),
     baseline: baselineIndex(exp, variants),
@@ -97,6 +104,9 @@ export function analyzeInput(exp: Experiment, variants: Variant[], brief: Brief,
     skill: exp.skill ? { strong: exp.skill.strong, weak: exp.skill.weak } : undefined,
     ladder: exp.ladder ? { agents: exp.ladder.agents } : undefined,
     brief, alpha: exp.alpha, records, seed,
+    family: exp.family,
+    meta: exp.meta && fam.meta ? { entries: metaEntries(exp, variants), noun: fam.meta.noun } : undefined,
+    lineups: fam.meta ? variants.map((v) => fam.meta!.lineup(v.rules)) : undefined,
   };
 }
 
@@ -118,14 +128,16 @@ export async function runExperiment(
   const job = (v: number, seats: string[], seed: number): Job => ({ family: exp.family, rules: variants[v].rules, agents: seats, seed });
   const shapes = variants.map((v) => seatShape(exp.family, v.rules));
 
-  async function play(label: string, batch: { v: number; kind: RecordKind; job: Job }[]) {
+  async function play(label: string, batch: { v: number; kind: RecordKind; job: Job; lineup?: string[] }[]) {
     if (!batch.length) return;
     opts.onStage?.(label, batch.length);
     const tagged: TaggedRecord[] = new Array(batch.length);
-    const tag = (i: number, r: GameRecord) => (tagged[i] ??= { variant: batch[i].v, kind: batch[i].kind, ...compactRecord(r) });
+    const tag = (i: number, r: GameRecord) => (tagged[i] ??= {
+      variant: batch[i].v, kind: batch[i].kind, ...(batch[i].lineup ? { lineup: batch[i].lineup } : {}), ...compactRecord(r),
+    });
     // (tag first: an optional call `onGame?.(tag())` would skip tagging when there is no listener)
     const report = (i: number, r: GameRecord) => { const t = tag(i, r); opts.onGame?.(t); };
-    const out = await run(batch.map((b) => ({ ...b.job, meta: { variant: b.v, kind: b.kind } })), label, report);
+    const out = await run(batch.map((b) => ({ ...b.job, meta: { variant: b.v, kind: b.kind, ...(b.lineup ? { lineup: b.lineup } : {}) } })), label, report);
     // Runners that don't report games as they finish: tag (and report) them now.
     out.forEach((r, i) => { if (!tagged[i]) report(i, r); });
     records.push(...tagged);
@@ -138,6 +150,26 @@ export async function runExperiment(
     return Array.from({ length: seeds * reps }, (_, g) => ({
       v, kind, job: { ...job(v, selfSeats(shapes[v], agent), opts.seed + SEED_OFFSETS[kind] + Math.floor(g / reps)), rep: g % reps },
     }));
+  };
+  // Meta stage: every pair of entries, self-play at one strength, both seatings of a pair on
+  // one seed. Seeds are shared by every pair, variant and strength (common random numbers).
+  // Scheduled seed by seed (every pair's seed k before any seed k+1), so a live or stopped
+  // run always has an even matrix.
+  const fam = getFamily(exp.family);
+  const entries = metaEntries(exp, variants);
+  const metaJobs = (v: number, agent: string, games: number, kind: "meta" | "confirm-meta") => {
+    const pairs = metaPairs(entries.length, exp.meta!.mirrors);
+    const rounds = Math.max(...pairs.map(([i, j]) => metaPairGames(games, i === j)));
+    const out: { v: number; kind: RecordKind; job: Job; lineup: string[] }[] = [];
+    for (let g = 0; g < rounds; g++) {
+      for (const [i, j] of pairs) {
+        if (g >= metaPairGames(games, i === j)) continue;
+        const { lineup, seedOffset } = metaSeating(entries[i], entries[j], g);
+        const rules = fam.meta!.seat(variants[v].rules, lineup);
+        out.push({ v, kind, lineup, job: { family: exp.family, rules, agents: selfSeats(shapes[v], agent), seed: opts.seed + SEED_OFFSETS[kind] + seedOffset } });
+      }
+    }
+    return out;
   };
 
   // 1. Self-play, adaptive.
@@ -189,6 +221,10 @@ export async function runExperiment(
     const seeds = exp.luck.seeds;
     await play("luck", conds.flatMap(({ v, a }) => luckJobs(v, a, seeds, "luck")));
   }
+  if (exp.meta) {
+    const games = exp.meta.games;
+    await play("meta", conds.flatMap(({ v, a }) => metaJobs(v, a, games, "meta")));
+  }
 
   // 3. Analyse, then confirm.
   let report = analyzeSweep(analyzeInput(exp, variants, brief, records, opts.seed));
@@ -198,8 +234,9 @@ export async function runExperiment(
     const sg = exp.confirm.skillGames ?? 2 * (exp.skill?.games ?? 0);
     const todo = report.pendingConfirmations;
     log(`confirming ${todo.length} condition(s) on fresh seeds`);
-    await play("confirm", todo.flatMap(({ variant: v, key, stage }): { v: number; kind: RecordKind; job: Job }[] => {
+    await play("confirm", todo.flatMap(({ variant: v, key, stage }): { v: number; kind: RecordKind; job: Job; lineup?: string[] }[] => {
       if (stage === "luck") return luckJobs(v, key, exp.confirm.luckSeeds ?? 2 * exp.luck!.seeds, "confirm-luck");
+      if (stage === "meta") return metaJobs(v, key, exp.confirm.metaGames ?? 2 * exp.meta!.games, "confirm-meta");
       if (agents.includes(key)) return selfJobs(v, key, 0, cg, "confirm");
       const s = exp.skill!;
       return Array.from({ length: sg }, (_, g) => {

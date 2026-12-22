@@ -45,6 +45,69 @@
         },
         "additionalProperties": false
       }
+    },
+    "meta": {
+      "description": "Meta stage bands (decks, factions…). An entry that beats every other one is always flagged (DOMINANT-DECK)",
+      "type": "object",
+      "properties": {
+        "matchup": {
+          "description": "Every matchup: each entry's score against each other one. Both sides are held to the band, so the favoured side is tested against min(max, 1 − min); flag default LOPSIDED-MATCHUP",
+          "type": "object",
+          "properties": {
+            "min": {
+              "description": "Lowest acceptable value",
+              "type": "number"
+            },
+            "max": {
+              "description": "Highest acceptable value",
+              "type": "number"
+            },
+            "flag": {
+              "description": "Flag name shown when the metric is outside the band",
+              "type": "string",
+              "pattern": "^[A-Z0-9-]+$"
+            },
+            "tolerance": {
+              "description": "Largest gap between the two strongest self-play strengths that still counts as converged (default: 0.05 for shares, 10% of the value for counts)",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "deck": {
+          "description": "Each entry's mean score against the field (every other entry, equally weighted); flags default OVERPOWERED-DECK / UNDERPOWERED-DECK",
+          "type": "object",
+          "properties": {
+            "min": {
+              "description": "Lowest acceptable value",
+              "type": "number"
+            },
+            "max": {
+              "description": "Highest acceptable value",
+              "type": "number"
+            },
+            "flag": {
+              "description": "Flag name shown when the metric is outside the band",
+              "type": "string",
+              "pattern": "^[A-Z0-9-]+$"
+            },
+            "tolerance": {
+              "description": "Largest gap between the two strongest self-play strengths that still counts as converged (default: 0.05 for shares, 10% of the value for counts)",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [

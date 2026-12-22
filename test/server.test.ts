@@ -45,6 +45,31 @@ async function until<T>(f: () => Promise<T | undefined>, ms: number): Promise<T>
   }
 }
 
+/** The first analysis snapshot of a run (the /api/stream SSE endpoint). */
+async function snapshot(run: string): Promise<any> {
+  const ctl = new AbortController();
+  const r = await fetch(`${app.url}/api/stream?run=${encodeURIComponent(run)}`, { signal: ctl.signal });
+  const reader = r.body!.getReader();
+  const dec = new TextDecoder();
+  let text = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("stream ended without a snapshot");
+      text += dec.decode(value, { stream: true });
+      // Complete events end with a blank line; snapshots are the unnamed ones.
+      for (let k = text.indexOf("\n\n"); k >= 0; k = text.indexOf("\n\n")) {
+        const block = text.slice(0, k).split("\n");
+        text = text.slice(k + 2);
+        const data = block.find((l) => l.startsWith("data: "));
+        if (data && !block.some((l) => l.startsWith("event:"))) return JSON.parse(data.slice(6));
+      }
+    }
+  } finally {
+    ctl.abort();
+  }
+}
+
 const tiny = {
   name: "tiny", description: "two board sizes", family: "lines", base: "line3",
   axes: [{ name: "size", values: [{ label: "3", set: {} }, { label: "4", set: { width: 4, height: 4 } }] }],
@@ -115,6 +140,40 @@ describe("app server: sweeps", () => {
     const saved = JSON.parse(readFileSync(join(root, "results", `${run}.json`), "utf8"));
     expect(saved.status).toBe("done");
     expect(saved.report.variants).toHaveLength(2);
+  }, 70_000);
+
+  it("runs a meta stage: matchup matrix, the deck filter and replays of seated decks", async () => {
+    const meta = {
+      name: "tiny-meta", description: "three decks", family: "duel", base: "skirmish", axes: [],
+      selfPlay: { agents: ["random"], games: 0 }, meta: { entries: ["aggro", "control", "swarm"], games: 4 },
+    };
+    expect((await call("PUT", "/api/experiments/tiny-meta", meta)).status).toBe(200);
+    const started = await call("POST", "/api/sweeps", { experiment: "tiny-meta", confirm: false });
+    expect(started.status).toBe(200);
+    const run: string = started.body.run;
+    const done = await until(async () => {
+      const s = (await call("GET", "/api/sweeps")).body.find((x: any) => x.run === run);
+      return s.state === "running" ? undefined : s;
+    }, 60_000);
+    expect(done.state, done.log.join("\n")).toBe("done");
+
+    const snap = await snapshot(run);
+    expect(snap.run.definition.name).toBe("tiny-meta");
+    expect(snap.watch.entries).toEqual(["aggro", "control", "swarm"]);
+    const c = snap.report.meta.variants[0].conditions[0];
+    expect(c.games).toBe(12);
+    expect(c.pairs).toHaveLength(3);
+    expect(c.matrix[0][0]).toBe(0.5);
+    expect(snap.report.cards.conditions[0].decks.map((d: any) => d.entry)).toEqual(["aggro", "control", "swarm"]);
+
+    const pair = await call("GET", `/api/games?run=${run}&entry=${encodeURIComponent("aggro|control")}`);
+    expect(pair.body.total).toBe(4);
+    for (const g of pair.body.games) expect([...g.lineup].sort()).toEqual(["aggro", "control"]);
+    expect((await call("GET", `/api/games?run=${run}&entry=swarm`)).body.total).toBe(8);
+
+    const g = (await call("GET", `/api/game?run=${run}&i=${pair.body.games[0].i}`)).body;
+    expect(g.lineup).toEqual(pair.body.games[0].lineup);
+    expect(g.views).toHaveLength(g.plies + 1);
   }, 70_000);
 
   it("stops a running sweep and keeps what it played", async () => {

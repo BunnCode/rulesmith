@@ -10,5 +10,9 @@
     "earlyLeaderWins": { "max": 0.8, "flag": "RUNAWAY-LEADER" },
     "comebackRate": { "min": 0.1, "flag": "NO-COMEBACKS", "note": "winner was below 25% calibrated win probability at some point" },
     "skill": { "min": 0.65, "flag": "LOW-SKILL-GRADIENT", "note": "strong agent's mean result against the weak one, both seats" }
+  },
+  "meta": {
+    "matchup": { "min": 0.3, "max": 0.7, "flag": "LOPSIDED-MATCHUP", "note": "each deck's score against each other deck, both seatings; beyond 70/30 the matchup is mostly decided at deck choice" },
+    "deck": { "min": 0.4, "max": 0.6, "note": "each deck's mean score against the field (every other deck equally)" }
   }
 }

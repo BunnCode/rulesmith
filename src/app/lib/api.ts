@@ -51,13 +51,15 @@ export interface Snapshot {
     games: number; gamesPerSec: number; stages: { label: string; games: number; startedAt: string; done: number }[];
     seed: number; provenance?: { commit?: string; dirty?: boolean; node?: string; createdAt?: string };
     axes: { name: string; values: string[] }[]; confirmEnabled: boolean; skillKey: string | null; ladderAgents: string[] | null;
+    /** The experiment as saved with the run (raw JSON), e.g. to draft a follow-up experiment. */
+    definition?: Record<string, unknown>;
   };
   metrics: MetricInfo[];
   report: SweepReport;
   series: Record<string, { n: number; share: number; lo: number; hi: number; draw: number }[]>;
   hist: { binWidth: number; counts: Record<string, number[]> };
-  recent: { i: number; variant: string; kind: string; agents: string[]; winner: number | null; plies: number; reason: string; seed: number }[];
-  watch: null | { variants: string[]; kinds: string[]; agents: string[]; reasons: string[]; orders: Record<string, string>; liveEnabled: boolean };
+  recent: { i: number; variant: string; kind: string; agents: string[]; lineup?: string[]; winner: number | null; plies: number; reason: string; seed: number }[];
+  watch: null | { variants: string[]; kinds: string[]; agents: string[]; reasons: string[]; entries?: string[]; orders: Record<string, string>; liveEnabled: boolean };
   analysisMs: number;
 }
 
@@ -65,18 +67,21 @@ export interface GameDetail extends GameAnalysis {
   i: number;
   variant: { index: number; name: string };
   kind: string; agents: string[]; seed: number; winner: number | null; reason: string; plies: number;
+  /** Meta games: each seat's entry (deck). */
+  lineup?: string[];
   scores: number[] | null; moves: string[]; actors: number[]; branching: (number | null)[]; searchTrace: (number | null)[];
   views: GameView[];
 }
 
 export interface LiveGameInfo {
   worker: number;
-  job: { variant: string; kind: string; agents: string[]; seed: number };
+  job: { variant: string; kind: string; agents: string[]; seed: number; lineup?: string[] };
   stage: string;
   game: { ply: number; moves: string[]; view: GameView; actor: number | null };
 }
 
-export interface GameFilters { variant?: string; kind?: string; agent?: string; reason?: string; result?: string; order?: string }
+/** `entry`: meta games where either seat has this entry (deck); two entries joined by "|": that matchup. */
+export interface GameFilters { variant?: string; kind?: string; agent?: string; entry?: string; reason?: string; result?: string; order?: string }
 
 export const runsApi = {
   list: () => api.get<RunEntry[]>("/api/runs"),

@@ -2,12 +2,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { analyzeSweep, type SweepReport, type TaggedRecord } from "../../analysis/report.js";
+import { internContent } from "../../analysis/cards.js";
 import { wilson } from "../../analysis/stats.js";
 import { METRICS } from "../../analysis/metrics.js";
 import { calibrationCache, GAME_ORDERS, listGames, type GameFilter, type GameOrder } from "../../analysis/games.js";
 import type { Calibration } from "../../analysis/calibration.js";
 import type { AnyGame } from "../../core/game.js";
 import { analyzeInput } from "../../experiments/driver.js";
+import { getFamily } from "../../games/registry.js";
 import { gameBuilder, gameDetail } from "../games.js";
 import { lineRanges, listRuns, loadRun, readRecordAt, recordsPathOf, RESULTS_DIR, type SavedRun } from "../runs.js";
 import { HttpError } from "./http.js";
@@ -36,7 +38,9 @@ interface RunState {
   ends: number[];
   /** Per-group calibrations for the current records (rebuilt when records arrive). */
   cal: { n: number; of: (r: TaggedRecord) => Calibration } | null;
-  gameOf: (variant: number) => AnyGame;
+  gameOf: (variant: number, lineup?: string[]) => AnyGame;
+  /** One string per card name across the run's content logs (memory). */
+  names: Map<string, string>;
   /** (time, games) samples for the rate estimate. */
   rate: { t: number; n: number }[];
   lastChange: number;
@@ -114,7 +118,7 @@ export class RunsService {
       const run = loadRun(path, { brief: this.brief });
       st = {
         name, path, run, jsonMtime: statSync(path).mtimeMs,
-        offset: 0, leftover: Buffer.alloc(0), records: [], starts: [], ends: [], cal: null, gameOf: gameBuilder(run),
+        offset: 0, leftover: Buffer.alloc(0), records: [], starts: [], ends: [], cal: null, gameOf: gameBuilder(run), names: new Map(),
         rate: [], lastChange: Date.now(),
         analyzedCount: -1, analyzedJsonMtime: -1, analysisMs: 0, lastAnalysisAt: 0, snapshot: null, clients: new Set(),
       };
@@ -147,10 +151,14 @@ export class RunsService {
       const all = Buffer.concat([st.leftover, buf]);
       const { starts, ends, consumed } = lineRanges(all, base);
       st.leftover = all.subarray(consumed);
+      const parse = getFamily(st.run.exp.family).content;
       starts.forEach((start, k) => {
         const r = JSON.parse(all.subarray(start - base, ends[k] - base).toString("utf8")) as TaggedRecord;
         // Moves aren't needed for analysis; dropping them keeps memory down on big runs. The viewer
-        // reads a game's moves back from the file by its byte range.
+        // reads a game's moves back from the file by its byte range. Card impact needs what each
+        // game dealt and played: read that first (families with a content parser).
+        const content = parse && r.moves ? parse(r.moves, r.actors) : null;
+        if (content) r.content = internContent(content, st.names);
         delete r.moves;
         st.records.push(r);
         st.starts.push(start);
@@ -226,11 +234,14 @@ export class RunsService {
     const recent = records.slice(-25).map((r, k) => ({
       i: records.length - Math.min(25, records.length) + k,
       variant: run.variants[r.variant]?.name ?? String(r.variant), kind: r.kind, agents: r.agents,
-      winner: r.winner, plies: r.plies, reason: r.reason, seed: r.seed,
+      ...(r.lineup ? { lineup: r.lineup } : {}), winner: r.winner, plies: r.plies, reason: r.reason, seed: r.seed,
     })).reverse();
     // Choices for the game viewer's filters.
-    const kinds = new Set<string>(), agentSet = new Set<string>(), reasons = new Set<string>();
-    for (const r of records) { kinds.add(r.kind); for (const a of r.agents) agentSet.add(a); reasons.add(r.reason); }
+    const kinds = new Set<string>(), agentSet = new Set<string>(), reasons = new Set<string>(), entries = new Set<string>();
+    for (const r of records) {
+      kinds.add(r.kind); for (const a of r.agents) agentSet.add(a); reasons.add(r.reason);
+      for (const e of r.lineup ?? []) entries.add(e);
+    }
     st.analysisMs = performance.now() - t0;
     return JSON.stringify({
       run: {
@@ -240,11 +251,13 @@ export class RunsService {
         axes: run.exp.axes.map((a) => ({ name: a.name, values: a.values.map((v) => v.label) })),
         confirmEnabled: run.exp.confirm.enabled,
         skillKey, ladderAgents: run.exp.ladder?.agents ?? null,
+        definition: run.saved.definition,
       },
       metrics: METRICS.map(({ id, label, description, stat, source, format, kind }) => ({ id, label, description, stat, source, format, kind })),
       report, series, hist: { binWidth: binW, counts: hist }, recent,
       watch: this.watch ? {
         variants: run.variants.map((v) => v.name), kinds: [...kinds], agents: [...agentSet], reasons: [...reasons].sort(),
+        entries: [...entries].sort(),
         orders: GAME_ORDERS, liveEnabled: run.saved.watch !== false,
       } : null,
       analysisMs: Math.round(st.analysisMs),
@@ -292,6 +305,7 @@ export class RunsService {
       variant: q.get("variant") ? Number(q.get("variant")) : undefined,
       kind: q.get("kind") || undefined, agent: q.get("agent") || undefined, reason: q.get("reason") || undefined,
       result: (q.get("result") || undefined) as GameFilter["result"],
+      entry: q.get("entry") || undefined,
     };
     const order = (q.get("order") || "newest") as GameOrder;
     if (!(order in GAME_ORDERS)) throw new HttpError(400, `unknown order ${order}`);

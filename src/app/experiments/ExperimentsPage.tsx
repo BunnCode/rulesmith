@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { METRICS } from "../../analysis/metrics.js";
-import { ExperimentSchema, expandVariants, parseExperiment, plannedGames, type Experiment, type Variant } from "../../experiments/experiment.js";
+import { ExperimentSchema, expandVariants, metaEntries, parseExperiment, plannedGames, type Experiment, type Variant } from "../../experiments/experiment.js";
 import { getFamily, resolveRules } from "../../games/registry.js";
 import { libraryApi, sweepsApi, type LibraryList } from "../lib/api.js";
 import { familyIds, jsonSchemaOf } from "../lib/engine.js";
@@ -18,7 +18,8 @@ import { Card, ErrorBox, Tabs, useLoad } from "../ui/common.js";
  * code the sweep uses), save it to experiments/<name>.json and run it. Results open on
  * the Runs page.
  *
- * Routes: #/experiments, #/experiments/<name>, #/experiments/new?family=…&ruleset=…
+ * Routes: #/experiments, #/experiments/<name>, #/experiments/new?family=…&ruleset=…,
+ * #/experiments/new?draft=<id> (a draft another page left in sessionStorage, e.g. a ban test).
  */
 
 type Exp = Record<string, any>;
@@ -35,8 +36,20 @@ const MEASURE_SCHEMA: Schema = (() => {
   self.required = ["agents", "games"];
   const metric = self.properties!.adaptive.properties!.metric;
   metric.enum = METRICS.filter((m) => m.source === "self").map((m) => m.id);
-  return { type: "object", properties: { selfPlay: self, skill: p.skill, ladder: p.ladder, alpha: p.alpha, confirm: p.confirm }, required: ["selfPlay"] };
+  return {
+    type: "object", required: ["selfPlay"],
+    properties: { selfPlay: self, skill: p.skill, ladder: p.ladder, luck: p.luck, meta: p.meta, alpha: p.alpha, confirm: p.confirm },
+  };
 })();
+/** The same for families without per-seat entries (no meta stage). */
+const MEASURE_SCHEMA_NO_META: Schema = (() => {
+  const s = structuredClone(MEASURE_SCHEMA);
+  delete s.properties!.meta;
+  return s;
+})();
+const measureSchema = (family: string) => {
+  try { return getFamily(family).meta ? MEASURE_SCHEMA : MEASURE_SCHEMA_NO_META; } catch { return MEASURE_SCHEMA_NO_META; }
+};
 
 export function ExperimentsPage({ route }: { route: Route }) {
   const [lib, libError, reloadLib] = useLoad(() => libraryApi.list(), []);
@@ -102,6 +115,12 @@ function normalise(e: Exp): Exp {
 function Loader({ name, query, lib, onSaved }: { name: string | null; query: URLSearchParams; lib: LibraryList; onSaved: () => void }) {
   const [data, error] = useLoad(async () => {
     if (name) return normalise(await libraryApi.experiment(name));
+    const draft = query.get("draft");
+    if (draft) {
+      const raw = sessionStorage.getItem(`rx.draft.${draft}`);
+      if (!raw) throw new Error("This draft is gone: drafts live in the browser tab that made them. Make it again (e.g. “ban test…” in a run's card impact table).");
+      return normalise(JSON.parse(raw));
+    }
     const family = query.get("family") ?? familyIds()[0];
     return newExperiment(family, query.get("ruleset"));
   }, [name, query.toString()]);
@@ -135,7 +154,7 @@ function Editor({ savedName, initial, lib, onSaved }: { savedName: string | null
     try {
       const parsed = parseExperiment(exp);
       const variants = expandVariants(parsed);
-      return { issues: [], parsed, variants, plan: plannedGames(parsed, variants.length) };
+      return { issues: [], parsed, variants, plan: plannedGames(parsed, variants.length, undefined, metaEntries(parsed, variants).length) };
     } catch (e) {
       return { issues: [], error: (e as Error).message };
     }
@@ -222,7 +241,7 @@ function Editor({ savedName, initial, lib, onSaved }: { savedName: string | null
               <BriefField value={exp.brief} lib={lib} onChange={(b) => setExp(b === undefined ? (({ brief: _, ...rest }) => rest)(exp) : { ...exp, brief: b })} missing={briefMissing} />
               <BaselineField axes={(exp.axes ?? []) as Axis[]} value={exp.baseline} onChange={(b) => setExp(b ? { ...exp, baseline: b } : (({ baseline: _, ...rest }) => rest)(exp))} />
             </div>
-            <SchemaForm schema={MEASURE_SCHEMA} value={exp} onChange={(v) => setExp(v as Exp)} errors={errors} partial />
+            <SchemaForm schema={measureSchema(family)} value={exp} onChange={(v) => setExp(v as Exp)} errors={errors} partial />
           </>
         )}
       </Card>
@@ -495,8 +514,9 @@ function PlanCard({ check, baseRules, briefMissing }: { check: Check; baseRules:
         <>
           <div className="errors ok">
             <b>{variants.length} variant{variants.length === 1 ? "" : "s"}</b>
-            {" · "}self-play {n(variants.length)} × {parsed.selfPlay.agents?.length ?? 1} strength{(parsed.selfPlay.agents?.length ?? 1) > 1 ? "s" : ""} × {n(parsed.selfPlay.games)} = {n(plan.selfPlay)}{plan.selfPlayMax > plan.selfPlay ? ` (adaptive: up to ${n(plan.selfPlayMax)})` : ""}
+            {" · "}{parsed.selfPlay.games === 0 ? "no self-play of the ruleset's own seats" : <>self-play {n(variants.length)} × {parsed.selfPlay.agents?.length ?? 1} strength{(parsed.selfPlay.agents?.length ?? 1) > 1 ? "s" : ""} × {n(parsed.selfPlay.games)} = {n(plan.selfPlay)}{plan.selfPlayMax > plan.selfPlay ? ` (adaptive: up to ${n(plan.selfPlayMax)})` : ""}</>}
             {plan.skill ? ` · skill ${n(plan.skill)}` : ""}{plan.ladder ? ` · ladder ${n(plan.ladder)}` : ""}{plan.luck ? ` · luck ${n(plan.luck)}` : ""}
+            {plan.meta ? ` · meta ${n(plan.meta)} (${metaEntries(parsed, variants).length} entries, every pair at every strength)` : ""}
             {" · "}<b>{n(plan.total)}{plan.totalMax > plan.total ? `–${n(plan.totalMax)}` : ""} games</b>
             {parsed.confirm.enabled ? ", plus confirmation runs for each flag" : " (no confirmation runs: flags stay hypotheses)"}
           </div>

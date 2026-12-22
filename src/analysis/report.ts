@@ -4,6 +4,9 @@ import { bandStatus, bandTest, flagName, type Brief } from "./brief.js";
 import { calibrate, type Calibration } from "./calibration.js";
 import { convergenceTest, convergenceVerdict, gradeFinding, toleranceFor, type Grade, type MetricConvergence } from "./evidence.js";
 import { analyzeLadder, type LadderResult } from "./ladder.js";
+import type { ContentLog } from "../core/content.js";
+import { analyzeCards, type CardReport } from "./cards.js";
+import { analyzeMeta, gradeMetaFindings, type MetaReport } from "./meta.js";
 import { estimate, METRIC_BY_ID, METRICS, type Estimate, type MetricContext, type MetricDef } from "./metrics.js";
 import { holm, pGreater, pTwoSided, twoSampleZ } from "./stats.js";
 
@@ -27,12 +30,20 @@ import { holm, pGreater, pTwoSided, twoSampleZ } from "./stats.js";
 
 /**
  * self / confirm: self-play (fresh seeds for confirm); skill / confirm-skill: strong vs weak;
- * ladder: round robin; luck / confirm-luck: self-play replicates on shared chance seeds.
+ * ladder: round robin; luck / confirm-luck: self-play replicates on shared chance seeds;
+ * meta / confirm-meta: self-play of two entries (decks…) seated by `lineup` (meta.ts).
  */
-export type RecordKind = "self" | "skill" | "ladder" | "luck" | "confirm" | "confirm-skill" | "confirm-luck";
+export type RecordKind = "self" | "skill" | "ladder" | "luck" | "confirm" | "confirm-skill" | "confirm-luck" | "meta" | "confirm-meta";
 export interface TaggedRecord extends GameRecord {
   variant: number;
   kind: RecordKind;
+  /** Meta games: the entry (deck…) each seat played. Other games play the variant's own seats (AnalyzeInput.lineups). */
+  lineup?: string[];
+  /**
+   * In memory only, never saved: the game's content log, for holders that drop `moves` (the app
+   * server). Card impact otherwise parses it from the moves (cards.ts `contentOf`).
+   */
+  content?: ContentLog;
 }
 
 export interface AnalyzeInput {
@@ -45,8 +56,14 @@ export interface AnalyzeInput {
   brief: Brief;
   alpha: number;
   records: TaggedRecord[];
-  /** Seeds the ladder bootstrap. */
+  /** Seeds the ladder and Nash bootstraps. */
   seed: number;
+  /** The game family (card impact reads move texts through its `content` parser). Absent in runs before M3b. */
+  family?: string;
+  /** The meta stage's entries and what an entry is ("deck"), when the experiment has one. */
+  meta?: { entries: string[]; noun: string };
+  /** Per variant, the entry each seat plays outside the meta stage (families with entries). */
+  lineups?: string[][];
 }
 
 export interface BriefCheck {
@@ -99,8 +116,11 @@ export interface VariantReport {
 export interface Finding {
   variant: string;
   condition: string;
-  kind: "brief" | "baseline";
+  /** meta: from the meta stage (metric matchup | deck | dominance | deckVsBaseline, see meta.ts). */
+  kind: "brief" | "baseline" | "meta";
   metric: string;
+  /** Meta findings: the matchup ("a vs b") or entry it is about. */
+  subject?: string;
   /** e.g. "SEAT-BIAS (high)" or "lengthMean lower than baseline". */
   label: string;
   direction: "low" | "high";
@@ -128,12 +148,17 @@ export interface SweepReport {
   findings: Finding[];
   /**
    * Conditions that would need a confirmation run but have none (e.g. confirm disabled).
-   * stage "luck": the luck stage at that strength (luck metrics), otherwise self-play or skill games.
+   * stage "luck": the luck stage at that strength (luck metrics); "meta": the meta stage at
+   * that strength; otherwise self-play or skill games.
    */
   pendingConfirmations: PendingConfirmation[];
+  /** The meta stage: matchup matrices, Nash equilibria, entry ratings (meta.ts). */
+  meta?: MetaReport;
+  /** Card impact per entry and strength (cards.ts), for families with a content parser. */
+  cards?: CardReport;
 }
 
-export interface PendingConfirmation { variant: number; key: string; stage?: "luck" }
+export interface PendingConfirmation { variant: number; key: string; stage?: "luck" | "meta" }
 
 interface Cond {
   v: number;
@@ -371,12 +396,18 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
       },
     });
   }
-  const tested = cands.filter((x) => x.p !== null);
+  // The meta stage's flags and differences (meta.ts) join the same confirmation family.
+  const meta = input.meta && input.meta.entries.length >= 2
+    ? analyzeMeta({ ...input.meta, variants, baseline, agents, brief, alpha, records, seed: input.seed })
+    : null;
+  for (const p of meta?.pending ?? []) pending.set(`${p.variant}|${p.key}|meta`, p);
+  const tested = [...cands, ...(meta?.candidates ?? [])].filter((x) => x.p !== null);
   const hconf = holm(tested.map((x) => x.p!), alpha);
   tested.forEach((x, i) => {
     x.finding.confirmation!.pAdj = hconf.adjusted[i];
     x.finding.status = hconf.reject[i] ? "confirmed" : "not-confirmed";
   });
+  if (meta) gradeMetaFindings(meta.candidates, agents);
 
   // 5. Scope across strengths (metrics as a function of skill).
   const confirmedAtOf = (v: number, f: Finding) => agents.filter((a) => cands.some((o) => o.finding.status === "confirmed" && o.c.v === v &&
@@ -428,12 +459,18 @@ export function analyzeSweep(input: AnalyzeInput): SweepReport {
     };
   });
 
+  // 8. Card impact (families that can read cards from move texts).
+  const cards = input.family ? analyzeCards({ family: input.family, variants, agents, lineups: input.lineups, records, alpha }) : null;
+
   const order = { confirmed: 0, "not-confirmed": 1, unconfirmed: 2 };
   const byGrade = (f: Finding) => (f.status === "confirmed" ? (f.grade === "D" ? 1 : 0) : 0);
   return {
     brief, alpha, baseline: variants[baseline]?.name ?? "", agents,
     variants: variantReports,
-    findings: cands.map((x) => x.finding).sort((a, b) => order[a.status] - order[b.status] || byGrade(a) - byGrade(b)),
+    findings: [...cands, ...(meta?.candidates ?? [])].map((x) => x.finding)
+      .sort((a, b) => order[a.status] - order[b.status] || byGrade(a) - byGrade(b)),
     pendingConfirmations: [...pending.values()],
+    ...(meta ? { meta: meta.report } : {}),
+    ...(cards ? { cards } : {}),
   };
 }

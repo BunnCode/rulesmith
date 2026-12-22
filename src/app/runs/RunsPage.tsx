@@ -6,6 +6,7 @@ import { agentColor } from "../ui/chart.js";
 import { Card, Pill, Seg, Tiles, useTicker } from "../ui/common.js";
 import { CalibrationChart, Convergence, FOREST_METRICS, Forest, Heatmap, LadderChart, Lengths, metricsWithData, type MetricMap } from "./charts.js";
 import { GameViewer, type ViewerRequest } from "./GameViewer.js";
+import { CardsPanel, MetaPanel } from "./MetaPanel.js";
 import { Feed, Findings, StrengthAgreement, VariantTable, type ShowGames } from "./panels.js";
 
 /**
@@ -95,8 +96,10 @@ function RunHeader({ s }: { s: Snapshot }) {
   const started = r.startedAt ? new Date(r.startedAt).getTime() : NaN;
   const end = r.status !== "running" && r.finishedAt ? new Date(r.finishedAt).getTime() : Date.now();
   const elapsed = (end - started) / 1000;
-  const checks = s.report.variants.flatMap((v) => v.conditions.flatMap((c) => c.checks));
-  const flags = checks.filter((c) => c.status === "flag").length, watch = checks.filter((c) => c.status === "watch").length;
+  const metaChecks = (s.report.meta?.variants ?? []).flatMap((v) => v.conditions.flatMap((c) =>
+    [...c.pairs.map((p) => p.check), ...c.decks.flatMap((d) => [d.check, d.dominance])]));
+  const checks = [...s.report.variants.flatMap((v) => v.conditions.flatMap((c) => c.checks)), ...metaChecks].filter((c) => !!c);
+  const flags = checks.filter((c) => c!.status === "flag").length, watch = checks.filter((c) => c!.status === "watch").length;
   const fs = s.report.findings;
   const conf = fs.filter((f) => f.status === "confirmed").length;
   const gradeC = fs.filter((f) => f.status === "confirmed" && f.grade !== "D").length;
@@ -167,9 +170,18 @@ function SweepControl({ run }: { run: string }) {
 function RunBody({ s, run, request, showGames }: { s: Snapshot; run: string; request: ViewerRequest | null; showGames: ShowGames | null }) {
   const M: MetricMap = useMemo(() => Object.fromEntries(s.metrics.map((m) => [m.id, m])), [s.metrics]);
   const vs = s.report.variants;
+  // Runs whose self-play stage is off (selfPlay.games 0: a meta-only run) have no self-play tables.
+  const hasSelf = (s.run.definition?.selfPlay as { games?: number } | undefined)?.games !== 0;
   const [selected, setSelected] = useState<number | null>(null);
-  const sel = selected !== null && selected < vs.length ? selected : Math.max(0, vs.findIndex((v) => v.isBaseline));
+  // The selected variant starts at the baseline, except in a meta-only run with several variants (a ban test):
+  // its panels show one variant at a time, and the differences from the baseline only show on the others.
+  const start = !hasSelf && vs.length > 1 ? vs.findIndex((v) => !v.isBaseline) : vs.findIndex((v) => v.isBaseline);
+  const sel = selected !== null && selected < vs.length ? selected : Math.max(0, start);
   const v = vs[sel];
+  const agents = s.report.agents;
+  const [metaPick, setMetaAgent] = useState("");
+  const metaAgent = agents.includes(metaPick) ? metaPick : agents[agents.length - 1];
+  const pick = { s, vi: sel, onVariant: setSelected, agent: metaAgent, onAgent: setMetaAgent, showGames };
   const legend = s.report.agents.length > 1 && (
     <div className="legend">
       {s.report.agents.map((a) => <span key={a} className="key"><span className="sw" style={{ background: agentColor(s.report.agents, a) }} />{a} self-play</span>)}
@@ -177,12 +189,16 @@ function RunBody({ s, run, request, showGames }: { s: Snapshot; run: string; req
   );
   return (
     <>
-      <GameViewer run={run} options={s.watch} running={s.run.status === "running"} request={request} />
-      <Card title="Variants" note="one row per variant and self-play strength · click a row to inspect it" right={legend}>
-        <VariantTable s={s} M={M} selected={sel} onSelect={setSelected} showGames={showGames} />
-      </Card>
-      <CompareVariants s={s} M={M} selected={sel} onSelect={setSelected} />
-      {v && (
+      <GameViewer run={run} options={s.watch} running={s.run.status === "running"} request={request} noun={s.report.meta?.noun} />
+      {hasSelf && (
+        <Card title="Variants" note="one row per variant and self-play strength · click a row to inspect it" right={legend}>
+          <VariantTable s={s} M={M} selected={sel} onSelect={setSelected} showGames={showGames} />
+        </Card>
+      )}
+      {hasSelf && <CompareVariants s={s} M={M} selected={sel} onSelect={setSelected} />}
+      {s.report.meta && <MetaPanel {...pick} />}
+      {s.report.cards && s.report.cards.conditions.length > 0 && <CardsPanel {...pick} meta={!!s.report.meta} />}
+      {hasSelf && v && (
         <Card title={<>Selected: {v.variant}{v.isBaseline && <span className="muted small"> baseline</span>}</>} right={legend}>
           <div className="grid2">
             <figure><figcaption>First-player share as games arrive <span className="muted small">(95% CI narrows; shaded = brief band)</span></figcaption><div className="chart"><Convergence s={s} vi={sel} /></div></figure>

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { ContentLog } from "../core/content.js";
 import type { AnyGame } from "../core/game.js";
 import type { ProfileOptions, RuleProfile } from "../core/profile.js";
 
@@ -28,6 +29,28 @@ export interface Family<R = any> {
    * browser-safe; the ruleset editor runs it after every edit, so keep it under ~1 s.
    */
   profile?(rules: R, opts?: ProfileOptions): RuleProfile;
+  /**
+   * Pre-game choices per seat (decks, factions…), for meta experiments: matchups between
+   * every pair of entries, the Nash meta and card impact (src/analysis/meta.ts, cards.ts).
+   */
+  meta?: MetaSupport<R>;
+  /**
+   * What each player was dealt, drew and played in a recorded game, parsed from its move
+   * texts (card impact). Pure: old runs get it on re-analysis.
+   */
+  content?(moves: string[], actors: number[]): ContentLog | null;
+}
+
+/** How a family seats pre-game choices ("entries", e.g. decks) for meta experiments. */
+export interface MetaSupport<R> {
+  /** What one entry is called in reports, e.g. "deck". */
+  noun: string;
+  /** The entries a ruleset offers (a meta stage uses all of them unless it lists some). */
+  entries(rules: R): string[];
+  /** The entry each seat plays in this ruleset. */
+  lineup(rules: R): string[];
+  /** The ruleset with seat p playing lineup[p]. */
+  seat(rules: R, lineup: string[]): R;
 }
 
 export interface QuickCheck {

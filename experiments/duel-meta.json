@@ -1,0 +1,18 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "duel-meta",
+  "description": "The six skirmish decks against each other (attacker picks targets, any card as a resource, fair seats: the first player only skips their first draw, see duel-compensation). Which matchups are lopsided, is a deck dominant or out of the meta, and how many decks does the meta hold?",
+  "family": "duel",
+  "base": "skirmish",
+  "axes": [
+    {
+      "name": "compensation",
+      "values": [
+        { "label": "skipDraw", "set": { "firstPlayerSkipsDraw": true, "secondPlayerExtraCards": 0 } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ismcts100", "ismcts400"], "games": 0 },
+  "meta": { "games": 200 },
+  "brief": "duel"
+}

@@ -18,7 +18,7 @@ import { SweepManager, type SweepRequest } from "./sweeps.js";
  * API (all JSON):
  *   GET  /api/runs                         sweep runs in results/, newest first
  *   GET  /api/stream?run=                  analysis snapshots of a run (Server-Sent Events)
- *   GET  /api/games?run=&variant=&kind=&agent=&reason=&result=&order=&limit=
+ *   GET  /api/games?run=&variant=&kind=&agent=&entry=&reason=&result=&order=&limit=   (entry: a deck, or "a|b" = that matchup)
  *   GET  /api/game?run=&i=                 one game replayed: views, win probability, drama events
  *   GET  /api/live?run=                    games in progress (the sweep's .live.json)
  *   GET  /api/reports                      runs and baselines that can be compared

@@ -1,6 +1,6 @@
 import { GRADES, NUMBER_KINDS, type Grade } from "../../analysis/evidence.js";
 import type { BriefCheck, Finding, VariantReport } from "../../analysis/report.js";
-import type { GameFilters, Snapshot } from "../lib/api.js";
+import type { GameFilters, MetricInfo, Snapshot } from "../lib/api.js";
 import { esc, fmtMetric, isNum, KIND_LABEL, pct, shortName } from "../lib/format.js";
 import { agentColor } from "../ui/chart.js";
 import type { MetricMap } from "./charts.js";
@@ -18,7 +18,7 @@ function Chip({ check, M }: { check: BriefCheck; M: MetricMap }) {
 }
 
 /** Small inline CI bar: band, CI whisker, point (proportions on 0..1). */
-function MiniCI({ est, band, color }: { est?: { value: number; ci: [number, number] }; band?: { min?: number; max?: number }; color: string }) {
+export function MiniCI({ est, band, color }: { est?: { value: number; ci: [number, number] }; band?: { min?: number; max?: number }; color: string }) {
   if (!est || !isNum(est.value)) return <>–</>;
   const W = 92, H = 14;
   const x = (v: number) => 2 + v * (W - 4);
@@ -109,6 +109,9 @@ function GradeChip({ f }: { f: Finding }) {
   return <span className={`chip grade grade-${f.grade}`} data-tip={tip}><span className="ico">{f.grade === "D" ? "◌" : "◆"}</span>{f.grade} {word}</span>;
 }
 
+/** Meta findings (matchups, field scores, dominance, ban diffs) are scores: shown as percentages. */
+const META_PCT: MetricInfo = { id: "meta", label: "score", description: "", stat: "", source: "meta", format: "pct", kind: "value" };
+
 /** The best-graded confirmed result of a group (same variant, kind and metric). */
 const groupGrade = (g: Finding[]) => g.filter((f) => f.status === "confirmed").sort((a, b) => a.grade.localeCompare(b.grade))[0];
 
@@ -131,7 +134,7 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
         if (!mine.length) return null;
         const groups = new Map<string, Finding[]>();
         for (const f of mine) {
-          const k = `${f.kind}|${f.metric}`;
+          const k = `${f.kind}|${f.metric}|${f.subject ?? ""}`;
           if (!groups.has(k)) groups.set(k, []);
           groups.get(k)!.push(f);
         }
@@ -140,7 +143,15 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
             <h3>{v.variant}</h3>
             {[...groups].map(([k, g]) => {
               const [kind, metric] = k.split("|");
-              const title = kind === "brief" ? g[0].label.replace(/ \((low|high)\)$/, "") + " (brief)" : `${M[metric]?.label ?? metric} vs baseline`;
+              const isMeta = kind === "meta";
+              const def = M[metric] ?? (isMeta ? META_PCT : undefined);
+              const title = kind === "brief" ? g[0].label.replace(/ \((low|high)\)$/, "") + " (brief)" : isMeta ? g[0].label : `${M[metric]?.label ?? metric} vs baseline`;
+              // A matchup's numbers are the first-named entry's score: show the favoured side's.
+              const flip = isMeta && metric === "matchup" && g[0].direction === "low";
+              const ori = (x: number) => (flip && isNum(x) ? 1 - x : x);
+              const fmt = (x: number, d?: number) => fmtMetric(def, ori(x), d);
+              const isBandCheck = kind === "brief" || (isMeta && (metric === "matchup" || metric === "deck"));
+              const metaEntry = !isMeta ? undefined : metric === "matchup" ? g[0].subject?.split(" vs ").join("|") : g[0].subject;
               const conds = g[0].byStrength ? agents : [...new Set(g.map((f) => f.condition))];
               return (
                 <div className="find-row" key={k}>
@@ -152,24 +163,25 @@ export function Findings({ s, M, showGames }: { s: Snapshot; M: MetricMap; showG
                       if (!f) {
                         const b = g[0].byStrength?.[cond];
                         if (!b) return null;
-                        return <span key={cond} className="find-cell muted">{sw}{cond} {fmtMetric(M[metric], b.value)}{kind === "baseline" ? ` vs ${fmtMetric(M[metric], b.reference)}` : ""} · {b.status}</span>;
+                        return <span key={cond} className="find-cell muted">{sw}{cond} {isMeta && metric === "dominance" ? "worst matchup " : ""}{fmt(b.value)}{kind === "baseline" || metric === "deckVsBaseline" ? ` vs ${fmt(b.reference)}` : ""} · {b.status}</span>;
                       }
                       const [cls, ico, word] = STATUS[f.status];
-                      const what = f.kind === "brief" ? `${fmtMetric(M[metric], f.sweep.value)} (band ${f.direction === "high" ? "≤" : "≥"} ${fmtMetric(M[metric], f.sweep.reference)})`
-                        : `${fmtMetric(M[metric], f.sweep.value)} vs ${fmtMetric(M[metric], f.sweep.reference)} ${f.direction === "high" ? "↑" : "↓"}`;
+                      const what = isMeta && metric === "dominance" ? `worst matchup ${fmt(f.sweep.value)} (> ${fmt(f.sweep.reference)})`
+                        : isBandCheck ? `${fmt(f.sweep.value)} (band ${f.direction === "high" || flip ? "≤" : "≥"} ${fmt(f.sweep.reference)})`
+                        : `${fmt(f.sweep.value)} vs ${fmt(f.sweep.reference)} ${f.direction === "high" ? "↑" : "↓"}`;
                       const c = f.confirmation;
-                      const tip = `<b>${esc(f.label)}</b> at ${esc(cond)}<br>sweep: ${fmtMetric(M[metric], f.sweep.value, 1)} vs ${fmtMetric(M[metric], f.sweep.reference, 1)}, p<sub>adj</sub> ${f.sweep.pAdj.toFixed(4)}` +
-                        (c ? `<br>confirmation (${c.games} fresh games): ${fmtMetric(M[metric], c.value, 1)} vs ${fmtMetric(M[metric], c.reference, 1)}, p<sub>adj</sub> ${c.pAdj.toFixed(4)}` : "<br>no confirmation run yet") +
+                      const tip = `<b>${esc(f.label)}</b> at ${esc(cond)}<br>sweep: ${fmt(f.sweep.value, 1)} vs ${fmt(f.sweep.reference, 1)}, p<sub>adj</sub> ${f.sweep.pAdj.toFixed(4)}` +
+                        (c ? `<br>confirmation (${c.games} fresh games): ${fmt(c.value, 1)} vs ${fmt(c.reference, 1)}, p<sub>adj</sub> ${c.pAdj.toFixed(4)}` : "<br>no confirmation run yet") +
                         (f.scope && f.scope !== "n/a" ? `<br>scope: ${esc(f.scope)}` : "");
                       const isSkill = !agents.includes(cond);
                       const luck = M[metric]?.source === "luck";
-                      const kindShown = luck ? (f.confirmation ? "confirm-luck" : "luck") : f.confirmation ? "confirm" : "self";
+                      const kindShown = isMeta ? (f.confirmation ? "confirm-meta" : "meta") : luck ? (f.confirmation ? "confirm-luck" : "luck") : f.confirmation ? "confirm" : "self";
                       return (
                         <span key={cond} className="find-cell">
                           <span data-tip={tip} className="find-cell">{sw}{cond} {what} <span className={`chip ${cls}`}><span className="ico">{ico}</span>{word}</span></span>
                           {showGames && (
                             <button className="link small" title="Watch the games behind this result"
-                              onClick={() => showGames({ filters: isSkill ? { variant: String(vi), kind: "skill" } : { variant: String(vi), agent: cond, kind: kindShown } })}>games</button>
+                              onClick={() => showGames({ filters: isSkill ? { variant: String(vi), kind: "skill" } : { variant: String(vi), agent: cond, kind: kindShown, entry: metaEntry } })}>games</button>
                           )}
                         </span>
                       );
@@ -247,7 +259,9 @@ export function Feed({ s, showGames }: { s: Snapshot; showGames: ShowGames | nul
           {s.recent.map((g) => (
             <tr key={g.i} className={showGames ? "pick" : ""} title={showGames ? "Click to replay this game" : ""} onClick={() => showGames?.({ open: g.i })}>
               <td title={g.variant}>{shortName(g.variant, 40)}</td><td>{KIND_LABEL[g.kind] ?? g.kind}</td>
-              {many ? <td>{g.agents.join(" · ")}</td> : <><td>{g.agents[0]}</td><td>{g.agents[1] ?? ""}</td></>}
+              {many ? <td>{g.agents.join(" · ")}</td> : <>
+                <td>{g.agents[0]}{g.lineup && <span className="muted"> · {g.lineup[0]}</span>}</td>
+                <td>{g.agents[1] ?? ""}{g.lineup && <span className="muted"> · {g.lineup[1]}</span>}</td></>}
               <td>{result(g)}</td><td className="num">{g.plies}</td><td>{g.reason}</td><td className="num">{g.seed}</td>
             </tr>
           ))}

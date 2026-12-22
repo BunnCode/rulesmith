@@ -8,7 +8,7 @@ import type { TaggedRecord } from "./report.js";
  */
 
 /** Record kinds in which one agent plays every seat. */
-const SELF_PLAY_KINDS = new Set(["self", "confirm", "luck", "confirm-luck"]);
+const SELF_PLAY_KINDS = new Set(["self", "confirm", "luck", "confirm-luck", "meta", "confirm-meta"]);
 
 /**
  * Games whose win probability is calibrated together. Self-play, luck and confirmation games
@@ -61,6 +61,8 @@ export interface GameFilter {
   agent?: string;
   reason?: string;
   result?: "draw" | "decisive";
+  /** Meta games: an entry (deck) one of the seats played; "a|b": games of a against b (either seating). */
+  entry?: string;
 }
 
 export const GAME_ORDERS = {
@@ -83,6 +85,8 @@ export interface GameSummary {
   plies: number;
   reason: string;
   seed: number;
+  /** Meta games: the entry (deck) each seat played. */
+  lineup?: string[];
   leadChanges: number | null;
   /** The winner's lowest win probability (null for draws or without a signal). */
   lowPoint: number | null;
@@ -95,6 +99,13 @@ export function listGames(
   records: TaggedRecord[], filter: GameFilter, order: GameOrder, limit: number, calOf = calibrationCache(records),
 ): { total: number; games: GameSummary[] } {
   const matches: number[] = [];
+  const want = filter.entry ? filter.entry.split("|") : null;
+  /** The lineup holds every wanted entry (a mirror "a|a" needs a in both seats). */
+  const hasEntries = (lineup: string[] | undefined) => {
+    if (!lineup) return false;
+    const left = [...lineup];
+    return want!.every((e) => { const k = left.indexOf(e); if (k < 0) return false; left.splice(k, 1); return true; });
+  };
   records.forEach((r, i) => {
     if (filter.variant !== undefined && r.variant !== filter.variant) return;
     if (filter.kind && r.kind !== filter.kind) return;
@@ -102,6 +113,7 @@ export function listGames(
     if (filter.reason && r.reason !== filter.reason) return;
     if (filter.result === "draw" && r.winner !== null) return;
     if (filter.result === "decisive" && r.winner === null) return;
+    if (want && !hasEntries(r.lineup)) return;
     matches.push(i);
   });
   const needsDrama = order === "comeback" || order === "swings" || order === "mopup";
@@ -109,7 +121,7 @@ export function listGames(
     const r = records[i];
     const s: GameSummary = {
       i, variant: r.variant, kind: r.kind, agents: r.agents, winner: r.winner, plies: r.plies, reason: r.reason, seed: r.seed,
-      leadChanges: null, lowPoint: null, mopUp: null,
+      ...(r.lineup ? { lineup: r.lineup } : {}), leadChanges: null, lowPoint: null, mopUp: null,
     };
     if (drama) {
       const { winProb, events } = analyzeGame(r, calOf(r));

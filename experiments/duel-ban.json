@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "duel-ban",
+  "description": "Ban test suggested by duel-meta's card impact: Shield Knight (2/3, shield) out of midrange, the dominant deck, replaced by the pool's vanilla 3-drop (a plain 3/4). Is Shield Knight above or below the curve, and does the meta change? One strength (ismcts100) to keep it short, so results are grade D at best; add ismcts400 to selfPlay.agents for a finding.",
+  "family": "duel",
+  "base": "skirmish",
+  "axes": [
+    {
+      "name": "compensation",
+      "values": [
+        { "label": "skipDraw", "set": { "firstPlayerSkipsDraw": true, "secondPlayerExtraCards": 0 } }
+      ]
+    },
+    {
+      "name": "ban",
+      "values": [
+        { "label": "none" },
+        { "label": "Shield Knight (midrange)", "transform": "banCard", "args": { "card": "Shield Knight", "deck": "midrange" } }
+      ]
+    }
+  ],
+  "selfPlay": { "agents": ["ismcts100"], "games": 0 },
+  "meta": { "games": 200 },
+  "baseline": { "compensation": "skipDraw", "ban": "none" },
+  "brief": "duel",
+  "confirm": { "metaGames": 200 }
+}

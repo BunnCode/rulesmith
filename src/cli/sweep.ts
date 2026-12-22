@@ -20,14 +20,14 @@
  * message "stop" marks the run as stopped (every game finished so far is kept) and exits.
  */
 import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { expandVariants, selfPlayAgents } from "../experiments/experiment.js";
+import { expandVariants, metaEntries, selfPlayAgents } from "../experiments/experiment.js";
 import { runExperiment } from "../experiments/driver.js";
 import type { SweepReport } from "../analysis/report.js";
 import { listExperiments, loadBrief, loadExperiment } from "../node/experiments.js";
 import { runJobs } from "../node/pool.js";
 import type { LiveGame } from "../node/live.js";
 import { parseArgs } from "./args.js";
-import { printConvergence, printFindings, printLadders, printReport, provenance, reportCsv } from "./report-print.js";
+import { printCards, printConvergence, printFindings, printLadders, printMeta, printReport, provenance, reportCsv } from "./report-print.js";
 
 const args = parseArgs(process.argv.slice(2), {
   exp: "", games: "", seed: "1000", threads: "", brief: "", "no-confirm": "", watch: "1", out: "", dir: "results",
@@ -70,11 +70,12 @@ writeJson("running");
 
 console.log(`${exp.name}: ${exp.description}`);
 console.log(`${variants.length} variants × self-play [${selfPlayAgents(exp).join(", ")}]` +
-  `${exp.skill ? `, skill ${exp.skill.strong} vs ${exp.skill.weak}` : ""}${exp.ladder ? `, ladder [${exp.ladder.agents.join(", ")}]` : ""}`);
+  `${exp.skill ? `, skill ${exp.skill.strong} vs ${exp.skill.weak}` : ""}${exp.ladder ? `, ladder [${exp.ladder.agents.join(", ")}]` : ""}` +
+  `${exp.meta ? `, meta of ${metaEntries(exp, variants).join(", ")} (${exp.meta.games} games per pair)` : ""}`);
 console.log(`writing ${base}.* live (watch with: npm run dashboard)`);
 // Games in progress, one per worker slot, written to <run>.live.json at most 4 times a second.
 const livePath = `${base}.live.json`;
-const live = new Map<number, { job: { variant: string; kind: string; agents: string[]; seed: number }; stage: string; game: LiveGame }>();
+const live = new Map<number, { job: { variant: string; kind: string; agents: string[]; seed: number; lineup?: string[] }; stage: string; game: LiveGame }>();
 let liveDirty = false;
 const liveTimer = watch ? setInterval(() => {
   if (!liveDirty) return;
@@ -102,7 +103,10 @@ const { report } = await runExperiment(exp, variants, brief, async (jobs, label,
   }, threads, watch ? (worker, i, game) => {
     const j = jobs[i];
     live.set(worker, {
-      job: { variant: variants[j.meta?.variant ?? -1]?.name ?? "?", kind: j.meta?.kind ?? "?", agents: j.agents, seed: j.seed },
+      job: {
+        variant: variants[j.meta?.variant ?? -1]?.name ?? "?", kind: j.meta?.kind ?? "?", agents: j.agents, seed: j.seed,
+        ...(j.meta?.lineup ? { lineup: j.meta.lineup } : {}),
+      },
       stage: label, game,
     });
     liveDirty = true;
@@ -125,6 +129,8 @@ try { if (existsSync(livePath)) unlinkSync(livePath); } catch { /* the dashboard
 printReport(report);
 printLadders(report);
 printConvergence(report);
+printMeta(report);
+printCards(report);
 printFindings(report);
 
 writeJson("done", report);

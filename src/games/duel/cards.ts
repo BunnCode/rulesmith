@@ -57,7 +57,11 @@ export const POOL: Record<string, CardIn> = {
   Banish: spell(5, [{ do: "destroy", target: "chosenEnemyUnit" }]),
 };
 
-/** 24-card decks without resource cards. */
+/**
+ * 24-card decks without resource cards. The first three are the M3a archetypes; swarm (many
+ * small units and buffs), burn (direct damage and evasion) and ramp (big units, extra
+ * resources) were added in M3b so the sample meta has 15 matchups instead of 3.
+ */
 export const DECKS: Record<string, Record<string, number>> = {
   aggro: { Skirmisher: 3, Hound: 3, Hawk: 2, Martyr: 2, Raider: 3, Berserker: 2, Spark: 3, Rally: 2, Blast: 2, Empower: 2 },
   midrange: {
@@ -67,6 +71,12 @@ export const DECKS: Record<string, Record<string, number>> = {
   control: {
     Palisade: 3, Viper: 2, Scholar: 2, Sentry: 2, Warden: 2, "Field Medic": 2, Shockwave: 2, Banish: 2, Insight: 2,
     Drain: 1, Giant: 2, Colossus: 1, "Brood Mother": 1,
+  },
+  swarm: { Recruit: 3, Skirmisher: 3, Martyr: 2, Herald: 2, "Banner Captain": 3, Muster: 3, Rally: 3, "Brood Mother": 2, Spark: 3 },
+  burn: { Hawk: 3, Raider: 3, Martyr: 2, Archer: 2, Drake: 2, Spark: 3, Blast: 3, Volley: 2, Drain: 2, Insight: 2 },
+  ramp: {
+    Spearman: 2, Palisade: 2, Prospect: 3, Insight: 2, Warden: 2, Ogre: 2, Drake: 2, Giant: 3, Colossus: 2, Banish: 2,
+    Shockwave: 2,
   },
 };
 

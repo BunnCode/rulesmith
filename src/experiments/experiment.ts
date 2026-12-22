@@ -56,7 +56,8 @@ export const ExperimentSchema = z.strictObject({
     agent: AgentSpec.optional().describe("One self-play agent (shorthand for agents: [agent])"),
     agents: z.array(AgentSpec).min(1).optional()
       .describe("Self-play at several strengths, e.g. [\"ab2\", \"ab3\"]: every metric is reported per strength, and findings say at which strengths they hold"),
-    games: z.number().int().min(1).max(50000).describe("Games per variant and strength (the first batch, if adaptive)"),
+    games: z.number().int().min(0).max(50000)
+      .describe("Games per variant and strength (the first batch, if adaptive). 0 = no self-play of the ruleset's own seats (allowed with a meta stage, whose games are self-play at these strengths)"),
     adaptive: z.strictObject({
       metric: MetricId.default("firstPlayerShare").describe("Metric whose CI must get narrow enough"),
       halfWidth: z.number().positive().describe("Stop adding games once the 95% CI half-width is at most this"),
@@ -81,6 +82,15 @@ export const ExperimentSchema = z.strictObject({
     replicates: z.number().int().min(2).max(100).default(4)
       .describe("Games per seed: the same dice and deals each time, with fresh player randomness"),
   }).optional().describe("Luck share per self-play strength: how much of the result the dice and deals decide (seeds × replicates games per variant and strength)"),
+  /** Optional meta stage: every pair of entries (decks…) at every self-play strength, seat-swapped duplicates. */
+  meta: z.strictObject({
+    entries: z.array(z.string().min(1)).min(2).optional()
+      .describe("The decks (or other per-seat choices) in the meta. Default: every one the ruleset has"),
+    games: z.number().int().min(2).max(50000)
+      .describe("Games per pair of entries and strength: half with each one seated first, both seatings of a pair on one seed (duplicates; odd numbers round up)"),
+    mirrors: z.boolean().default(false)
+      .describe("Also play each entry against itself (its own seat balance). The matchup matrix doesn't need these games"),
+  }).optional().describe("Matchups at every self-play strength: the matchup matrix with its Nash equilibrium (the meta), entry ratings, card impact, and ban tests through variants"),
   /** Variant every other is compared with: axis name -> value label. Default: each axis's first value. */
   baseline: z.record(z.string(), z.string()).optional().describe("The variant others are compared with: axis name -> value label (default: each axis's first value)"),
   /** Design brief: "default", a name in briefs/, or an inline brief. */
@@ -93,7 +103,12 @@ export const ExperimentSchema = z.strictObject({
     games: z.number().int().min(1).max(50000).optional().describe("Self-play games per confirmation (default: the larger of 2 × selfPlay.games and adaptive.maxGames)"),
     skillGames: z.number().int().min(1).max(50000).optional().describe("Skill games per confirmation (default 2 × skill.games)"),
     luckSeeds: z.number().int().min(3).max(10000).optional().describe("Chance seeds per luck confirmation (default 2 × luck.seeds; same replicates)"),
+    metaGames: z.number().int().min(2).max(50000).optional().describe("Games per pair in a meta confirmation (default 2 × meta.games)"),
   }).default({ enabled: true }).describe("Automatic confirmation runs"),
+}).superRefine((e, ctx) => {
+  if (e.selfPlay.games > 0) return;
+  if (!e.meta) ctx.addIssue({ code: "custom", path: ["selfPlay", "games"], message: "0 self-play games needs a meta stage (nothing would be played)" });
+  if (e.selfPlay.adaptive) ctx.addIssue({ code: "custom", path: ["selfPlay", "adaptive"], message: "adaptive sampling needs selfPlay.games of at least 1" });
 });
 export type Experiment = z.output<typeof ExperimentSchema>;
 
@@ -103,7 +118,8 @@ export function parseExperiment(json: unknown): Experiment {
     const issues = r.error.issues.map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`).join("\n");
     throw new Error(`Invalid experiment:\n${issues}`);
   }
-  getFamily(r.data.family); // fail early on unknown families
+  const fam = getFamily(r.data.family); // fail early on unknown families
+  if (r.data.meta && !fam.meta) throw new Error(`Invalid experiment:\n  meta: the ${fam.id} family has no per-seat entries (decks, factions…) to play a meta with`);
   for (const [axis, label] of Object.entries(r.data.baseline ?? {})) {
     const a = r.data.axes.find((x) => x.name === axis);
     if (!a) throw new Error(`Invalid experiment:\n  baseline.${axis}: no such axis`);
@@ -117,9 +133,10 @@ export const selfPlayAgents = (exp: Experiment): string[] => exp.selfPlay.agents
 
 /**
  * Games a sweep plays before any confirmation runs: self-play (with `adaptive`, between the
- * first batch and the cap), the skill test, the ladder and the luck stage. For planning in the app.
+ * first batch and the cap), the skill test, the ladder, the luck stage and the meta stage
+ * (`metaEntries`: how many entries it pairs). For planning in the app.
  */
-export function plannedGames(exp: Experiment, variants: number, gamesOverride?: number) {
+export function plannedGames(exp: Experiment, variants: number, gamesOverride?: number, metaEntries?: number) {
   const strengths = selfPlayAgents(exp).length;
   const first = gamesOverride ?? exp.selfPlay.games;
   const selfPlay = variants * strengths * first;
@@ -129,10 +146,43 @@ export function plannedGames(exp: Experiment, variants: number, gamesOverride?: 
   const rungs = exp.ladder?.agents.length ?? 0;
   const ladder = exp.ladder ? variants * ((rungs * (rungs - 1)) / 2) * exp.ladder.games : 0;
   const luck = exp.luck ? variants * strengths * exp.luck.seeds * exp.luck.replicates : 0;
+  const entries = exp.meta ? exp.meta.entries?.length ?? metaEntries ?? 0 : 0;
+  const meta = exp.meta ? variants * strengths * metaStageGames(entries, exp.meta.games, exp.meta.mirrors) : 0;
   return {
-    selfPlay, selfPlayMax, skill, ladder, luck,
-    total: selfPlay + skill + ladder + luck, totalMax: selfPlayMax + skill + ladder + luck,
+    selfPlay, selfPlayMax, skill, ladder, luck, meta,
+    total: selfPlay + skill + ladder + luck + meta, totalMax: selfPlayMax + skill + ladder + luck + meta,
   };
+}
+
+/** Pairs of meta entries by index, i < j, plus (i, i) with mirrors; the order games are scheduled in. */
+export function metaPairs(n: number, mirrors: boolean): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) for (let j = mirrors ? i : i + 1; j < n; j++) out.push([i, j]);
+  return out;
+}
+
+/** Games per pair: an even number for two different entries (both seatings of each seed), as asked for mirrors. */
+export const metaPairGames = (games: number, mirror: boolean) => (mirror ? games : 2 * Math.ceil(games / 2));
+
+/** Games one meta stage plays (one variant, one strength). */
+export const metaStageGames = (entries: number, games: number, mirrors: boolean) =>
+  metaPairs(entries, mirrors).reduce((s, [i, j]) => s + metaPairGames(games, i === j), 0);
+
+/**
+ * Meta game g of entries a and b: the two seatings alternate (a first, then b first) and each
+ * seating pair shares a seed, so each entry plays the same seed from both seats (duplicates).
+ * A mirror (a = b) plays fresh seeds.
+ */
+export function metaSeating(a: string, b: string, g: number): { lineup: string[]; seedOffset: number } {
+  if (a === b) return { lineup: [a, a], seedOffset: g };
+  return { lineup: g % 2 === 0 ? [a, b] : [b, a], seedOffset: Math.floor(g / 2) };
+}
+
+/** The meta stage's entries: as listed, or every entry of the base ruleset. */
+export function metaEntries(exp: Experiment, variants: Variant[]): string[] {
+  const fam = getFamily(exp.family);
+  if (!exp.meta || !fam.meta) return [];
+  return exp.meta.entries ?? fam.meta.entries(variants[0]?.rules ?? resolveRules(exp.family, exp.base));
 }
 
 /** Index of the baseline variant in expandVariants' order. */
@@ -192,11 +242,25 @@ export function expandVariants(exp: Experiment): Variant[] {
       rules: applyOps(exp.family, v.rules, valueOps(val)),
     })));
   }
-  return out.map((v) => {
+  const parsed = out.map((v) => {
     try {
       return { ...v, rules: parseRules(exp.family, { ...v.rules, name: `${base.name} [${v.name || "base"}]` }) };
     } catch (e) {
       throw new Error(`Variant "${v.name}": ${(e as Error).message}`);
     }
   });
+  const fam = getFamily(exp.family);
+  if (exp.meta && fam.meta) {
+    const want = exp.meta.entries ?? fam.meta.entries(parsed[0].rules);
+    if (new Set(want).size !== want.length) throw new Error("Invalid experiment:\n  meta.entries: an entry is listed twice");
+    if (want.length < 2) throw new Error(`Invalid experiment:\n  meta: the ruleset has ${want.length} ${fam.meta.noun}; a meta needs at least 2`);
+    for (const v of parsed) {
+      const have = new Set(fam.meta.entries(v.rules));
+      const missing = want.filter((e) => !have.has(e));
+      if (missing.length) {
+        throw new Error(`Variant "${v.name || "base"}": no ${fam.meta.noun} ${missing.map((m) => `"${m}"`).join(", ")} for the meta stage; it has ${[...have].join(", ")}`);
+      }
+    }
+  }
+  return parsed;
 }

@@ -15,6 +15,8 @@ export interface Example {
   cards?: Record<string, object>;
   /** What is different in the rules: a merge patch for `EXAMPLE_RULES`. */
   rules?: object;
+  /** What that is for: "this example changes the rules, so that …". */
+  soThat?: string;
 }
 
 export const EXAMPLE_RULES: object = {

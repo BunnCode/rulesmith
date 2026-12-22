@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/experiment.schema.json",
+  "name": "ember-runner",
+  "description": "Ember Arena with Spark Runner's power at 1, 2 (as printed) and 3, at the Quick check's settings: what does one number on a card that both decks play three times change?",
+  "family": "battle",
+  "base": "ember-arena",
+  "axes": [
+    {
+      "name": "power",
+      "values": [
+        { "label": "1", "set": { "cards": { "Spark Runner": { "power": 1 } } } },
+        { "label": "2", "set": { "cards": { "Spark Runner": { "power": 2 } } } },
+        { "label": "3", "set": { "cards": { "Spark Runner": { "power": 3 } } } }
+      ]
+    }
+  ],
+  "baseline": { "power": "2" },
+  "selfPlay": { "agents": ["ismcts100", "ismcts400"], "games": 100 },
+  "skill": { "strong": "ismcts400", "weak": "greedy", "games": 60 }
+}

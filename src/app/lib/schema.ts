@@ -84,9 +84,14 @@ export function choicesOf(schema: Schema, root: Schema): Choice[] {
   });
 }
 
+/** A name and the first sentence of its description, for a menu: a menu is as wide as its longest line. */
+export function menuLine(name: string, s: Schema): string {
+  return s.description ? `${name}: ${s.description.split(". ")[0]}` : name;
+}
+
 function labelOf(branch: Schema, s: Schema): string {
   const name = branch.$ref?.split(/[/.]/).pop();
-  if (name) return s.description ? `${name}: ${s.description}` : name;
+  if (name) return menuLine(name, s);
   switch (typeOf(s)) {
     case "array": return "a list";
     case "integer": case "number": return "a number";

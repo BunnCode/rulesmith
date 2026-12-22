@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { blockOf, blocksOf, type Block, type Group, type Teller } from "./blocks/block.js";
+import { BLOCKS, blockOf, blocksOf, type Block, type Group, type Teller } from "./blocks/block.js";
 import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
 import { layOut } from "./files.js";
@@ -150,15 +150,15 @@ function fieldLine([name, field]: [string, z.ZodType]): string {
 function exampleText(e: Example): string {
   return [
     json({ ...e.cards, Example: e.card }, "cards/example.json"),
-    ...(e.rules ? [`This example changes the rules:\n\n${json(e.rules)}`] : []),
+    ...(e.rules ? [`This example changes the rules${e.soThat ? `, so that ${e.soThat}` : ""}:\n\n${json(e.rules)}`] : []),
     `> ${readCard(exampleGame(e).rules, "Example")}`,
   ].join("\n\n");
 }
 
 function blockText(b: Block, w: Words): string {
-  const fields = Object.entries(b.fields?.(w) ?? {});
+  const fields = Object.entries(b.fields?.(w) ?? {}), several = BLOCKS.some((other) => other !== b && other.word === b.word);
   return [
-    `### ${b.own ? b.word : `\`${b.word}\``}`,
+    `### ${b.own ? b.word : `\`${b.word}\``}${several ? `, as a ${b.group}` : ""}`,
     `${b.text}.`,
     ...(fields.length ? [`Beside it:\n\n${fields.map(fieldLine).join("\n")}`] : []),
     ...b.examples.map(exampleText),

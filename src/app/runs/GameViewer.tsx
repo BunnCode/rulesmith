@@ -352,7 +352,7 @@ function GameList({ list, order, variants, current, watched, onPick }: { list: G
   );
 }
 
-function GameInfo({ game, followed, follow, error, run }: { game: GameDetail | null; followed: LiveGameInfo | null | undefined; follow: number | null; error: string | null; run: string }) {
+export function GameInfo({ game, followed, follow, error, run }: { game: GameDetail | null; followed: LiveGameInfo | null | undefined; follow: number | null; error: string | null; run: string }) {
   if (followed !== undefined) {
     if (!followed) return <div className="game-info"><p className="muted">Waiting for worker {(follow ?? 0) + 1}'s next game…</p></div>;
     const n = followed.job.agents.length;
@@ -367,7 +367,7 @@ function GameInfo({ game, followed, follow, error, run }: { game: GameDetail | n
   if (error) return <div className="game-info"><p className="muted">{error}</p></div>;
   if (!game) return <div className="game-info"><p className="muted">{run ? "No game yet. Games appear here as the sweep finishes them." : ""}</p></div>;
   const cal = game.calibration, n = game.agents.length;
-  const weak = cal.signal !== "none" && !(cal.brier < 0.95 * cal.brierBase);
+  const { brier, brierBase } = cal, kind = KIND_LABEL[game.kind] ?? game.kind;
   return (
     <div className="game-info">
       <h3>{game.variant.name}</h3>
@@ -376,8 +376,10 @@ function GameInfo({ game, followed, follow, error, run }: { game: GameDetail | n
       <div>{game.winner === null ? "Draw" : "Decided"} by <b>{game.reason}</b> after {game.plies} plies</div>
       {cal.signal === "none"
         ? <div className="muted small">No win-probability signal for this game.</div>
-        : <div className="muted small">Win probability calibrated on {cal.games} {KIND_LABEL[game.kind] ?? game.kind} games like this one (Brier {cal.brier.toFixed(3)} vs {cal.brierBase.toFixed(3)} constant)
-          {weak && <> · <b>barely informative here: don't read much into the drama marks</b></>}</div>}
+        : brier === null || brierBase === null
+          ? <div className="muted small">Not calibrated yet: every {kind} game like this one so far ({cal.games}) has the same winner. The win probability shown is the bot's own guess.</div>
+          : <div className="muted small">Win probability calibrated on {cal.games} {kind} games like this one (Brier {brier.toFixed(3)} vs {brierBase.toFixed(3)} constant)
+            {!(brier < 0.95 * brierBase) && <> · <b>barely informative here: don't read much into the drama marks</b></>}</div>}
     </div>
   );
 }

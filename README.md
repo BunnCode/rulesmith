@@ -2,12 +2,13 @@
 
 A tool for **exploring the design space of board-game rulesets**: define rules as data, let AI agents play thousands of games, and compare variants on balance, decisiveness, depth and drama. The goal is to help *design* a board game's gameplay. This repo is not a game itself.
 
-Five ruleset families share one generic `Game` interface (agents, sweeps, metrics and the browser app work with all of them):
+Six ruleset families share one generic `Game` interface (agents, sweeps, metrics and the browser app work with all of them):
 - **`chesslike`**: chess-like games. Board, setup, win conditions and pieces are configurable, and pieces are written in Betza notation.
 - **`lines`**: k-in-a-row placement games, with board size, gravity, stones per turn, the pie rule and misère as knobs. Small boards are solved exactly, which gives ground truth for seat bias.
 - **`race`**: dice races on a shared track, with hitting, safe cells, blockades, split or summed dice and bonus turns as knobs. Dice are explicit chance nodes, and every roll is luck-scored.
 - **`tricks`**: trick-taking card games for 2–6 players, with partnerships, deck shape, trump, follow-suit and scoring as knobs. Hands are hidden; agents see only what their seat can see.
 - **`duel`**: two-player TCG-style card duels. Cards are data: units and spells with cost, stats, keywords and effects from a small vocabulary (damage, heal, draw, discard, resources, summon, buff, destroy, bounce, grant; chosen, random or area targets; triggers; conditions). The knobs cover three combat models (the attacker picks targets, the defender blocks, or lanes), resource cards / any card as a resource / an automatic gain per turn / colours, mulligans, first-player compensation and deck-out rules. A ruleset holds its card pool, deck lists and each seat's deck.
+- **`battle`**: two-player card battles whose rules are files as well: a game is a folder with its rules, cards, decks and small tests, written with one list of building blocks and read back as English sentences. To design one, follow [docs/designing-a-card-battle.md](docs/designing-a-card-battle.md); every block is explained in [docs/battle-blocks.md](docs/battle-blocks.md). It comes with one example, `ember-arena`.
 
 ## Quick start
 
@@ -26,9 +27,12 @@ npm run analyze -- --run results/<file>.json # re-judge a saved run (new metrics
 npm run ladder -- --rules mini6 --agents random,greedy,ab1,ab2,ab3 --games 40
 npm run bench                                # games/s per agent, to catch performance regressions
 npm run pieces -- --rules mini6 --betza "NN,FD,C" --size 6
+npm run check  -- --rules ember-arena        # check a battle game's folder: mistakes, scenarios, random games
 ```
 
-Agents: `random`, `greedy` (1-ply), `abN` (alpha-beta depth N, expectimax at chance nodes; two players or two teams), `mctsN` / `mctsNrD` (MCTS with N iterations and a D-ply random rollout; `r0` scores leaves with the evaluator, which is much faster and stronger for chess-likes), `ismctsN` (information-set MCTS for hidden information and any number of players), `perfect` (exact solver; small perfect-information games only) and `omni:<spec>` (sees hidden cards; an upper bound on strength). For tactical chess-likes, alpha-beta is the strongest option; for card games, ISMCTS.
+In PowerShell, quote the two dashes (`npm run check "--" --rules ember-arena`): it drops them otherwise.
+
+Agents: `random`, `greedy` (1-ply), `abN` (alpha-beta depth N, expectimax at chance nodes; two players or two teams), `mctsN` / `mctsNrD` (MCTS with N iterations and a D-ply random rollout; `r0` scores leaves with the evaluator, which is much faster and stronger for chess-likes), `ismctsN` (information-set MCTS for hidden information and any number of players; it and `mctsN` use a game's own search settings where the spec says nothing, which only `battle` has), `perfect` (exact solver; small perfect-information games only) and `omni:<spec>` (sees hidden cards; an upper bound on strength). For tactical chess-likes, alpha-beta is the strongest option; for card games, ISMCTS.
 
 A sweep measures every variant at every self-play strength in the experiment (e.g. ab2 *and* ab3), optionally with adaptive sample sizes, a strong-vs-weak skill test and an agent ladder (Bradley–Terry Elo, skill-chain depth). It then:
 1. checks each metric against a **design brief** (target bands; `briefs/<name>.json` or the built-in `default`) and compares each variant with the **baseline variant**, both Holm-corrected;
@@ -79,16 +83,19 @@ src/games/chesslike/
 src/games/lines/   k-in-a-row placement (grid view)
 src/games/race/    dice races (track view)
 src/games/tricks/  trick-taking card games, hidden hands (zones view)
+src/games/battle/  card battles from files: blocks/ (the words), format.ts and check.ts (mistakes), compile.ts, engine.ts
 src/games/duel/    TCG-style card duels: rules.ts (knobs, card and effect schema), cards.ts (sample pool, decks, presets), duel.ts (engine)
 experiments/       design questions as JSON: base ruleset + axes of variation
 briefs/            design briefs (target bands per metric)
-src/cli/           app, sim, sweep, analyze, ladder, bench, compare, pieces, schemas   (Node only)
-rulesets/          your rulesets, saved by the app (rulesets/<family>/<name>.json)
+src/cli/           app, sim, sweep, analyze, ladder, bench, compare, pieces, schemas, check, blocks   (Node only)
+rulesets/          your rulesets, saved by the app (rulesets/<family>/<name>.json; battle games are folders)
 playtests/         games played in the app, with ratings (playtests/<family>.jsonl)
 test/              vitest suites, incl. chess perft and architecture guards
 baselines/         reference sweep results for checking refactors (m0, m1b)
 scripts/           one-off analyses behind documented findings (re-runnable)
 docs/research.md   prior work, metric rationale, pitfalls, mechanics library seed
+docs/designing-a-card-battle.md   guide for people who design a card battle
+docs/battle-blocks.md   every building block with examples (npm run blocks)
 docs/game-types.md game types to cover and what each needs from the engine
 plan.md            roadmap, decisions, warnings, open questions
 CLAUDE.md          working rules for AI-assisted development

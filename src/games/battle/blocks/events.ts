@@ -78,7 +78,7 @@ export const events: Block[] = [
     (who) => `${who === "opponent" ? "the opponent has" : "you have"} had to draw from an empty deck`, {
       card: { type: "figure", cost: { coin: 3 }, power: 2, health: 3, abilities: [{ when: "emptyDraw", do: [{ gainLife: 3 }] }] },
       reads: "When you should draw from an empty deck, gain 3 life.",
-      rules: { loses: [{ you: { life: { atMost: 0 } } }] },                    // an empty deck isn't the end here
+      rules: { loses: [{ you: { life: { atMost: 0 } } }] }, soThat: "drawing from an empty deck doesn't lose the game",
       scenarios: [
         {
           name: "Your deck is empty", start: { you: { table: ["Example"], deck: [] } },

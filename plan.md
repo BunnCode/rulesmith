@@ -247,10 +247,26 @@ Fixes from the review (none started):
 
 Parked until a design needs them: M5, M6, the mechanics vocabulary, and phase B except the search for each deck's earliest possible win.
 
+**M3r, part 1a: `battle` and the example game (built 2026-12-22, waiting for the user's trial).** A sixth family, `src/games/battle/`: one engine for two-player card battles, driven by a folder of settings files. It has the format with its checker, scenarios and English sentences, `npm run check`, `npm run blocks`, a form and text editor, clickable play and one example game, Ember Arena (15 cards, 2 decks). For the person who designs: [docs/designing-a-card-battle.md](docs/designing-a-card-battle.md), and every word of the format in [docs/battle-blocks.md](docs/battle-blocks.md). Against the design's list for "stage 1 is done":
+
+| Ember Arena | Measured 2026-12-22 | |
+|---|---|---|
+| 1,000 random games finish and replay to the same result | 1,000 of 1,000 (888 end by life, 112 by an empty deck; 150 steps a game); all 16 scenarios pass | holds |
+| Playable by clicking | a whole game against ismcts100: 38 clicks on the board, 15 on the list of moves (Task 13); a changed copy with a new card too (Task 14) | holds |
+| At least 1 game a second, one thread, ismcts100 | 3.99, 3.95 and 3.91 (103 plies a game) | holds |
+| greedy beats random | 100% [97–100] over 200 games | holds |
+| ismcts100 beats greedy | 58% [51–65] over 200; before that 57% [51–64] over 200 | holds, by a small margin |
+| ismcts400 beats ismcts100 | four samples of the same engine on different seeds, in order: 57% [50–64] over 200, 56% [52–60] over 600, **50% [43–56] over 200**, 57% [53–61] over 600 | holds in both large samples, but 200 games are too few to show it reliably |
+| The user changes a rule and writes a card with only the guide | | **open** |
+
+- **The example experiment** (`experiments/ember-runner.json`: Spark Runner's power 1, 2 or 3; 600 self-play, 180 skill and 1,200 confirmation games in 9.3 minutes). A median game takes 13–14 turns, and no game was a draw. No difference between the three powers was confirmed. The one confirmed finding (grade C) is that players have few choices, 4.8–5.4 legal moves on average where the default brief wants 6 or more. The first player wins 79–91%, confirmed at both strengths but grade D, because the strengths aren't shown to agree. It doesn't say whether going first helps: the first player always has Quick Sparks and the second always Slow Burn, so it mixes the seat with the deck.
+- **Open: the bots' steps are real but small** (ismcts100 over greedy about 57%, ismcts400 over ismcts100 about 56%), and their search settings (`Game.search`: `{ rollout: 2, explore: 0.18 }`) were tuned on Ember Arena's one pair of decks. Nothing was tuned again after the sample at 50%. Check both on the real pairs, in Tasks 19 and 24–25.
+- Outputs, all gitignored: `results/task14-{check-1000,ladder-200,ladder-600,bench,sweep}.txt`, `results/task11-ladder-{200,600}-hint.txt`, `results/ember-runner-2026-12-22T21-10-41.json`.
+
 **Pick up here (handoff, 2026-12-22).**
-- **Next: build tasks 1–14 of the M3r stage 1 plan with subagents, then stop so the user can try the result.** The plan: [docs/superpowers/plans/2026-12-22-battle-engine-stage-1.md](docs/superpowers/plans/2026-12-22-battle-engine-stage-1.md). The user approved this on 2026-12-22 and chose the method: `superpowers:subagent-driven-development`, in this folder on branch `m1a-core-v2` (no git worktree), one local commit per task, nothing pushed. The first lines of the plan have the details. `git log` (messages `battle: …`) and the skill's ledger in `.superpowers/sdd/` show which tasks are done.
-- **What M3r is:** real games as a check on the tool (see the roadmap section), on one engine for card battles driven by settings files (approach D). Design, approved 2026-12-22: [docs/superpowers/specs/2026-12-22-one-battle-engine-design.md](docs/superpowers/specs/2026-12-22-one-battle-engine-design.md). Stage 1 has 25 tasks: 1a an invented example game (tasks 1–14), 1b two Pauper decks, 1c two Silver Age decks, then a decision to go on or stop. Three invented games in the planned format lie next to the plan as drafts. The real-world results are saved in `results/reference/` (gitignored, no player names).
-- **Repo state.** Branch `m1a-core-v2` (not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`), the measurement proposal (`7d93c25`), phase A items 1–5 (`ccd34e8`), phase A item 6 (`2aaed36`), the mechanics-vocabulary proposal (`df91004`), M3b (`94dc7c8`; the user hasn't reviewed its design choices, open question 11) and the M3r design with its stage 1 plan. The last two were committed on 2026-12-22 and aren't pushed yet. Typecheck is clean and all 179 tests pass. Run vitest from an upper-case drive (warning 11). Three timing tests (two profile speed checks and the race solver agreement) fail while a sweep keeps every core busy; they pass on an idle machine.
+- **Next: the user tries part 1a** (Task 14, step 5 of the plan): copy Ember Arena, change one rule and write one card with only [the guide](docs/designing-a-card-battle.md), then play. Ask what was hard to find, what they wrote first and got wrong, and whether the sentences said what they meant. If the format has to change, change it now, with every file, and update the later tasks. **Part 1b (tasks 15–19, two Pauper decks) starts when the user says so.** The plan: [docs/superpowers/plans/2026-12-22-battle-engine-stage-1.md](docs/superpowers/plans/2026-12-22-battle-engine-stage-1.md); its first lines hold the way of working the user chose (subagents, this folder and branch, one local commit per task, nothing pushed). `git log` (messages `battle: …`) and the ledger in `.superpowers/sdd/` show what was done.
+- **What M3r is:** real games as a check on the tool (see the roadmap section), on one engine for card battles driven by settings files (approach D). Design, approved 2026-12-22: [docs/superpowers/specs/2026-12-22-one-battle-engine-design.md](docs/superpowers/specs/2026-12-22-one-battle-engine-design.md). Stage 1 has 25 tasks: 1a an invented example game (tasks 1–14, built), 1b two Pauper decks, 1c two Silver Age decks, then a decision to go on or stop. Three invented games in the planned format lie next to the plan as drafts. The real-world results are saved in `results/reference/` (gitignored, no player names).
+- **Repo state.** Branch `m1a-core-v2` (not merged into `master`). M1b–M1d are committed (`7130222`), then M2 (`bf90cc9`), M3a (`6d393ff`), the measurement proposal (`7d93c25`), phase A items 1–5 (`ccd34e8`), phase A item 6 (`2aaed36`), the mechanics-vocabulary proposal (`df91004`), M3b (`94dc7c8`; the user hasn't reviewed its design choices, open question 11) and the M3r design with its stage 1 plan. After those come the commits `battle: …` of part 1a. M3b and everything after it isn't pushed yet. Typecheck is clean and all 594 tests pass. Run vitest from an upper-case drive (warning 11). Three timing tests (two profile speed checks and the race solver agreement) fail while a sweep keeps every core busy; they pass on an idle machine.
 - **Running it.** `npm run app`, then open http://localhost:5178. The server doesn't hot-reload server code (`src/node`, and engine code the server uses for analysis): restart it after changing those. Page code (`src/app`) reloads live. See warning 14 about stopping it on Windows.
 - **Phase A of the measurement strategy is done** ([docs/measurement-strategy.md](docs/measurement-strategy.md) §7; adopted by the user on 2026-12-18, before M3b). Every number used to come from bot self-play, and confirmation runs fix noise, not bot bias. Phase A, in order (status in the doc's §8):
   1. **Done:** number kinds, evidence grades and the convergence test (`src/analysis/evidence.ts`).
@@ -283,7 +299,7 @@ Parked until a design needs them: M5, M6, the mechanics vocabulary, and phase B 
   4. Switch `npm run compare` to `compare.ts` for format-2 files (keep the old path for M0/M1a files).
 - **Small follow-ups from M1d:**
   1. Kingmaking metric (N players). Not done: it needs re-search at decision points, not just records.
-  2. Choose the default MCTS rollout depth per game (`r0` when the evaluator is good). Not done; specs still default to r20.
+  2. ~~Choose the default MCTS rollout depth per game.~~ Done with `battle`: a game can suggest it (`Game.search`), and a depth in the agent spec still wins. The other families have no hint yet, so they stay at 20 plies.
   3. Agent depth in *turns* (a variant of `abN` that counts a whole multi-ply turn as one level) for `lines` with stones per turn > 1 and split-dice `race`.
   4. Re-run `lines-balance` at ab3 and ab5 (depth parity), and `tricks-rules` with bigger hands, before using those results.
   5. Win probability for free-for-all games: a per-player calibration, so drama metrics work for 3+ sides.
@@ -456,7 +472,7 @@ Implemented as sketched below, with these differences:
 - **Deals are one chance ply per card.** Every chance node then has at most `suits × ranks` outcomes, so expectimax, luck scoring and ISMCTS need no special cases. Alpha-beta stops after two consecutive chance plies.
 - **Duplicate deals come from the seeding**, not from a special mode. The chance stream depends only on the seed, and skill games rotate seats on one seed.
 - **Luck is recorded at play time** (`GameRecord.luck`), because scoring it needs the game's evaluator over every outcome. It is still per-game data, so analysis stays record-only.
-- **N-player metrics.** Done: per-seat results, runaway leader (`earlyLeaderWins`) and decision density. Not done: kingmaking, a per-game rollout-depth default, and drama for 3+ sides.
+- **N-player metrics.** Done: per-seat results, runaway leader (`earlyLeaderWins`) and decision density. Not done: kingmaking and drama for 3+ sides. (A rollout depth per game came later, with `Game.search`.)
 
 
 - `lines`: placement, k-in-a-row, pie/swap rule (perfect info, different move model). Add an exact solver for tiny boards as **ground truth** for seat bias.
@@ -495,7 +511,7 @@ Implemented as sketched below, with these differences:
 
 Hex boards are left until a family needs them.
 
-### M3: Card game / TCG family (`duel`) (M3a and M3b done, see "Where we are"; M3r next, then M3c)
+### M3: Card game / TCG family (`duel`) (M3a and M3b done, see "Where we are"; M3r in progress, then M3c)
 
 - Cards as data: cost, type, stats, keywords, and effects from a small **composable effect vocabulary** (damage, draw, gain resource, summon, buff, conditionals). Data only, no arbitrary code.
 - Zones (deck, hand, board, discard); resource ramp; combat; mulligan and first-player compensation as knobs.
@@ -529,7 +545,7 @@ Hex boards are left until a family needs them.
 
 *M3a done when:* every preset runs through `sim`/`sweep` and plays in the app by clicking. ISMCTS beats greedy beats random on the ladder. Each combat model and resource system has a preset and a first measured comparison (`experiments/duel-rules.json`).
 
-### M3r: Real games as a check on the tool (next; design and stage 1 plan approved 2026-12-22)
+### M3r: Real games as a check on the tool (in progress: part 1a built 2026-12-22, see "Where we are"; next the user's trial, then part 1b)
 
 The user's idea (2026-12-22): run the cards of the top 20 decks of two real formats, Pauper (Magic: The Gathering) and Silver Age (Flesh and Blood), and see whether the tool's insights match what happens when people play them.
 
@@ -647,7 +663,8 @@ A browsable catalogue of mechanics, each linked to the schema knobs that impleme
 | Ban test | made (M3b) | A family transform (`banCard`, vanilla replacement by default) as an experiment axis; the deck's field score vs the baseline, paired by seed, is the test |
 | Evidence grades | made (phase A1) | A exact · B predicted and confirmed · C confirmed and stable across strengths · D hypothesis. Game values need the two strongest strengths to agree (TOST, ±5 points / ±10%); player-relative metrics need to hold at every strength |
 | Checking the tool against reality | made (2026-12-22, with the user) | Run real cards from two formats, Pauper and Silver Age, and compare with real results (M3r), before M3c and before a game of the user's own |
-| Card battle engine | made (2026-12-22, with the user) | One engine for two-player card battles (new family `battle`), driven by settings files people can edit; Magic, Flesh and Blood and today's `duel` become settings. Design and stage 1 plan approved 2026-12-22; tasks 1–14 first, then the user's trial |
+| Card battle engine | made (2026-12-22, with the user) | One engine for two-player card battles (new family `battle`), driven by settings files people can edit; Magic, Flesh and Blood and today's `duel` become settings. Design and stage 1 plan approved 2026-12-22; tasks 1–14 are built, next the user's trial |
+| Search settings per game | made (2026-12-22, Task 11) | A game may suggest its own rollout depth and exploration (`Game.search`); numbers in the agent spec win. Chosen for `battle` because 20 random moves before each estimate drowned the differences between moves: ismcts100 lost to greedy (41% [37–45] over 600 games) and beat it with the hint (57% [51–64] over 200). Tuned on one pair of decks, so check it on the real pairs (Tasks 19 and 24–25) |
 | What to park | made (2026-12-22, with the user) | M5, M6, the mechanics vocabulary and phase B (except the earliest possible win) wait until a design needs them |
 
 ## Warnings

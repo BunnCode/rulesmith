@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { syncText, typed, unfinished } from "../lib/number-box.js";
 import { pathKey, renameKey, setAt, type Path } from "../lib/paths.js";
-import { ASIDE, branchOf, changeForm, choicesOf, follow, insteadOf, isKind, skeleton, typeOf, wordsOf, type Schema } from "../lib/schema.js";
+import { ASIDE, branchOf, changeForm, choicesOf, follow, insteadOf, isKind, menuLine, skeleton, typeOf, wordsOf, type Schema } from "../lib/schema.js";
 
 export type { Schema } from "../lib/schema.js";
 
@@ -122,7 +122,7 @@ function ObjectFields({ schema, value, path, ctx }: { schema: Schema; value: unk
         <div className="fadd">
           <select className="in" value="" aria-label="Add a field" onChange={(e) => ctx.onChange([...path, e.target.value], emptyFor(schema.properties![e.target.value], ctx))}>
             <option value="">+ add…</option>
-            {unset.map(([key, sub]) => <option key={key} value={key}>{key}{follow(sub, ctx.root).description ? `: ${follow(sub, ctx.root).description}` : ""}</option>)}
+            {unset.map(([key, sub]) => <option key={key} value={key}>{menuLine(key, follow(sub, ctx.root))}</option>)}
           </select>
         </div>
       )}

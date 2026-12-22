@@ -42,15 +42,16 @@ export interface GameAnalysis {
   /** Calibrated P(player 0 wins) after each ply (empty without a usable signal). */
   winProb: number[];
   events: DramaEvents;
-  calibration: { signal: Calibration["signal"]; games: number; brier: number; brierBase: number };
+  /** `brier` is null if nothing could be fitted, because the games like this one all have the same winner, or are too few. */
+  calibration: { signal: Calibration["signal"]; games: number; brier: number | null; brierBase: number | null };
 }
 
 export function analyzeGame(r: TaggedRecord, cal: Calibration): GameAnalysis {
-  const winProb = winProbTrace(r, cal);
+  const winProb = winProbTrace(r, cal), fitted = Number.isFinite(cal.brier);
   return {
     winProb,
     events: dramaEvents(r, winProb),
-    calibration: { signal: cal.signal, games: cal.games, brier: cal.brier, brierBase: cal.brierBase },
+    calibration: { signal: cal.signal, games: cal.games, brier: fitted ? cal.brier : null, brierBase: fitted ? cal.brierBase : null },
   };
 }
 

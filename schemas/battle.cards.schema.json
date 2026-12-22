@@ -171,7 +171,7 @@
         "target"
       ],
       "additionalProperties": false,
-      "description": "One that the player chooses as the card is played or the ability is used"
+      "description": "One that the player chooses. `\"any\"` offers both players and every card that damage can destroy. For a card in hand or an ability with `pay`, the player chooses first: if there is nothing to choose, the card can't be played or the ability used. An ability with `when` asks once it is set off: if there is nothing to choose, it does nothing"
     },
     "number": {
       "anyOf": [
@@ -412,7 +412,7 @@
         "type": "integer",
         "minimum": -1000,
         "maximum": 1000,
-        "description": "Add this much to the number (less than 0 takes away)"
+        "description": "Add this much to the number (less than 0 takes away). A card's number never goes below 0"
       }
     },
     "effect.ready": {
@@ -565,10 +565,10 @@
         },
         "give": {
           "$ref": "#/$defs/changes",
-          "description": "What is different: one or more changes"
+          "description": "The change: numbers to add, keywords, or both"
         },
         "to": {
-          "description": "Which cards are different",
+          "description": "Which cards it changes",
           "$ref": "#/$defs/picks"
         },
         "note": {
@@ -581,7 +581,7 @@
         "give"
       ],
       "additionalProperties": false,
-      "description": "As long as this is true, that is different (for this card, if `to` is left out)"
+      "description": "As long as this is true, the cards in `to` are changed, or this card if `to` is left out"
     },
     "condition": {
       "anyOf": [
@@ -686,10 +686,10 @@
         },
         "give": {
           "$ref": "#/$defs/changes",
-          "description": "What is different: one or more changes"
+          "description": "The change: numbers to add, keywords, or both"
         },
         "to": {
-          "description": "Which cards are different",
+          "description": "Which cards it changes",
           "$ref": "#/$defs/picks"
         },
         "note": {
@@ -702,7 +702,7 @@
         "give"
       ],
       "additionalProperties": false,
-      "description": "As long as this is in play, that is different (for this card, if `to` is left out)"
+      "description": "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out"
     },
     "ability.asSoonAs": {
       "type": "object",

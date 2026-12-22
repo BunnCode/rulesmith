@@ -10,7 +10,10 @@ const alone = (word: string, text: string, refs: (f: Frame) => Ref[], example: E
 
 export const picks: Block[] = [
   {
-    group: "pick", word: "target", chosen: true, text: "One that the player chooses as the card is played or the ability is used",
+    group: "pick", word: "target", chosen: true,
+    text: "One that the player chooses. `\"any\"` offers both players and every card that damage can destroy. "
+      + "For a card in hand or an ability with `pay`, the player chooses first: if there is nothing to choose, the card can't be played or the ability used. "
+      + "An ability with `when` asks once it is set off: if there is nothing to choose, it does nothing",
     value: (w) => z.union([z.literal("any"), w.schema.filter]),
     examples: [{
       card: { type: "order", cost: { coin: 2 }, defence: 2, do: [{ destroy: { target: { type: "figure", power: { atMost: 1 } } } }] },

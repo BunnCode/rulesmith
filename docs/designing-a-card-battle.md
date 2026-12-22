@@ -1,0 +1,331 @@
+# Designing a card battle
+
+For people who design games. You don't need to program.
+
+You will copy a finished game, change its rules, write cards, and play the result. A game is a folder of text files, and there are two ways to work on it:
+
+- **In the app.** Open a terminal in the project's folder (in VS Code: Terminal › New Terminal), type `npm run app` and leave it running. Then open <http://localhost:5178>. You get forms, the text of every file, and problems shown as you type. You also play there.
+- **In the files**, with an editor such as VS Code. After a change, save the file and type `npm run check "--" --rules my-game` in a terminal, with the quotes. It tells you what is wrong.
+
+You can switch between them. Save in one before you go on in the other, and reload the app's page after you have changed a file yourself. The app never saves over a file that has changed since you opened it.
+
+## 1. Copy the example
+
+The example is called Ember Arena. Each player has 20 life and gets one more energy each turn to play cards with. You attack with one fighter at a time, and defend by throwing cards from your hand in the way.
+
+- **App:** open **Rulesets** and pick `ember-arena` under *battle*. It is built in, so it can't be changed. Type `my-game` in the box beside **Save as**, then click **Save as**. Your copy opens.
+- **Files:** copy the folder `rulesets/battle/ember-arena` and call the copy `my-game`.
+
+A folder's name can have letters, digits, `-`, `_` and `.`, but no spaces. Now check it:
+
+```sh
+npm run check "--" --rules my-game
+```
+
+You should see this (the last number depends on your computer):
+
+```text
+Ember Arena: 15 cards, 2 decks
+No problems, no warnings.
+Scenarios: 16 of 16 pass.
+Random games: 200 of 200 finished and replayed the same (life 175, emptyDraw 25); 148 steps a game, 9.2 µs a step.
+```
+
+*Scenarios* are small tests of the rules (step 7). *Random games* are played by moves drawn by lot. They show that every game comes to an end (`life` and `emptyDraw` say how it was lost), not that the game is good.
+
+## 2. Look at the files
+
+| In `my-game/` | Holds |
+|---|---|
+| `rules.json` | how the game works |
+| `cards/fighters.json`, `cards/tricks.json` | the cards, in as many files as you like |
+| `decks/quick-sparks.json`, `decks/slow-burn.json` | one deck each |
+| `scenarios/…` | small tests |
+
+The app shows them under **Rules**, **Cards**, **Decks** and **Problems** (the scenarios are at the bottom of that tab). It can change files, but not add, rename or remove them. Do that in the folder, then reload the page.
+
+All files are written the same way, called JSON:
+
+- `{ }` holds **fields**: a name, a colon and a value, as in `"life": 20`.
+- `[ ]` holds a **list**.
+- Commas stand between fields and between the items of a list, never after the last one.
+- Names and texts stand in double quotes. Numbers, `true` and `false` don't.
+- To leave yourself a remark, add a field `"note": "any text"` inside any `{ }`. The game ignores it.
+
+The line that starts with `"$schema"` helps editors such as VS Code to suggest words. Leave it where it is.
+
+## 3. Change a rule
+
+Open `rules.json`. In the app, click **Rules**: the form has a box for every value, and **Text** shows the file. Below is each line as it could look afterwards; only the number or word that is mentioned has changed.
+
+First give your game its own name:
+
+```json
+"name": "My Game",
+```
+
+**Life.** 30 instead of 20:
+
+```json
+"players": { "life": 30 },
+```
+
+**Energy** is what cards are paid with. You get `first` on your first turn, `growsBy` more on each turn after that, and never more than `max`. This starts with 2 instead of 1:
+
+```json
+"income": { "energy": { "first": 2, "growsBy": 1, "max": 8 } },
+```
+
+**Hand size.** 7 cards at the start instead of 5. With `redraw once` each player may swap the whole hand once. The player who goes second gets 1 extra card:
+
+```json
+"setup": { "openingHand": 7, "mulligan": "redraw once", "secondPlayerExtraCards": 1 },
+```
+
+**Who can attack.** This line, under `combat`, describes the cards that can: fighters that are *ready* (not used yet this turn). The original also had `"here": "since your turn began"`. Without it, a fighter can attack in the turn in which you play it:
+
+```json
+"who": { "type": "fighter", "ready": true },
+```
+
+**What can be attacked.** In the example that is the opponent or a fighter. Now only the opponent:
+
+```json
+"canAttack": ["opponent"],
+```
+
+Make one change, then click **Save** or run the check. Energy and hand size break nothing. After the other three, some scenarios fail. With 30 life the check says `Scenarios: 7 of 16 pass`, the app says `9 of 16 scenarios don't end as they say`, and both tell you what went differently: `opponent life: expected 19, got 29`. That is no mistake of yours. The scenarios describe Ember Arena, and your game now works differently. You can save and play it all the same. When you are happy with a rule, change what those scenarios expect, or put `[]` in place of a scenario file's whole text to empty it.
+
+The rest of `rules.json`, for later:
+
+| Field | Decides |
+|---|---|
+| `resources` | what cards are paid with (`kinds`), and when what is left over vanishes (`emptyAt`) |
+| `types` | the kinds of cards. `play`: `main` means on your own turn, `anytime` also as an answer to the opponent. `goesTo`: where the card goes when it has been played. `stats`: which numbers it has |
+| `turn` | the phases of a turn. `do`: what happens as the phase starts. `act`: you can play cards. `combat`: you can attack |
+| `responses` | whether players can answer each other's cards and attacks |
+| `combat` | how attacks work. `tapToAttack`: an attacker is *tapped* (used) until it is made ready again. `defence`: the `defence` of the cards you throw in the way is added up. `damage`: the attacker's `power` minus that defence is dealt |
+| `keywords` | your own words for abilities (step 5) |
+| `gameRules` | rules that always apply. Here: a fighter is destroyed as soon as its damage reaches its health |
+| `loses` | when a player has lost. `emptyDraw`: they should draw, but their deck is empty |
+| `maxTurns` | after this many turns, both players' counted, the game is a draw |
+| `deckRules` | how big a deck should be, and how many copies of a card it may have |
+| `seats` | which deck the first and the second player use |
+
+## 4. Write a card
+
+A card is its name and a `{ }` with its fields. Let's build one from nothing: Spark Runner, which is already in `cards/fighters.json` (in the app: **Cards**). Replace its five lines with these three:
+
+```json
+"Spark Runner": {
+  "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 2
+},
+```
+
+> Spark Runner. Fighter, cost 2, 2/2.
+
+The second part is what the tool reads from the card. The app shows this sentence beside every card; in a terminal, add `--cards 1` to the check:
+
+```sh
+npm run check "--" --rules my-game --cards 1
+```
+
+`type` is one of the types in `rules.json`. `cost` says what you pay. A fighter has `power`, the damage of its attack, and `health`, the damage it can take. The sentence shortens these two to 2/2.
+
+(Two scenarios fail until the card is finished: they are about the real Spark Runner.) Next, a **keyword**, a word that stands for an ability. `swift` is defined in this game's `rules.json`, and the sentence explains it. Mind the new comma after `"health": 2`:
+
+```json
+"Spark Runner": {
+  "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 2,
+  "keywords": ["swift"]
+},
+```
+
+> Spark Runner. Fighter, cost 2, 2/2. Swift (the first time this attacks each turn, ready it).
+
+Last, an **ability** of its own: *when* something happens, *do* something. A card can have several, so they stand in a list, and so do the things to do:
+
+```json
+"Spark Runner": {
+  "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 2,
+  "keywords": ["swift"],
+  "abilities": [{ "when": "hits", "do": [{ "draw": 1 }] }]
+},
+```
+
+> Spark Runner. Fighter, cost 2, 2/2. Swift (the first time this attacks each turn, ready it). When this hits, draw a card.
+
+Read the sentence, not the text. If it doesn't say what you meant, the card won't do it either.
+
+### Cards to start from
+
+Now write one of your own. Put it right after the line with `"$schema"` in one of the two files, and mind the comma at its end. Each of these works as it stands:
+
+```json
+"Bellows Smith": {
+  "type": "fighter", "cost": { "energy": 4 }, "power": 2, "health": 3,
+  "abilities": [{ "when": "enters", "do": [{ "destroy": { "target": { "type": "fighter", "health": { "atMost": 2 } } } }] }]
+},
+```
+
+> Bellows Smith. Fighter, cost 4, 2/3. When this enters, destroy target fighter with 2 or less health.
+
+```json
+"Hearth Singer": {
+  "type": "fighter", "cost": { "energy": 3 }, "power": 1, "health": 4,
+  "abilities": [{ "pay": { "energy": 1, "tap": "this" }, "do": [{ "gainLife": 2 }] }]
+},
+```
+
+> Hearth Singer. Fighter, cost 3, 1/4. Pay 1 and tap this: gain 2 life.
+
+```json
+"Last Coal": {
+  "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 2,
+  "abilities": [{ "while": { "you": { "life": { "atMost": 10 } } }, "give": { "power": 2 } }]
+},
+```
+
+> Last Coal. Fighter, cost 2, 2/2. While you have 10 or less life, this gets +2 power.
+
+A trick happens once and is gone, so it has `do` instead of `abilities`. Its `defence` counts when you throw it in the way of an attack:
+
+```json
+"Rain of Sparks": {
+  "type": "trick", "cost": { "energy": 3 }, "defence": 2,
+  "do": [{ "damage": 1, "to": { "each": { "of": "opponent", "type": "fighter" } } }, { "draw": 1 }]
+},
+```
+
+> Rain of Sparks. Trick, cost 3, defence 2. Deal 1 damage to the opponent's fighters, then draw a card.
+
+### The words you will need first
+
+| You want to say | Words |
+|---|---|
+| when something happens | `"when":` and `"enters"`, `"dies"`, `"attacks"`, `"hits"` (its attack does damage) or `"emptyDraw"` |
+| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `create` (a new card), `give … to` |
+| pay something to do something | `"pay":` a cost, `"do":` |
+| as long as something is true | `"while":` a condition, `"give":` a change |
+| as long as the card is in play | `"always": true, "give":` a change, `"to":` which cards |
+| only until the turn ends | `"until": "endOfTurn"`, beside a `give` that stands in a `do` |
+
+**Who or what** is meant stands after `to`, `destroy` and `ready`:
+
+- `"this"` is the card itself, `"you"` its player, `"opponent"` the other player, and `"it"` what the effect before dealt with.
+- `{ "target": … }` is one that the player chooses. `{ "target": "any" }` offers both players and every fighter.
+- `{ "each": … }` is all of them.
+
+**Which cards** is a *filter*: a `{ }` that lists what must be true of a card in play. `{ }` alone means every card.
+
+| In a filter | Means |
+|---|---|
+| `"of": "you"` or `"of": "opponent"` | whose card; if left out, anybody's |
+| `"type": "fighter"` | its type |
+| `"other": true` | not this card itself |
+| `"ready": true`, `"attacking": true` | how it is now; `false` for the opposite |
+| `"power": 3`, `"health": { "atMost": 2 }`, `"damage": { "atLeast": 1 }` | its numbers: exactly 3, 2 or less, 1 or more |
+
+**How much** is a whole number. In a filter it can also be the name of another number of the same card: `"damage": { "atLeast": "health" }` means that its damage has reached its health.
+
+Two things to know about changes. A card's number never goes below 0. And changes that depend on a card's numbers ("fighters with power 5 or more get…") come after all other changes and don't see each other, so two of them can't set each other off.
+
+Every word is explained, with an example, in [battle-blocks.md](battle-blocks.md). The examples there belong to another small game, so write your own types and `energy` in place of its `figure`, `order` and `coin`.
+
+## 5. Add a keyword
+
+If several cards share an ability, give it a name. In `rules.json` (in the app: **Rules** › **Text**), add a line to `keywords`:
+
+```json
+"keywords": {
+  "swift": { "when": "attacks", "limit": "firstEachTurn", "do": [{ "ready": "this" }] },
+  "parting": { "when": "dies", "do": [{ "draw": 1 }] }
+},
+```
+
+A keyword is one ability, written as on a card. `limit` makes it work only the first time each turn. Now any card can have it:
+
+```json
+"Paper Lantern": {
+  "type": "fighter", "cost": { "energy": 1 }, "power": 1, "health": 1,
+  "keywords": ["parting"]
+},
+```
+
+> Paper Lantern. Fighter, cost 1, 1/1. Parting (when this dies, draw a card).
+
+## 6. Put your card in a deck
+
+A card is only in the game if a deck has it. Open `decks/quick-sparks.json` (in the app: **Decks**), take three cards out and put three of yours in. In the app, click **remove** beside a card, pick yours under **+ add…** and set its number to 3. In the file, change the line `"Cinder Pup": 3,` to:
+
+```json
+"Bellows Smith": 3,
+```
+
+The number says how many copies. If the deck doesn't have 30 cards, or has more than 3 copies of one, you get a warning, but you can still play. That is handy: with 12 copies you will soon see your card.
+
+For a deck of its own, copy a deck's file in the folder and change its `"name"`. Then name it in `rules.json`, the first player's deck first:
+
+```json
+"seats": ["Quick Sparks", "Slow Burn"],
+```
+
+## 7. Write a scenario
+
+A scenario is a small test: a position, some moves, and what must be true afterwards. It shows whether a card works, and keeps an eye on it when you change the rules later. Scenarios stand in a list. Add this one to `scenarios/cards.json`, right after the `[` at the top (in the app: **Problems**, at the bottom):
+
+```json
+{
+  "name": "Bellows Smith destroys a weak fighter",
+  "start": {
+    "you": { "energy": 4, "hand": ["Bellows Smith"] },
+    "opponent": { "table": ["Spark Runner", "Ash Guard"] }
+  },
+  "moves": ["play Bellows Smith", "choose P2 Spark Runner"],
+  "expect": { "opponent": { "table": ["Ash Guard"], "discard": ["Spark Runner"] } }
+},
+```
+
+- `start` says what each player has: `life`, `energy`, and the cards in `hand`, on the `table` and in `discard`. What you leave out is as at the start of a game, and hands are empty. You are the first player, P1; the opponent is P2.
+- `moves` are written as the app writes them when you play. Not sure how? Write anything: the check then lists the moves that were possible.
+- `expect` lists only what you care about. A number instead of a list counts the cards: `"hand": 2`.
+
+There is one scenario more now, and it should pass.
+
+## 8. Check, play and measure
+
+**Check.** `No problems` and all scenarios passing is what you want. *Problems* must be fixed before you can play. *Warnings* are only advice.
+
+**Play.** Click **Play** at the top of your game's page. You are P1, at the bottom, and a bot plays P2; choose others at the top of the page (`ismcts1000` thinks longer than `ismcts100`). First keep your hand or redraw it. Cards with a blue edge can be used: click one, then its target if it needs one. Every move is also in the list on the right, and some, such as `end turn`, only there. **Undo** takes a move back.
+
+**Measure.** **Run quick check**, at the top of your game's page, lets bots play a few hundred games, which takes some minutes, and opens a report. Look first at how often the first player wins, how many turns a game takes, and whether the better bot wins more often. In Ember Arena the first player always has Quick Sparks, so there a high number can mean that this deck is stronger, not that going first helps. With the same deck in both `seats` you see which it is. The report marks what looks unusual. The bots are not strong players, so take it as a hint for your own play-testing.
+
+To compare versions of one number, save your game and click **New experiment**. Give it a name. Under **Add an axis over a knob** choose the number, for example `cards.Spark Runner.power`, type its values (`1, 2, 3`), and click **Add axis**, then **Save and run**. `experiments/ember-runner.json` is such an experiment, and can also be started in a terminal:
+
+```sh
+npm run sweep "--" --exp ember-runner
+```
+
+## 9. When no block fits
+
+First look through [battle-blocks.md](battle-blocks.md): two blocks together often do it. If they don't, write the nearest card that works and add what is missing as a text, for example `"simplified": "should also work from the discard pile"`. The tool reads it out with the card and lists it in every report, so you won't forget it. A truly new kind of effect needs a programmer, once; after that every game can use it.
+
+## When something goes wrong
+
+A message says where and what: `cards/fighters.json › Bellows Smith › ability 1: unknown event "enter". Did you mean "enters"?` In the app, click it to go to the line.
+
+| Message | What to do |
+|---|---|
+| `a comma is missing before …` or `a comma too many before …` | look at the end of the line **above** the one it names |
+| `the file ends too early: a "}" is missing` | a `{` was never closed, often at the end of the last card you wrote |
+| `use double quotes (") around names and text` | every name and text needs `"` on both sides |
+| `"…" is here twice` or `is already in …` | two cards have the same name; rename one |
+| `unknown card "…"` in a deck | the card was renamed or removed; change the deck, too |
+| `unknown effect "…"` without a suggestion | the word doesn't exist; look for another one in battle-blocks.md |
+| `needs a list, like ["swift"]` | put `[ ]` around it |
+| `… has changed on disk since you opened it` when saving | the file was changed outside the app. Click **Load the files from disk** (your unsaved changes are lost), or save under another name |
+| `Unexpected argument …` | the command needs its quotes: `npm run check "--" --rules my-game` |
+| `No folder …` | the name after `--rules` isn't the name of a folder in `rulesets/battle` |
+| the app's page doesn't open | `npm run app` isn't running; start it again |
+
+If you are stuck, go back to the last version that worked: **Revert** in the app undoes everything since your last save. Or copy the file from `ember-arena` again.

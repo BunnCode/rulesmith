@@ -6,8 +6,8 @@ import { eventSays } from "./events.js";
 import { article, joined, said } from "./words.js";
 
 const gives = (w: Words) => ({
-  give: w.schema.changes.describe("What is different: one or more changes"),
-  to: w.schema.pick.optional().describe("Which cards are different"),
+  give: w.schema.changes.describe("The change: numbers to add, keywords, or both"),
+  to: w.schema.pick.optional().describe("Which cards it changes"),
 });
 
 /** Several events share the "this" that they start with: "this enters or dies". */
@@ -83,7 +83,7 @@ export const abilities: Block[] = [
     },
   },
   {
-    group: "ability", word: "while", text: "As long as this is true, that is different (for this card, if `to` is left out)",
+    group: "ability", word: "while", text: "As long as this is true, the cards in `to` are changed, or this card if `to` is left out",
     value: (w) => w.schema.condition,
     fields: gives,
     examples: [{
@@ -106,7 +106,7 @@ export const abilities: Block[] = [
     say: (node, t) => `while ${t.condition(node.while)}, ${gets(node, t)}`,
   },
   {
-    group: "ability", word: "always", text: "As long as this is in play, that is different (for this card, if `to` is left out)",
+    group: "ability", word: "always", text: "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out",
     value: () => z.literal(true),
     fields: gives,
     examples: [{

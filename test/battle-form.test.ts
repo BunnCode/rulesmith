@@ -48,6 +48,12 @@ describe("the forms of a battle game", () => {
     expect(failures("decks/slow-burn.json", decksTab)).toEqual([]);
   }, 60_000);
 
+  it("name a choice by the first sentence of its description, so that no menu is wider than the page", () => {
+    const options = [...rulesTab(files).matchAll(/<option[^>]*>([^<]*)</g)].map(([, text]) => text);
+    expect(options).toContain("target: One that the player chooses");
+    expect(options.filter((text) => text.length > 140)).toEqual([]);
+  });
+
   it("say what is there and what is expected, and offer something in its place", () => {
     const shown = rulesTab(setValue(openDraft(files), "rules.json", setAt(parsed("rules.json"), ["resources", "kinds"], "energy")).files);
     expect(shown).toContain("<code>&quot;energy&quot;</code>");

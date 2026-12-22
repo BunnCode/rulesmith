@@ -62,12 +62,12 @@ Beside it:
 
 ### `while`
 
-As long as this is true, that is different (for this card, if `to` is left out).
+As long as this is true, the cards in `to` are changed, or this card if `to` is left out.
 
 Beside it:
 
-- `give`: What is different: one or more changes
-- `to` (can be left out): Which cards are different
+- `give`: The change: numbers to add, keywords, or both
+- `to` (can be left out): Which cards it changes
 
 ```json
 {
@@ -82,12 +82,12 @@ Beside it:
 
 ### `always`
 
-As long as this is in play, that is different (for this card, if `to` is left out).
+As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out.
 
 Beside it:
 
-- `give`: What is different: one or more changes
-- `to` (can be left out): Which cards are different
+- `give`: The change: numbers to add, keywords, or both
+- `to` (can be left out): Which cards it changes
 
 ```json
 {
@@ -325,7 +325,7 @@ You should draw a card, but your deck is empty.
 }
 ```
 
-This example changes the rules:
+This example changes the rules, so that drawing from an empty deck doesn't lose the game:
 
 ```json
 {
@@ -341,7 +341,7 @@ How a card is different: in `give`. Several can stand side by side.
 
 ### a number of the game
 
-Add this much to the number (less than 0 takes away).
+Add this much to the number (less than 0 takes away). A card's number never goes below 0.
 
 ```json
 {
@@ -426,7 +426,7 @@ Beside it:
 
 > Example. Figure, cost 2, 1/2. While one of the opponent's cards has died this turn, this gets +2 power.
 
-### `you`
+### `you`, as a condition
 
 Your life or resources are like this.
 
@@ -480,7 +480,7 @@ Who or what is meant: after `to`, `destroy` and `ready`. A list means all of the
 
 ### `target`
 
-One that the player chooses as the card is played or the ability is used.
+One that the player chooses. `"any"` offers both players and every card that damage can destroy. For a card in hand or an ability with `pay`, the player chooses first: if there is nothing to choose, the card can't be played or the ability used. An ability with `when` asks once it is set off: if there is nothing to choose, it does nothing.
 
 ```json
 {
@@ -549,7 +549,7 @@ What the last effect or choice dealt with.
 
 > Example. Order, cost 2, defence 1. Create a Helper, then it gets +1 power.
 
-### `you`
+### `you`, as a pick
 
 The player whose card this is.
 

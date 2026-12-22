@@ -35,10 +35,12 @@ it("keeps the help page current (npm run blocks)", () => expect(readFileSync("do
 it("explains every block, every field beside it and every example on the help page", () => {
   const page = blocksPage();
   for (const b of BLOCKS) {
-    expect(page).toContain(`### ${b.own ? b.word : `\`${b.word}\``}\n\n${b.text}`);
+    expect(page).toContain(`### ${b.own ? b.word : `\`${b.word}\``}${b.word === "you" ? `, as a ${b.group}` : ""}\n\n${b.text}`);
     for (const [name, field] of Object.entries(b.fields?.(words) ?? {})) expect(field.description, `${b.word}, ${name}`).toBeTruthy();
     for (const e of b.examples) expect(page).toContain(`> ${readCard(exampleGame(e).rules, "Example")}\n`);
   }
+  const headings = page.match(/^### .*/gm)!;
+  expect(new Set(headings).size).toBe(headings.length);
   expect(page).toContain('- `limit` (can be left out; `"firstEachTurn"`): ');
 });
 

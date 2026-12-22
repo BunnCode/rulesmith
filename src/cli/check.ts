@@ -10,7 +10,7 @@ import { inspect } from "../games/battle/inspect.js";
 import { readFolder } from "../node/rulesets.js";
 import { orStop, parseArgs } from "./args.js";
 
-const args = parseArgs(process.argv.slice(2), { rules: "", games: "200", cards: "0" });
+const args = orStop(() => parseArgs(process.argv.slice(2), { rules: "", games: "200", cards: "0" }));
 if (!args.rules) throw new Error("Pass --rules <a game's folder, or its name in rulesets/battle>");
 const games = Number(args.games);
 if (!Number.isInteger(games) || games < 0) throw new Error(`--games needs a number, not "${args.games}"`);

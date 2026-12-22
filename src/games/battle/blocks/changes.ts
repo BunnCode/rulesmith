@@ -12,7 +12,7 @@ export function gets(node: { give: object; to?: any }, t: Teller): string {
 
 export const changes: Block[] = [
   {
-    group: "change", word: "a number of the game", own: "numbers", text: "Add this much to the number (less than 0 takes away)",
+    group: "change", word: "a number of the game", own: "numbers", text: "Add this much to the number (less than 0 takes away). A card's number never goes below 0",
     value: () => z.number().int().min(-1000).max(1000),
     examples: [{
       card: {

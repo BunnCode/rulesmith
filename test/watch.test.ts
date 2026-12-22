@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,8 +9,9 @@ import { FAMILIES, makeGame, resolveRules } from "../src/games/registry.js";
 import { playGame, type GameRecord } from "../src/sim/runner.js";
 import { replayMoves, replayViews, ReplayError } from "../src/sim/replay.js";
 import { calibrate, decidedPly, dramaEvents, probLeadChanges, winnerLowPoint } from "../src/analysis/calibration.js";
-import { calibrationCache, calibrationGroup, listGames } from "../src/analysis/games.js";
+import { analyzeGame, calibrationCache, calibrationGroup, listGames } from "../src/analysis/games.js";
 import type { TaggedRecord } from "../src/analysis/report.js";
+import { GameInfo } from "../src/app/runs/GameViewer.js";
 import { expandVariants, parseExperiment } from "../src/experiments/experiment.js";
 import { gameDetail } from "../src/node/games.js";
 import { liveReporter, type LiveGame } from "../src/node/live.js";
@@ -135,6 +138,15 @@ describe("game analysis", () => {
     expect(listGames(recs, { variant: 0, result: "decisive" }, "comeback", 1).games[0].i).toBe(2);
     expect(listGames(recs, {}, "longest", 1).games[0].plies).toBe(20);
     expect(listGames(recs, { agent: "ab1" }, "newest", 10).total).toBe(2);
+  });
+
+  it("can show a game while all games like it have the same winner, so that nothing can be calibrated", () => {
+    const recs = [1, 2].map(() => rec(0, ["ab2", "ab2"], 0, Array.from({ length: 20 }, (_, i) => 0.5 + i * 0.02)));
+    // As the page gets it: through JSON, which knows no NaN.
+    const game = JSON.parse(JSON.stringify({ ...recs[0], ...analyzeGame(recs[0], calibrate(recs)), i: 0, variant: { name: "x" } }));
+    const shown = renderToString(createElement(GameInfo, { game, followed: undefined, follow: null, error: null, run: "r" })).replaceAll("<!-- -->", "");
+    expect(shown).toContain("Not calibrated yet: every self-play game like this one so far (2) has the same winner.");
+    expect(shown).not.toContain("Brier");
   });
 });
 

@@ -19,6 +19,8 @@ export interface Mistake {
   from?: string;
   /** The word that was probably meant. */
   meant?: string;
+  /** This stands for the same mistake in several places: what it says of one, and where they are. */
+  folded?: { message: string; paths: Path[] };
   /** Something is missing. */
   missing?: boolean;
   /** The value is of another kind altogether (text instead of a list, say). */
@@ -104,7 +106,7 @@ export function gather(found: Mistake[], definitions: Definition[], used: Set<st
     const key = JSON.stringify([m.unknown.noun, m.unknown.name]);
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
-  const blamed: Mistake[] = [], gone = new Set<Mistake>(), counted = new Map<Mistake, number>();
+  const blamed: Mistake[] = [], gone = new Set<Mistake>(), counted = new Map<Mistake, Path[]>();
   let idle = definitions.filter((d) => !used.has(d.word));
   for (const group of [...groups.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length)) {
     const { noun, name } = group[0].unknown!;
@@ -115,10 +117,15 @@ export function gather(found: Mistake[], definitions: Definition[], used: Set<st
       blamed.push({ path, word: true, message: `nothing uses the ${what} "${close}", but ${group.length} places use "${name}". Did you mean "${name}"?` });
       for (const m of group) gone.add(m);
     } else if (group.every((m) => m.meant === undefined)) {
-      counted.set(group[0], group.length);
+      counted.set(group[0], group.map((m) => m.path));
       for (const m of group.slice(1)) gone.add(m);
     }
   }
   const rest = found.filter((m) => !gone.has(m));
-  return [...blamed, ...rest.map((m) => (counted.has(m) ? { ...m, message: `${m.message} (${counted.get(m)} places use it)` } : m))];
+  return [...blamed, ...rest.map((m) => {
+    const paths = counted.get(m);
+    return paths ? { ...m, message: inPlaces(m.message, paths.length), folded: { message: m.message, paths } } : m;
+  })];
 }
+
+export const inPlaces = (message: string, places: number): string => (places > 1 ? `${message} (${places} places use it)` : message);

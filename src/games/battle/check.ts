@@ -1,5 +1,5 @@
 import { BattleSchema, type BattleRules } from "./format.js";
-import type { Mistake } from "./mistakes.js";
+import { inPlaces, type Mistake, type Path } from "./mistakes.js";
 
 export { nearest } from "./mistakes.js";
 
@@ -14,10 +14,14 @@ export const issueText = (i: Issue): string => `${i.place}: ${i.message}`;
 /** What one item of a list is called. */
 const ITEM: Record<string, string> = { abilities: "ability", do: "effect", gameRules: "rule", loses: "condition", seats: "seat" };
 
-function placeOf(path: (string | number)[], raw: any, origin?: Origin): string {
-  const [section, name] = path;
-  const file = (section === "cards" || section === "decks") && name !== undefined && origin && Object.hasOwn(origin[section], name)
+/** The card or deck file that holds this place, if one does. */
+function fileOf([section, name]: Path, origin?: Origin): string | undefined {
+  return (section === "cards" || section === "decks") && name !== undefined && origin && Object.hasOwn(origin[section], name)
     ? origin[section][name] : undefined;
+}
+
+function placeOf(path: (string | number)[], raw: any, origin?: Origin): string {
+  const section = path[0], file = fileOf(path, origin);
   const place: (string | number)[] = file ? [file] : origin ? ["rules.json"] : path.length ? [] : ["rules"];
   path.forEach((key, i) => {
     const list = path[i - 1];
@@ -41,6 +45,17 @@ function holder(path: (string | number)[]): (string | number)[] {
   return field.length === 1 && field !== path ? field : field.slice(0, -1);
 }
 
+/** A mistake that stands for several places, once for each file: each file needs its own edit. */
+function perFile(m: Mistake, origin?: Origin): Mistake[] {
+  if (!m.folded || !origin) return [m];
+  const files = new Map<string | undefined, Path[]>();
+  for (const path of m.folded.paths) {
+    const file = fileOf(path, origin);
+    files.set(file, [...(files.get(file) ?? []), path]);
+  }
+  return [...files.values()].map((paths) => ({ ...m, path: paths[0], message: inPlaces(m.folded!.message, paths.length) }));
+}
+
 /** Sections whose words are unknown while this file can't be read. */
 const definedIn = (file: string): string[] =>
   file.startsWith("cards/") ? ["cards"] : file.startsWith("decks/") ? ["decks"] : file === "rules.json" ? ["types", "resources", "keywords", "verbs"] : [];
@@ -48,8 +63,9 @@ const definedIn = (file: string): string[] =>
 export function checkBattle(raw: unknown, origin?: Origin): { battle: BattleRules | null; problems: Issue[]; warnings: Issue[] } {
   const unread = origin?.unread ?? [], lost = new Set(unread.flatMap(definedIn));
   const parsed = BattleSchema.safeParse(raw);
-  const problems = (parsed.error?.issues ?? []).flatMap((i) => {
-    const m = (i as unknown as { params: Mistake }).params, path = i.path as (string | number)[];
+  const mistakes = (parsed.error?.issues ?? []).map((i) => ({ ...(i as unknown as { params: Mistake }).params, path: i.path as Path }));
+  const problems = mistakes.flatMap((mistake) => perFile(mistake, origin)).flatMap((m) => {
+    const { path } = m;
     if (m.from !== undefined && lost.has(m.from)) return [];
     if (unread.includes("rules.json") && path[0] !== "cards" && path[0] !== "decks") return [];
     return [{ path, place: placeOf(m.word ? holder(path) : path, raw, origin), message: m.message }];

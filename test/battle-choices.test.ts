@@ -220,7 +220,7 @@ describe("what players know", () => {
   const sees = (s: BState, p: 0 | 1) => plain(g.observe!(s, p));
 
   it("is the same for the other player whatever was chosen in secret", () => {
-    const one = [["choose Cinder Pup", "done"], ["choose Ash Guard", "done"], ["choose Fire Dart"]].map((moves) => after(...moves));    // nothing is left of the last one
+    const one = [["choose Cinder Pup", "done"], ["choose Ash Guard", "done"], ["choose Fire Dart", "done"]].map((moves) => after(...moves));
     expect(new Set(one.map((s) => sees(s, 1))).size).toBe(1);
     expect(new Set(one.map((s) => plain(viewOf(g, s, 1)))).size).toBe(1);
     const all = [["Cinder Pup", "Fire Dart"], ["Fire Dart", "Ash Guard"], ["Ash Guard", "Cinder Pup"]].map(([a, b]) => after("done", `choose ${a}`, `choose ${b}`));

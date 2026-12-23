@@ -334,7 +334,7 @@ function oneOf(w: Words, group: Group, { more = [], beside = {}, nothing }: { mo
 
 /** The fields that a card of any type can have; its type's numbers stand beside them. */
 const cardFields = (w: Words) => ({
-  type: w.schema.type.describe("One of the game's card types") as z.ZodType<string>,
+  type: z.union([w.schema.type, z.array(w.schema.type).min(1)]).describe("One of the game's card types, or several: filters find it by each of them, it has the numbers of all, and the first says how it is played") as z.ZodType<string | string[]>,
   tag: z.array(z.string().min(1)).optional().describe("What else it is, for filters to ask for"),
   cost: (w.schema.cost as z.ZodType<Record<string, any>>).optional(),
   keywords: z.array(w.schema.keywordUse as z.ZodType<any>).optional(),

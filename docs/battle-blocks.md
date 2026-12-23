@@ -405,7 +405,7 @@ Put this many cards from your hand on your discard pile; you choose them. `{ "up
 
 ### `look`
 
-Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, then the order of the others.
+Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, then the order of the others.
 
 Beside it:
 
@@ -431,7 +431,7 @@ Beside it:
 
 - `to`: Which cards
 - `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
-- `until` (can be left out; `"endOfTurn"`): When it is over; if left out, when the card leaves play
+- `until` (can be left out; `"endOfTurn"` or `"endOfYourNextTurn"`): When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card leaves play
 
 ```json
 {
@@ -454,6 +454,17 @@ Beside it:
 ```
 
 > Example. Figure, cost 2, 1/2. When this attacks, it gets +1 power.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "give": { "power": 2 }, "to": { "target": { "type": "figure" } }, "until": "endOfYourNextTurn" }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Target figure gets +2 power until the end of your next turn.
 
 ### `ready`
 

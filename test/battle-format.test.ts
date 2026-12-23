@@ -99,7 +99,7 @@ it.each<[message: string, patch: object]>([
   ["cards › Spark Runner › power: needs a whole number", { cards: { "Spark Runner": { power: 2.5 } } }],
   ["cards › Spark Runner › power: needs 1000 or less", { cards: { "Spark Runner": { power: 1001 } } }],
   ['cards › Spark Runner › keywords: needs a list, like ["swift"]', { cards: { "Spark Runner": { keywords: "swift" } } }],
-  ["cards › Spark Runner › type: needs a text in quotes", { cards: { "Spark Runner": { type: 5 } } }],
+  ["cards › Spark Runner › type: needs a text in quotes or a list in [ ]", { cards: { "Spark Runner": { type: 5 } } }],
   ["cards › Spark Runner › ability 1 › when: needs a text in quotes or a list in [ ]", { cards: { "Spark Runner": { abilities: [{ when: 5, do: [] }] } } }],
   ['cards › Fire Dart › effect 1 › to › target: needs "any" or fields in { }, like { "type": "fighter" }', { cards: { "Fire Dart": { do: [{ damage: 3, to: { target: "fighter" } }] } } }],
   ['cards › Fire Dart › effect 1 › to: needs "this", "it", "you", "opponent" or fields in { }, like { "target": … }', { cards: { "Fire Dart": { do: [{ damage: 3, to: true }] } } }],

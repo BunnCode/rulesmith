@@ -145,7 +145,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
     }
     if (head?.t === "look") {
       if (viewer !== undefined && viewer !== head.p) return [`P${head.p + 1} looks at the top of their deck.`];
-      return [head.placed === undefined ? "Choose the cards that go to the bottom of your deck, from left to right." : "Choose the card that is next on top of your deck."];
+      return [head.placed === undefined ? "Choose the cards that go to the bottom of your deck, each under the one before." : "Choose the card that is next on top of your deck."];
     }
     if (head?.t === "choose") return chosenFor(s, head, viewer);
     if (head?.t === "offer") return isSecret(b, head) && viewer !== undefined && viewer !== head.f.you ? [] : [`${viewer === head.f.you ? "Choose" : `P${head.f.you + 1} chooses`} yes or no for ${sourceOf(s, head.f, viewer)}: ${effectsText(rules, [head.offer.written])}.`];

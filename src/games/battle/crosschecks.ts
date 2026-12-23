@@ -1,6 +1,7 @@
 import { blocksOf } from "./blocks/block.js";
 import { isMany } from "./blocks/changes.js";
 import { isCardEvent } from "./blocks/events.js";
+import { joined } from "./blocks/words.js";
 import { filled, plainEffects, SAMPLE, verbUse } from "./defined.js";
 import { misplacedFilters } from "./filters.js";
 import type { Words } from "./format.js";
@@ -47,13 +48,15 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
   }
   for (const name of w.cards) {
     const card = obj(r.cards[name]);
-    if (!w.types.includes(card.type)) continue;
-    const stats = list(obj(r.types[card.type]).stats);
+    const types = texts([card.type].flat()), twice = list(card.type).find((type, i, all) => typeof type === "string" && all.indexOf(type) < i);
+    if (twice !== undefined) out.push({ path: ["cards", name, "type"], message: `"${twice}" is here twice` });
+    if (!types.length || !types.every((type) => w.types.includes(type))) continue;
+    const stats = types.flatMap((type) => list(obj(r.types[type]).stats)), called = joined(types.map((type) => `"${type}"`));
     for (const n of w.numbers) {
       if (Object.hasOwn(card, n) && !stats.includes(n) && !fixed.includes(n)) {
         out.push({
-          path: ["cards", name, n], word: true, from: "types", unknown: { noun: numberOf(card.type), name: n },
-          message: `type "${card.type}" has no number "${n}"`,
+          path: ["cards", name, n], word: true, from: "types", unknown: { noun: numberOf(types[0]), name: n },
+          message: types.length > 1 ? `types ${called} have no number "${n}"` : `type ${called} has no number "${n}"`,
         });
       }
     }
@@ -133,7 +136,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       return;
     }
     const own = (field: string) => (verb ? at : [...at, field]);
-    const { type } = obj(obj(r.cards)[node.create]), { count, may: _, then: __, else: ___, ...rest } = node, picks = Object.values(rest).flat();
+    const type = playedAs(obj(r.cards)[node.create]), { count, may: _, then: __, else: ___, ...rest } = node, picks = Object.values(rest).flat();
     if (obj(obj(r.types)[type]).goesTo === "discard") out.push({ path: at, message: `"${node.create}" can't come into play: cards of type "${type}" go to the discard pile` });
     if (!where.asked) unasked(at, [...picks, ...[obj(node.who).controllerOf].flat()]);
     else if (where.others && picks.some((pick) => Object.hasOwn(obj(pick), "target"))) {
@@ -210,7 +213,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       if (ofCost(cost, "sacrifice") === "this") out.push({ path: at, message: 'a card is played from the hand, where it can\'t be sacrificed; "discard" is for cards in the hand' });
     }
     for (const k of new Set(keywords.filter((k, i) => k !== undefined && keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
-    effects([...path, "do"], card.do, { asked: true, copies: obj(obj(r.types)[card.type]).goesTo === "discard", joins: [card.cost, ...extra].some(returnsAttacker) });
+    effects([...path, "do"], card.do, { asked: true, copies: obj(obj(r.types)[playedAs(card)]).goesTo === "discard", joins: [card.cost, ...extra].some(returnsAttacker) });
     list(card.abilities).forEach((a, i) => ability([...path, "abilities", i], a));
   }
   for (const [name, keyword] of Object.entries(w.keywords)) ability(["keywords", name], filled(keyword, SAMPLE));
@@ -230,6 +233,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   }
   return out;
 }
+
+/** The first type of a card, which says how it is played. */
+const playedAs = (card: unknown): string => [obj(card).type].flat()[0];
 
 /** Whether a card is returned for a cost that attacks. */
 const returnsAttacker = (cost: unknown): boolean => obj(obj(ofCost(cost, "return")).choose).attacking === true;

@@ -50,7 +50,7 @@ export function matches(b: Battle, s: BState, ref: Ref, filter: Filter, f: Frame
   if (filter.defending !== undefined && defends(s, ref) !== filter.defending) return false;
   if (filter.defended !== undefined && (!s.combat || s.combat.step === "declared" || s.combat.attacks.find(({ attacker }) => attacker === ref)?.defended !== filter.defended)) return false;
   if (filter.of && (card.owner === f.you) !== (filter.of === "you")) return false;
-  if (filter.types && !filter.types.includes(b.cards[card.def].type)) return false;
+  if (filter.types && !b.cards[card.def].types.some((type) => filter.types!.includes(type))) return false;
   if (filter.other && ref === f.self) return false;
   if (filter.ready !== undefined && card.ready !== filter.ready) return false;
   if (filter.here && isNew(s, card)) return false;
@@ -325,7 +325,7 @@ function waitingFrames(s: BState): Frame[] {
 /** The cards on top of a deck that its player can choose while they look at them. */
 export function lookedAt(s: BState): Ref[] {
   const head = s.queue[0];
-  return head?.t === "look" ? s.sides[head.p].top.slice(head.placed ?? head.from, head.n) : [];
+  return head?.t === "look" ? s.sides[head.p].top.slice(head.placed ?? 0, head.n) : [];
 }
 
 /** The cards that have been chosen so far for what comes next. */

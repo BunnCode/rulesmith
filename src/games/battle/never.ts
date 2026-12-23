@@ -2,7 +2,7 @@ import { blockOf, blocksOf, type Block } from "./blocks/block.js";
 import { isCardEvent } from "./blocks/events.js";
 import { article, joined, said } from "./blocks/words.js";
 import { keywordUse, plainEffects } from "./defined.js";
-import { damageRules, fits } from "./fits.js";
+import { damageRules, fits, statsOf, typesOf } from "./fits.js";
 import type { BattleRules } from "./format.js";
 import type { Path } from "./mistakes.js";
 
@@ -47,15 +47,15 @@ const reaching = (): string => `only ${quoted(blocksOf("effect").flatMap(({ word
 export function neverHappens(rules: BattleRules): Fault[] {
   const { cards, types, combat, responses, verbs } = rules, power = combat?.damage.power;
   const names = Object.keys(cards), gameRules = rules.gameRules ?? [], keywords = rules.keywords ?? {};
-  const has = (name: string, number: string) => cards[name][number] !== undefined && !!types[cards[name].type].stats?.includes(number);
+  const has = (name: string, number: string) => cards[name][number] !== undefined && statsOf(rules, cards[name]).includes(number);
   /** What a card's keywords stand for on it. */
   const usesOf = (name: string) => (cards[name].keywords ?? []).map((k) => keywordUse(keywords, k));
   const takes = (k: string) => keywords[k].takes !== undefined;
-  const aType = (name: string) => article(cards[name].type);
+  const aType = (name: string) => article(typesOf(cards[name])[0]);
 
   // ---- where cards can be -------------------------------------------------------------------
 
-  const onTable = new Set(names.filter((n) => types[cards[n].type].goesTo === "table"));
+  const onTable = new Set(names.filter((n) => types[typesOf(cards[n])[0]].goesTo === "table"));
   const defence = combat?.defence, defenders = new Set(names.filter((n) => defence?.style === "add up" && has(n, defence.stat)));
   const inPlay = new Set(names.filter((n) => onTable.has(n) || defenders.has(n)));
 
@@ -240,7 +240,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
   };
   for (const n of names) {
     const self = new Set([n]), uses = usesOf(n), own = [...cards[n].abilities ?? [], ...uses.filter(({ name }) => takes(name)).map(({ node }) => node)];
-    const answers = responses && (types[cards[n].type].play === "anytime" || [...own, ...uses.map(({ node }) => node)].some((a) => a.give?.timing));
+    const answers = responses && (types[typesOf(cards[n])[0]].play === "anytime" || [...own, ...uses.map(({ node }) => node)].some((a) => a.give?.timing));
     note(ofCard(n), answers, self);
     notePaid(cards[n].cost, NONE, answers);
     for (const { node } of uses) notePaid(node.alsoPay, NONE, answers);
@@ -254,7 +254,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   function cantAttack(name: string): string {
     if (!combat) return 'the game has no "combat", so nothing attacks';
-    const { type } = combat.who, card = type !== undefined && ![type].flat().includes(cards[name].type) ? aType(name) : "this card";
+    const { type } = combat.who, card = type !== undefined && !typesOf(cards[name]).some((own) => [type].flat().includes(own)) ? aType(name) : "this card";
     return `${card} can't attack ("who" in "combat" says which cards can)`;
   }
 
@@ -278,9 +278,9 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   /** "a trick has no "power"": that these cards don't have a number. */
   function lacks(some: Cards, number: string): string {
-    const kinds = [...new Set([...some].map((n) => cards[n].type))];
+    const kinds = [...new Set([...some].map((n) => typesOf(cards[n]).join()))], [one] = some;
     if (kinds.length > 1) return `none of these cards has "${number}"`;
-    return `${types[kinds[0]].stats?.includes(number) ? "this card" : article(kinds[0])} has no "${number}"`;
+    return `${statsOf(rules, cards[one]).includes(number) ? "this card" : aType(one)} has no "${number}"`;
   }
 
   /** Why a condition is never true for these cards; null if it can be. */

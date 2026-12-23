@@ -1,7 +1,7 @@
 import { blockOf, type Block, type Compiler } from "./blocks/block.js";
 import { canStillHappen } from "./blocks/events.js";
 import { said } from "./blocks/words.js";
-import { damageRules } from "./fits.js";
+import { damageRules, statsOf, typesOf } from "./fits.js";
 import { canDraw, keywordUse, plainEffects } from "./defined.js";
 import type { BattleRules, CardRules } from "./format.js";
 import { groupsOf, needOf, needsOf, type Groups, type Need } from "./kinds.js";
@@ -70,7 +70,9 @@ export interface Script {
 
 export interface CardDef {
   name: string;
+  /** The first of `types`, which says how it is played. */
   type: string;
+  types: string[];
   tags: string[];
   numbers: Map<string, number>;
   token: boolean;
@@ -359,15 +361,15 @@ export function compileBattle(rules: BattleRules): Battle {
   const { triggers, asSoonAs } = abilitiesOf(r.gameRules ?? []);
 
   const cardOf = (name: string, card: CardRules): CardDef => {
-    const type = r.types[card.type], uses = (card.keywords ?? []).map((k) => keywordUse(r.keywords, k)), known = placesOf(uses.map((k) => k.name)), limits = damageRules(r, name);
+    const types = typesOf(card), type = r.types[types[0]], uses = (card.keywords ?? []).map((k) => keywordUse(r.keywords, k)), known = placesOf(uses.map((k) => k.name)), limits = damageRules(r, name);
     const cost = costOf(card.cost ?? {}), extra = uses.filter(({ node }) => node.alsoPay).map(({ name: k, node }) => ({ cost: costOf(node.alsoPay), paid: [k] }));
     const abilities = [
       ...uses.flatMap(({ value, node }, i) => (node.alsoPay ? [] : [value === undefined ? keywords[known[i]] : abilitiesOf([node])])),
       ...(card.abilities?.length ? [abilitiesOf(card.abilities)] : []),
     ];
     return {
-      name, type: card.type, tags: card.tag ?? [],
-      numbers: new Map((type.stats ?? []).filter((n) => card[n] !== undefined).map((n) => [n, card[n]])),
+      name, type: types[0], types, tags: card.tag ?? [],
+      numbers: new Map(statsOf(r, card).filter((n) => card[n] !== undefined).map((n) => [n, card[n]])),
       token: !!card.token, takesDamage: limits.length > 0,
       damageLimit: limits.find((n) => typeof n === "number" || (typeof n === "string" && card[n] !== undefined)),
       ways: extra.reduce((ways, more) => [...ways, ...ways.map((way) => ({ cost: together(way.cost, more.cost), paid: [...way.paid, ...more.paid] }))], [{ cost, paid: [] as string[] }]),

@@ -649,8 +649,19 @@
         "type": "object",
         "properties": {
           "type": {
-            "type": "string",
-            "description": "One of the game's card types"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "One of the game's card types, or several: filters find it by each of them, it has the numbers of all, and the first says how it is played"
           },
           "tag": {
             "description": "What else it is, for filters to ask for",
@@ -2087,7 +2098,7 @@
         "put"
       ],
       "additionalProperties": false,
-      "description": "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, then the order of the others"
+      "description": "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, then the order of the others"
     },
     "effect.give": {
       "type": "object",
@@ -2104,10 +2115,11 @@
           "$ref": "#/$defs/count"
         },
         "until": {
-          "description": "When it is over; if left out, when the card leaves play",
+          "description": "When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card leaves play",
           "type": "string",
           "enum": [
-            "endOfTurn"
+            "endOfTurn",
+            "endOfYourNextTurn"
           ]
         },
         "note": {

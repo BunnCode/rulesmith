@@ -136,13 +136,13 @@ export function lookable(b: Battle, s: BState): Ref[] {
 
 /** A card that is looked at goes to the bottom, or it is the next on top. */
 function putDown(s: BState, head: StepOf<"look">, ref: Ref): void {
-  const { p, n, down, placed } = head, side = s.sides[p], at = side.top.indexOf(ref);
+  const { p, n, down, placed } = head, side = s.sides[p];
   const top = side.top.filter((r) => r !== ref);
   forget(s, head);
   if (placed === undefined) {
     side.top = top;
     side.bottom = [...side.bottom, ref];
-    s.queue[0] = { ...head, n: n - 1, from: at, down: down + 1 };
+    s.queue[0] = { ...head, n: n - 1, down: down + 1 };
   } else {
     side.top = [...top.slice(0, placed), ref, ...top.slice(placed)];
     s.queue[0] = { ...head, placed: placed + 1 };
@@ -175,7 +175,7 @@ export const mayStop = (head: Step): boolean => (head.t === "choose" ? head.chos
 /** p looks at the top cards of their deck. */
 export function queueLook(s: BState, p: Player, n: number): number {
   const all = Math.min(n, deckSize(s.sides[p]));
-  if (all) s.queue.unshift({ t: "find", p, n: all, at: 0, known: 1 << p }, { t: "look", p, n: all, from: 0, down: 0 });
+  if (all) s.queue.unshift({ t: "find", p, n: all, at: 0, known: 1 << p }, { t: "look", p, n: all, down: 0 });
   return all;
 }
 

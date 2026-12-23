@@ -26,7 +26,7 @@ export function observe(s: BState, p: Player): BState {
 /** What a step tells p. */
 function seenStep(step: Step, p: Player): Step {
   // How far the other player has got with their cards would tell which ones they moved.
-  if ((step.t === "look" || step.t === "putBack") && step.p !== p) return { ...step, from: 0 };
+  if (step.t === "putBack" && step.p !== p) return { ...step, from: 0 };
   const seen = (f: Frame): Frame => (f.hidden & (1 << p) ? { ...f, it: [] } : f);
   return step.t === "do" ? { ...step, frames: step.frames.map(seen) } : step.t === "choose" || step.t === "offer" ? { ...step, f: seen(step.f) } : step;
 }

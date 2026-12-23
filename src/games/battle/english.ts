@@ -5,6 +5,7 @@ import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
 import { keywordUse, verbUse } from "./defined.js";
 import { layOut } from "./files.js";
+import { statsOf, typesOf } from "./fits.js";
 import { ANY } from "./kinds.js";
 import { wordsOf, type BattleRules, type CardRules, type Words } from "./format.js";
 import { BUILT_IN } from "./zones.js";
@@ -172,7 +173,7 @@ export const costText = (rules: BattleRules, cost: NonNullable<CardRules["cost"]
 
 /** "2/1" for the usual pair with the attack first; otherwise each number by its name. */
 export function numbersText(rules: BattleRules, card: CardRules): string {
-  const stats = rules.types[card.type].stats ?? [], has = stats.filter((n) => card[n] !== undefined);
+  const stats = statsOf(rules, card), has = stats.filter((n) => card[n] !== undefined);
   if (stats.length === 2 && has.length === 2 && stats[0] === rules.combat?.damage.power) return `${card[stats[0]]}/${card[stats[1]]}`;
   return has.map((n) => `${n} ${card[n]}`).join(", ");
 }
@@ -196,7 +197,7 @@ export function cardText(rules: BattleRules, name: string): string {
 export function readCard(rules: BattleRules, name: string): string {
   const card = rules.cards[name], t = teller(rules);
   const head = [
-    capital(card.type) + (card.token ? " token" : "") + (card.tag?.length ? ` (${card.tag.join(", ")})` : ""),
+    capital(joined(typesOf(card))) + (card.token ? " token" : "") + (card.tag?.length ? ` (${card.tag.join(", ")})` : ""),
     card.cost && `cost ${t.cost(card.cost) || "nothing"}`,
     numbersText(rules, card),
   ].filter(Boolean).join(", ");

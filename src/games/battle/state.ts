@@ -131,9 +131,9 @@ export type Step =
   | { t: "find"; p: Player; n: number; at: number; known: number; to?: number }
   /**
    * p has looked at cards on top of their deck, of which `n` are still there, and chooses those that go to
-   * the bottom: none before number `from`; `down` went there. Then `placed` counts the cards whose order on top is settled.
+   * the bottom, each under the last; `down` went there. Then `placed` counts the cards whose order on top is settled.
    */
-  | { t: "look"; p: Player; n: number; from: number; down: number; placed?: number }
+  | { t: "look"; p: Player; n: number; down: number; placed?: number }
   /** What was played or used goes on the stack once its cost is paid; `payment`: the resources of it, settled when nothing had changed yet. */
   | { t: "pay"; item: StackItem; cost: Cost; payment: Payment }
   /** The player of `f` may do this. */

@@ -297,7 +297,7 @@ export const effects: Block[] = [
   },
   {
     group: "effect", word: "look", deals: "nothing",
-    text: "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, then the order of the others",
+    text: "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, then the order of the others",
     value: (w) => w.schema.amount,
     fields: () => ({
       of: z.enum(["deck"]).describe("Where they are"),
@@ -313,9 +313,9 @@ export const effects: Block[] = [
           expect: { you: { hand: ["Boulder"], deck: ["Scout"] } },
         },
         {
-          name: "Both to the bottom, from left to right", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder", "Shelter"] } },
-          moves: ["play Example", "P1 finds Scout on top", "P1 finds Boulder on top", "choose Scout", "choose Boulder", "end turn", "end turn", "P1 draws Shelter"],
-          expect: { you: { hand: ["Shelter"], deck: ["Scout", "Boulder"] } },
+          name: "Both to the bottom, in the order in which you choose them", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder", "Shelter"] } },
+          moves: ["play Example", "P1 finds Scout on top", "P1 finds Boulder on top", "choose Boulder", "choose Scout", ...["Shelter", "Boulder", "Scout"].flatMap((card) => ["end turn", "end turn", `P1 draws ${card}`])],
+          expect: { you: { hand: ["Shelter", "Boulder", "Scout"], deck: 0 } },
         },
         {
           name: "Both stay, and you say which is on top", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder"] } },
@@ -341,7 +341,7 @@ export const effects: Block[] = [
     fields: (w) => ({
       to: w.schema.pick.describe("Which cards"),
       ...count(w),
-      until: z.enum(["endOfTurn"]).optional().describe("When it is over; if left out, when the card leaves play"),
+      until: z.enum(["endOfTurn", "endOfYourNextTurn"]).optional().describe("When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card leaves play"),
     }),
     examples: [{
       card: {
@@ -370,14 +370,31 @@ export const effects: Block[] = [
         moves: ["attack with Example", "end turn", "end turn", "attack with Example"],
         expect: { opponent: { life: 15 }, cards: { Example: { power: 3 } } },
       }],
+    }, {
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ give: { power: 2 }, to: { target: { type: "figure" } }, until: "endOfYourNextTurn" }] },
+      reads: "Target figure gets +2 power until the end of your next turn.",
+      scenarios: [
+        {
+          name: "Still in your next turn", start: { you: { coin: 1, hand: ["Example"], table: ["Scout"] } },
+          moves: ["play Example > Scout", "end turn", "end turn", "attack with Scout"], expect: { opponent: { life: 16 } },
+        },
+        {
+          name: "Not any more after it", start: { you: { coin: 1, hand: ["Example"], table: ["Scout"] } },
+          moves: ["play Example > Scout", "end turn", "end turn", "end turn"], expect: { cards: { Scout: { power: 2 } } },
+        },
+        {
+          name: "Played in the opponent's turn, it ends with the turn after that", start: { turn: 2, you: { coin: 1, hand: ["Example"], table: ["Scout"] }, opponent: { table: ["Scout"] } },
+          moves: ["attack with Scout > P1 Scout", "play Example > Scout", "end turn", "end turn"], expect: { you: { table: 0 } },
+        },
+      ],
     }],
-    say: (node, t) => `${gets(node, t)}${node.until ? " until end of turn" : ""}`,
+    say: (node, t) => `${gets(node, t)}${node.until ? ` until ${node.until === "endOfTurn" ? "end of turn" : `the end of ${t.voice.your} next turn`}` : ""}`,
     sentence: (node) => !!node.give.can,
     compile: (node, c) => ({ change: c.change(node.give), until: node.until, to: c.pick(node.to, { count: node.count }) }),
     reaches: canGet,
     run: (r) => {
       const { b, s, f, node } = r, { change: place, until } = node, cards = r.at("to").filter((ref) => ref >= 0 && canGet(node, ref, f, s, b));
-      for (const ref of cards) change(s, ref, { given: [...s.cards[ref]!.given, { change: place, ...(until && { until: s.turn }) }] });
+      for (const ref of cards) change(s, ref, { given: [...s.cards[ref]!.given, { change: place, ...(until && { until: until === "endOfTurn" ? s.turn : s.turn + (f.you === s.active ? 2 : 1) }) }] });
       r.done(cards);
     },
   },

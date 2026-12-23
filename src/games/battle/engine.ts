@@ -1,7 +1,7 @@
 import { drawOutcome, winOutcome, type Game } from "../../core/game.js";
 import type { Run } from "./blocks/block.js";
 import { ask, choose, chooseNoMore, find, isOpenChoice } from "./choices.js";
-import { declareAttack, defenceMoves, defendWith, endAttack, isUnderWay, nextCombatStep } from "./combat.js";
+import { declareAttack, defenceMoves, defendWith, endCombat, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type Cost, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
 import { estimate } from "./estimate.js";
 import type { BattleRules } from "./format.js";
@@ -24,7 +24,7 @@ import { inPlay, inPlayOf, isInPlay } from "./zones.js";
  * what has to be chosen or found for an effect or a cost stands there before it.
  * Whenever that is empty, the loop takes the first of these that there is: a rule that always applies
  * (`checkRules`), an ability that was set off (`lineUp`), what is on the stack (answers, then
- * `resolve`), the attack (answers, then `nextCombatStep`), the active player's own moves, the next phase.
+ * `resolve`), the attacks (answers, then `nextCombatStep`), the active player's own moves, the next phase.
  */
 
 export type BattleGame = Game<BState, BMove, BState> & { rules: BattleRules; battle: Battle };
@@ -119,8 +119,8 @@ export function settle(b: Battle, s: BState, changed = true): void {
       s.quiet = false;
       if (takeStep(b, s)) changed = true;
     } else {
-      if (s.attack && !isUnderWay(s, s.attack)) {
-        endAttack(b, s, s.attack);
+      if (s.combat && !s.combat.attacks.length) {
+        endCombat(b, s);
         changed = true;
       }
       if (changed) {
@@ -129,10 +129,10 @@ export function settle(b: Battle, s: BState, changed = true): void {
         if (s.outcome || s.queue.length) continue;
       }
       if (s.triggers.length) lineUp(b, s);
-      else if (s.stack.length || s.attack) {
+      else if (s.stack.length || s.combat) {
         if (asksForAnswer(b, s)) return;
         if (s.stack.length) resolve(b, s, nextUp(b, s));
-        else nextCombatStep(new Doing(b, s, frame(s.active, s.attack!.attacker)));
+        else nextCombatStep(new Doing(b, s, frame(s.active, playerRef(s.active))));
         changed = true;
       } else if (staysInPhase(b, s)) return;
       else {
@@ -383,7 +383,7 @@ function chooseTarget(b: Battle, s: BState, ref: Ref): void {
   askForTarget(b, s, { ...item, f: { ...item.f, targets: [...item.f.targets, [ref]] } });
 }
 
-/** Finds the next player who can answer what is on the stack, or the attack; false if there is none (any more). */
+/** Finds the next player who can answer what is on the stack, or the attacks; false if there is none (any more). */
 function asksForAnswer(b: Battle, s: BState): boolean {
   const phase: PhaseDef | undefined = b.phases[s.phase];                          // none while the game is set up or the turn ends
   if (b.responses && (phase?.act || phase?.combat || phase?.respond) && canAnswer(b, s)) return true;

@@ -1,6 +1,6 @@
 import type { Outcome } from "../../core/game.js";
 import type { Battle, Cost, Filter, Offer } from "./compile.js";
-import { inPlay } from "./zones.js";
+import { inPlay, isInPlay } from "./zones.js";
 
 /**
  * A battle under way, as plain data.
@@ -156,15 +156,23 @@ export interface StackItem {
 /** An ability that was set off and isn't on the stack yet. */
 export interface Trigger { script: number; f: Frame; order: number }
 
-/** An attack that is under way. */
+/** A card that attacks. */
 export interface Attack {
   attacker: Ref;
   /** The player or the card that it attacks. */
   target: Ref;
-  /** The cards that defend, in the order they were chosen. They are in play until the damage is done. */
+  /** The cards that defend against it, in the order they were chosen. */
   defenders: Ref[];
+}
+
+/** The attacks that are under way. It is over once there is none left. */
+export interface Combat {
   /** What was done last. The players can answer that, then the next step comes. */
   step: "declared" | "defended" | "dealt";
+  /** In the order they were chosen. One is over when its attacker leaves play, or when what it attacks does before the damage. */
+  attacks: Attack[];
+  /** The cards in the zone `combat`: those that defend from the hand. They are in play until the damage is done. */
+  cards: Ref[];
 }
 
 /** What changes make of the cards in play at the moment, timed and ongoing ones together (`current` in `values.ts`). */
@@ -201,15 +209,15 @@ export interface BState {
   /** By id. A card that went back into its deck leaves null behind. */
   cards: (BCard | null)[];
   /**
-   * If it is empty and the game isn't over, somebody can answer what is on the stack or the attack; if
+   * If it is empty and the game isn't over, somebody can answer what is on the stack or the attacks; if
    * there is neither, the active player acts in their phase, or somebody answers there (`Battle.phases`).
    */
   queue: Step[];
   /** What waits to happen, the latest last. Without `responses` the first happens first. */
   stack: StackItem[];
   triggers: Trigger[];
-  attack: Attack | null;
-  /** How many players have passed, or had no answer, since the stack, the attack or the phase last changed: the active player is asked first. */
+  combat: Combat | null;
+  /** How many players have passed, or had no answer, since the stack, the attacks or the phase last changed: the active player is asked first. */
   passes: number;
   happened: Happening[];
   /** Nothing has happened since the last phase in which the player could act. */
@@ -259,7 +267,7 @@ export function emptyState(b: Battle): BState {
     piles: Object.fromEntries(b.zones.map((zone) => [zone, []])),
   });
   return {
-    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], attack: null, passes: 0,
+    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], combat: null, passes: 0,
     happened: [], quiet: false, steps: 0, outcome: null,
   };
 }
@@ -381,11 +389,20 @@ export function putOnStack(s: BState, item: StackItem): void {
 
 const without = (refs: Ref[], ref: Ref): Ref[] => refs.filter((r) => r !== ref);
 
+/** A card that leaves play neither attacks nor defends any more, and nothing attacks it. */
+function leaveCombat(s: BState, { step, attacks, cards }: Combat, ref: Ref): void {
+  const left = attacks.filter(({ attacker, target }) => attacker !== ref && (target !== ref || step === "dealt"));
+  s.combat = {
+    step, cards: without(cards, ref),
+    attacks: left.map((attack) => (attack.defenders.includes(ref) ? { ...attack, defenders: without(attack.defenders, ref) } : attack)),
+  };
+}
+
 /** Takes a card out of whatever zone it is in, except a hand. */
 export function takeOut(s: BState, ref: Ref): void {
   const side = s.sides[s.cards[ref]!.owner];
+  if (s.combat && isInPlay(s, ref)) leaveCombat(s, s.combat, ref);
   if (side.table.includes(ref)) side.table = without(side.table, ref);
-  else if (s.attack?.defenders.includes(ref)) s.attack = { ...s.attack, defenders: without(s.attack.defenders, ref) };
   else if (s.stack.some(({ card, f }) => card && f.self === ref)) s.stack = s.stack.filter(({ card, f }) => !card || f.self !== ref);
   else if (side.discard.includes(ref)) side.discard = without(side.discard, ref);
   else if (side.top.includes(ref)) side.top = without(side.top, ref);

@@ -71,7 +71,7 @@ describe("an estimate", () => {
       expect(b).toBeGreaterThanOrEqual(0);
       expect(a + b).toBeCloseTo(1, 12);
       expect(plain(s)).toBe(before);
-      seen.add(s.outcome ? "over" : s.queue[0]?.t ?? (s.stack.length ? "stack" : s.attack ? "attack" : "phase"));
+      seen.add(s.outcome ? "over" : s.queue[0]?.t ?? (s.stack.length ? "stack" : s.combat ? "attack" : "phase"));
     }
     expect([...seen].sort()).toEqual(["attack", "defend", "draw", "mulligan", "over", "phase", "stack", "target"]);
   });

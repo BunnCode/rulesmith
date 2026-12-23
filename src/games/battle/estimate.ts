@@ -26,7 +26,7 @@ export function estimate(b: Battle, s: BState): [number, number] {
   return [first, 1 - first];
 }
 
-/** Lets what is on the stack and the attack happen: nobody answers, defends or chooses more than they have to. It stops where they do, or chance. */
+/** Lets what is on the stack and the attacks happen: nobody answers, defends or chooses more than they have to. It stops where they do, or chance. */
 function finish(b: Battle, s: BState): BState {
   for (let i = 0; i < MOVES; i++) {
     const move = goOn(s);
@@ -41,7 +41,7 @@ function goOn(s: BState): BMove | undefined {
   if (s.outcome) return undefined;
   if (s.queue.length && mayRefuse(s.queue[0])) return { k: "no" };
   if (s.queue.length) return s.queue[0].t === "defend" || mayStop(s.queue[0]) ? { k: "done" } : undefined;
-  return s.stack.length || s.attack ? { k: "pass" } : undefined;
+  return s.stack.length || s.combat ? { k: "pass" } : undefined;
 }
 
 function pointsOf(b: Battle, s: BState, p: Player): number {

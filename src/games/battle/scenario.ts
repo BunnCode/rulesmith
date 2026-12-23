@@ -91,7 +91,7 @@ export function runScenario(game: BattleGame, scenario: Scenario): string[] {
     for (const text of scenario.notLegal ?? []) if (legal.includes(text)) wrong.push(`notLegal: "${text}" is legal`);
 
     // What is under way comes to its end before the result is looked at. If nothing is, passing would only lead to the next phase.
-    while (s.queue.length || s.stack.length || s.attack) {
+    while (s.queue.length || s.stack.length || s.combat) {
       if (game.actor(s) === "chance") roll();
       else {
         const at = giveWay(texts());

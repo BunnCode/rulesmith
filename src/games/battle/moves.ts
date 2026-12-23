@@ -34,7 +34,7 @@ function listMoves(b: Battle, s: BState): BMove[] {
   const head = s.queue[0];
   if (!head) {
     const { act, combat, respond } = b.phases[s.phase];
-    if (s.stack.length || s.attack || s.passes || !(act || combat)) return [...actions(b, s, answerer(s), true), { k: "pass" }];
+    if (s.stack.length || s.combat || s.passes || !(act || combat)) return [...actions(b, s, answerer(s), true), { k: "pass" }];
     return [...(act || respond ? actions(b, s, s.active, !act) : []), ...(combat ? attackMoves(b, s) : []), { k: "leave" }];
   }
   if (head.t === "putBack") return puttable(s, head).map((ref) => ({ k: "choose", ref }));

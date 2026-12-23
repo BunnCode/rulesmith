@@ -1,7 +1,7 @@
 import type { CardFace, CardRef, GameView, MoveAnchors, PlayerId, ZonesView } from "../../core/game.js";
 import { isSecret } from "./choices.js";
 import type { Battle } from "./compile.js";
-import { chosenNow, current, lookedAt, num, othersLike } from "./values.js";
+import { attacks, chosenNow, current, defends, isAttacked, lookedAt, num, othersLike } from "./values.js";
 import { cardText, costText, effectsText, numbersText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import { actorOf, refText } from "./moves.js";
@@ -64,7 +64,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
       ];
     };
     // The top is what happens next, or what is being paid for.
-    const stack = [...(b.responses ? [...s.stack].reverse() : s.stack)], defenders = s.attack?.defenders ?? [];
+    const stack = [...(b.responses ? [...s.stack].reverse() : s.stack)], defenders = s.combat?.cards ?? [];
     for (const step of s.queue) if (step.t === "pay") stack.unshift(step.item);
     return [
       ...side(1),
@@ -96,8 +96,8 @@ export function viewsOf(b: Battle, rules: BattleRules) {
     const tags = [
       defending ? "defending" : card.arrived === s.turn && "new",                 // it came into play this turn
       card.damage > 0 && `damage ${card.damage}`,
-      s.attack?.attacker === ref && "attacking",
-      s.attack?.target === ref && "attacked",
+      attacks(s, ref) && "attacking",
+      isAttacked(s, ref) && "attacked",
       ...(current(b, s).keywords[ref] ?? []).map((k) => keywordNames[k]),
       ...(face.tags ?? []),
     ].filter((t): t is string => !!t);
@@ -119,9 +119,9 @@ export function viewsOf(b: Battle, rules: BattleRules) {
         if (ref === null) return null;
         if (ref < 0) {
           const face = playerFace(s, playerOf(ref));
-          return s.attack?.target === ref ? { ...face, tags: ["attacked"] } : face;
+          return isAttacked(s, ref) ? { ...face, tags: ["attacked"] } : face;
         }
-        const defending = !!s.attack?.defenders.includes(ref);
+        const defending = defends(s, ref);
         return defending || s.sides[owner!].table.includes(ref) ? inPlayFace(s, ref, defending) : cardFace(s, ref);
       }),
     }));

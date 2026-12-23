@@ -24,7 +24,7 @@ export const BUILT_IN: Record<string, ZoneDef> = {
   table: { label: "Table" },
   discard: { label: "Discard", said: "discard pile" },
   stack: { label: "Stack", passing: true },
-  /** The cards that defend. */
+  /** The cards that defend from the hand. */
   combat: { label: "Attack", passing: true },
 };
 
@@ -47,7 +47,7 @@ export function refsIn(s: BState, p: Player, zone: string): Ref[] {
     case "hand": case "table": case "discard": return side[zone];
     case "deck": return [...side.top, ...side.bottom];
     case "stack": return s.stack.flatMap(({ card, f }) => (card && f.you === p ? [f.self] : []));
-    case "combat": return p !== s.active && s.attack ? s.attack.defenders : [];
+    case "combat": return p !== s.active && s.combat ? s.combat.cards : [];
     default: return side.piles[zone];
   }
 }
@@ -67,7 +67,7 @@ export function namesIn(b: Battle, s: BState, p: Player, zone: string): string[]
 /** A player's cards in play: on the table in order of arrival, then those that defend. */
 export function inPlayOf(s: BState, p: Player): Ref[] {
   const { table } = s.sides[p];
-  return p !== s.active && s.attack?.defenders.length ? [...table, ...s.attack.defenders] : table;
+  return p !== s.active && s.combat?.cards.length ? [...table, ...s.combat.cards] : table;
 }
 
 /** The cards in play, the active player's first. */

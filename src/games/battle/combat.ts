@@ -2,7 +2,6 @@ import type { Run } from "./blocks/block.js";
 import type { Battle } from "./compile.js";
 import { arrive, change, frame, hurt, moveTo, playerRef, takeFromHand, type Attack, type BMove, type BState, type Player, type Ref } from "./state.js";
 import { distinct, matches, num } from "./values.js";
-import { isInPlay } from "./zones.js";
 
 /**
  * Attacks, one at a time: declare, defend, damage. After each of these the engine sets off what waits
@@ -21,7 +20,7 @@ export function attackMoves(b: Battle, s: BState): BMove[] {
 
 /** The cards in the defender's hand that can defend, each name once: none further left than the last one chosen. */
 export function defenceMoves(b: Battle, s: BState): BMove[] {
-  const last = s.attack!.defenders.at(-1), from = last === undefined ? 0 : s.cards[last]!.def;
+  const last = s.combat!.attacks[0].defenders.at(-1), from = last === undefined ? 0 : s.cards[last]!.def;
   const { hand } = s.sides[1 - s.active], defOf = (ref: Ref) => s.cards[ref]!.def;                 // in file order
   return hand.filter((ref, i) => defOf(ref) >= from && (i === 0 || defOf(hand[i - 1]) !== defOf(ref)) && b.cards[defOf(ref)].numbers.has(b.combat!.defence))
     .map((ref) => ({ k: "defend", ref }));
@@ -30,29 +29,25 @@ export function defenceMoves(b: Battle, s: BState): BMove[] {
 /** The card with the ability, `r.f.self`, attacks a player or a card. */
 export function declareAttack(r: Run, target: Ref): void {
   const attacker = r.f.self;
-  r.s.attack = { attacker, target, defenders: [], step: "declared" };
+  r.s.combat = { step: "declared", attacks: [{ attacker, target, defenders: [] }], cards: [] };
   if (r.b.combat!.tap) change(r.s, attacker, { ready: false });
   r.emit("attacks", attacker);
 }
 
 export function defendWith(s: BState, inHand: Ref): void {
-  const ref = takeFromHand(s, inHand), attack = s.attack!;
+  const ref = takeFromHand(s, inHand), { step, attacks: [attack], cards } = s.combat!;
   arrive(s, ref);
-  s.attack = { ...attack, defenders: [...attack.defenders, ref] };
+  s.combat = { step, attacks: [{ ...attack, defenders: [...attack.defenders, ref] }], cards: [...cards, ref] };
 }
 
-/** An attack is over once the attacker has left play, or what it attacks has before the damage. */
-export const isUnderWay = (s: BState, { attacker, target, step }: Attack): boolean =>
-  isInPlay(s, attacker) && (target < 0 || step === "dealt" || isInPlay(s, target));
-
-/** Takes the next step of the attack: nobody has anything to answer to the last one. */
+/** Takes the next step of the attacks: nobody has anything to answer to the last one. */
 export function nextCombatStep(r: Run): void {
-  const { s } = r, attack = s.attack!;
-  if (attack.step === "declared") {
-    s.attack = { ...attack, step: "defended" };
+  const { s } = r, combat = s.combat!;
+  if (combat.step === "declared") {
+    s.combat = { ...combat, step: "defended" };
     s.queue.push({ t: "defend", p: 1 - s.active as Player });
-  } else if (attack.step === "defended") dealDamage(r, attack);
-  else endAttack(r.b, s, attack);
+  } else if (combat.step === "defended") dealDamage(r, combat.attacks[0]);
+  else endCombat(r.b, s);
 }
 
 /** The attack does its power minus all defence. Only then do the defending cards leave. */
@@ -60,7 +55,7 @@ function dealDamage(r: Run, attack: Attack): void {
   const { b, s } = r, { attacker, target, defenders } = attack;
   const defence = defenders.reduce((sum, ref) => sum + num(b, s, ref, b.combat!.defence), 0);
   const damage = num(b, s, attacker, b.combat!.power) - defence;
-  s.attack = { ...attack, step: "dealt" };
+  s.combat = { ...s.combat!, step: "dealt" };
   if (damage > 0) {
     hurt(s, target, damage);
     r.emit("hits", attacker);
@@ -68,8 +63,8 @@ function dealDamage(r: Run, attack: Attack): void {
   for (const ref of defenders) moveTo(b, s, ref, "discard");
 }
 
-/** Cards that still defend go to the discard pile. */
-export function endAttack(b: Battle, s: BState, { defenders }: Attack): void {
-  for (const ref of defenders) moveTo(b, s, ref, "discard");
-  s.attack = null;
+/** Cards that still defend from the hand go to the discard pile. */
+export function endCombat(b: Battle, s: BState): void {
+  for (const ref of s.combat!.cards) moveTo(b, s, ref, "discard");
+  s.combat = null;
 }

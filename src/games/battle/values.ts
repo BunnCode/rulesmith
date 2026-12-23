@@ -39,11 +39,15 @@ export function passes(b: Battle, s: BState, ref: Ref, value: number | undefined
 const hasKeyword = (b: Battle, s: BState, ref: Ref, k: number): boolean =>
   b.cards[s.cards[ref]!.def].keywords.includes(k) || !!current(b, s).keywords[ref]?.includes(k);
 
+export const attacks = (s: BState, ref: Ref): boolean => !!s.combat?.attacks.some(({ attacker }) => attacker === ref);
+export const isAttacked = (s: BState, ref: Ref): boolean => !!s.combat?.attacks.some(({ target }) => target === ref);
+export const defends = (s: BState, ref: Ref): boolean => !!s.combat?.attacks.some(({ defenders }) => defenders.includes(ref));
+
 /** Whether a card is like this. A filter without zones doesn't ask where it is. */
 export function matches(b: Battle, s: BState, ref: Ref, filter: Filter, f: Frame): boolean {
   const card = s.cards[ref]!;
-  if (filter.attacking !== undefined && (s.attack?.attacker === ref) !== filter.attacking) return false;
-  if (filter.defending !== undefined && !!s.attack?.defenders.includes(ref) !== filter.defending) return false;
+  if (filter.attacking !== undefined && attacks(s, ref) !== filter.attacking) return false;
+  if (filter.defending !== undefined && defends(s, ref) !== filter.defending) return false;
   if (filter.of && (card.owner === f.you) !== (filter.of === "you")) return false;
   if (filter.types && !filter.types.includes(b.cards[card.def].type)) return false;
   if (filter.other && ref === f.self) return false;
@@ -279,9 +283,9 @@ function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, numbe
   for (const { self, that, it, targets, got } of waitingFrames(s)) {
     for (const ref of [self, that ?? self, ...it, ...targets.flat(), ...got.flat()]) single.add(ref);
   }
-  if (s.attack) {
-    single.add(s.attack.attacker);
-    if (s.attack.step !== "dealt") single.add(s.attack.target);
+  if (s.combat) for (const { attacker, target } of s.combat.attacks) {
+    single.add(attacker);
+    if (s.combat.step !== "dealt") single.add(target);
   }
   for (const { event, who } of s.happened) past.set(who, `${past.get(who) ?? ""} ${event}`);
   const waiting: Rows = { last: "", row: 0 }, standing: Rows = { last: "", row: 0 }, paying: Rows = { last: "", row: 0 };

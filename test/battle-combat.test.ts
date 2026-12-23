@@ -57,7 +57,7 @@ describe("battle: attacks", () => {
     const start = { you: { energy: 8, table: ["Cinder Pup"], hand: ["Warm Hearth"] }, opponent: { energy: 8, hand: ["Warm Hearth"] } };
     const at = (...moves: string[]) => {
       const { player, legal, state } = after(arena, start, "attack with Cinder Pup", ...moves);
-      return [player, legal.join(), state.sides[1].life, state.attack?.defenders.length];
+      return [player, legal.join(), state.sides[1].life, state.combat?.cards.length];
     };
     const window = "play Warm Hearth,pass", choice = "defend with Warm Hearth,done";
     expect(at()).toEqual([0, window, 20, 0]);
@@ -75,7 +75,7 @@ describe("battle: attacks", () => {
     const game = withCards({}, { responses: false });
     const start = { you: { energy: 8, table: ["Cinder Pup"], hand: ["Warm Hearth"] }, opponent: { energy: 8, hand: ["Fire Dart"] } };
     expect(after(game, start, "attack with Cinder Pup")).toMatchObject({ player: 1, legal: ["defend with Fire Dart", "done"] });
-    expect(after(game, start, "attack with Cinder Pup", "done")).toMatchObject({ player: 0, legal: ["play Warm Hearth", "end turn"], state: { attack: null } });
+    expect(after(game, start, "attack with Cinder Pup", "done")).toMatchObject({ player: 0, legal: ["play Warm Hearth", "end turn"], state: { combat: null } });
   });
 
   it("hits only if the attack does damage, to a player or to a card", () => {
@@ -98,20 +98,20 @@ describe("battle: attacks", () => {
     const start = { you: { table: ["Cinder Pup"] }, opponent: { energy: 2, hand: ["Smoke Screen", "Fire Dart", "Fire Dart"] } };
     const dart = "play Fire Dart > P1 Cinder Pup";
     const early = after(arena, start, "attack with Cinder Pup", dart);
-    expect([early.player, early.legal, early.state.attack, early.state.sides[1].life]).toEqual([0, ["end turn"], null, 20]);
+    expect([early.player, early.legal, early.state.combat, early.state.sides[1].life]).toEqual([0, ["end turn"], null, 20]);
     const late = after(arena, start, "attack with Cinder Pup", "pass", "defend with Smoke Screen", "done", dart);
-    expect([late.player, late.legal, late.state.attack, late.state.sides[1].life]).toEqual([0, ["end turn"], null, 20]);
+    expect([late.player, late.legal, late.state.combat, late.state.sides[1].life]).toEqual([0, ["end turn"], null, 20]);
     expect(cardsIn(arena, late.state, 1, "discard")).toEqual(["Fire Dart", "Smoke Screen"]);
     expect(late.state.cards.filter((c) => c!.nr > 0)).toEqual([]);
     // After the damage it ends as well, and the damage stands.
     const hit = after(arena, start, "attack with Cinder Pup", "pass", "done", "pass", dart);
-    expect([hit.player, hit.legal, hit.state.attack, hit.state.sides[1].life]).toEqual([0, ["end turn"], null, 18]);
+    expect([hit.player, hit.legal, hit.state.combat, hit.state.sides[1].life]).toEqual([0, ["end turn"], null, 18]);
   });
   it("ends the attack without damage or hits when the attacked card leaves play first", () => {
     const start = { you: { energy: 2, table: ["Spark Runner"], hand: ["Fire Dart"] }, opponent: { table: ["Cinder Pup"], hand: ["Smoke Screen"] } };
     const { player, legal, state } = after(arena, start, "attack with Spark Runner > P2 Cinder Pup", "play Fire Dart > P2 Cinder Pup");
     // Swift had readied the attacker. The defender isn't asked for cards any more.
-    expect([player, legal, state.attack]).toEqual([0, ["attack with Spark Runner", "end turn"], null]);
+    expect([player, legal, state.combat]).toEqual([0, ["attack with Spark Runner", "end turn"], null]);
     expect([state.sides[0].hand, state.sides[1].life, cardsIn(arena, state, 1, "hand")]).toEqual([[], 20, ["Smoke Screen"]]);
     // If the damage itself destroys it, there is still a chance to answer.
     const answer = { ...start, you: { energy: 2, table: ["Ash Guard"], hand: ["Warm Hearth"] }, opponent: { table: ["Cinder Pup"] } };
@@ -139,7 +139,7 @@ describe("battle: attacks", () => {
     expect(zaps).toEqual(["play Zap > Ash Guard", "play Zap > Ash Guard #2", "pass"]);
     // Even if both have attacked and hit this turn.
     const both = after(restless, { you: { table: ["Ash Guard", "Ash Guard"], hand: ["Zap"] } }, "attack with Ash Guard", "pass", "pass", "pass", "attack with Ash Guard #2", "pass", "pass");
-    expect([both.state.attack!.step, both.legal]).toEqual(["dealt", ["play Zap > Ash Guard", "play Zap > Ash Guard #2", "pass"]]);
+    expect([both.state.combat!.step, both.legal]).toEqual(["dealt", ["play Zap > Ash Guard", "play Zap > Ash Guard #2", "pass"]]);
     const attacked = after(restless, { you: { table: ["Cinder Pup"], hand: ["Zap"] }, opponent: { table: ["Ash Guard", "Ash Guard", "Ash Guard"] } }, "attack with Cinder Pup > P2 Ash Guard").legal;
     expect(attacked).toEqual(["play Zap > Cinder Pup", "play Zap > P2 Ash Guard", "play Zap > P2 Ash Guard #2", "pass"]);
     const stronger = withCards({ Train: trick({ give: { power: 1 }, to: FIGHTER }) });
@@ -154,7 +154,7 @@ describe("battle: attacks tell nothing about a hand", () => {
   /** What `viewer` sees after these moves, if the defender holds `hand` and the rest of the pool is in their deck. */
   const seen = (viewer: 0 | 1, table: string[], hand: string[], deck: string[], energy: number, ...moves: string[]) => {
     const { state } = after(game, { you: { table: ["Cinder Pup"], deck: ["Ember"] }, opponent: { energy, hand, deck, table } }, "attack with Cinder Pup", ...moves);
-    return { window: state.attack?.step, view: plain(game.observe!(state, viewer)) };
+    return { window: state.combat?.step, view: plain(game.observe!(state, viewer)) };
   };
   const tables = [[], ["Eager"], ["Eager", "Eager", "Ash Guard"]];
   it.each(tables.map((t) => [t]))("whether the defender chose nothing or had nothing to choose, with %j in play", (table) => {
@@ -173,7 +173,7 @@ describe("battle: attacks tell nothing about a hand", () => {
     const view = (hand: string, deck: string, ...moves: string[]) => {
       const start = { you: { energy: 2, hand: [hand], deck: [deck], table: ["Cinder Pup", "Eager"] }, opponent: { energy: 2, hand: ["Warm Hearth"] } };
       const { state } = after(game, start, "attack with Cinder Pup", ...moves);
-      return [state.attack?.step, game.actor(state), plain(game.observe!(state, 1))];
+      return [state.combat?.step, game.actor(state), plain(game.observe!(state, 1))];
     };
     const skipped = ["pass", "done", "pass", "pass"], asked = ["pass", "pass", "done", "pass", "pass", "pass", "pass"];
     for (const [a, b] of [[1, 0], [2, 1], [4, 2], [6, 3]]) expect(view("Fire Dart", "Ash Guard", ...asked.slice(0, a))).toEqual(view("Ash Guard", "Fire Dart", ...skipped.slice(0, b)));

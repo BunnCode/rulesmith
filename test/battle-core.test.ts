@@ -127,6 +127,14 @@ it("sets up positions, and says everything that isn't as expected", () => {
   ]);
   expect(runScenario(game, { name: "x", start: { you: { life: 0 } }, moves: ["end turn"] })).toEqual(['move 1: "end turn" isn\'t legal; the game is over (life)']);
 });
+it("says that a scenario ended the game, unless that was expected", () => {
+  const start = { you: { life: 1 }, opponent: { table: ["Ash Guard"] } }, moves = ["end turn", "attack with Ash Guard"], over = 'the game is over (life), but neither "winner" nor "ending" is expected';
+  const run = (expected?: object, more: object = {}) => runScenario(game, { name: "x", start, moves, ...(expected && { expect: expected }), ...more } as any);
+  expect(run()).toEqual([over]);
+  expect(run({ opponent: { life: 20 } })).toEqual([over]);
+  for (const expected of [{ winner: "opponent" }, { ending: "life" }]) expect(run(expected)).toEqual([]);
+  expect(run({ opponent: { life: 20 } }, { start: { ...start, you: { life: 10 } } })).toEqual([]);
+});
 it("lets the moves of a scenario decide a draw", () => expectScenarios(game.rules, [
   { name: "drawn", moves: ["end turn", "P2 draws Warm Hearth"], expect: { opponent: { hand: ["Warm Hearth"], deck: 29 } } },
 ]));

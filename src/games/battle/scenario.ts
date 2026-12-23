@@ -134,6 +134,7 @@ function differences(game: BattleGame, s: BState, expected: any): string[] {
     }
   }
   if (expected.winner) compare("winner", expected.winner, s.outcome && ["opponent", "draw", "you"][s.outcome.scores[0] * 2]);
+  if (s.outcome && !expected.winner && !expected.ending) out.push(`the game is over (${s.outcome.reason}), but neither "winner" nor "ending" is expected`);
   if (expected.ending) compare("ending", expected.ending, s.outcome?.reason);
   return out;
 }

@@ -44,9 +44,9 @@ describe("a card of several types", () => {
     act([{ start: { you: { hand: ["Fire Dart", "Fire Dart"], energy: 8, table: ["Golem"] } }, moves: ["play Fire Dart > Golem", "play Fire Dart > Golem"], expect: { you: { table: 0 } } }], dies);
   });
   it("counts for the limit of its first type only", () => {
-    const start = { you: { hand: ["Portent", "Sign", "Sign"] } };
-    const patch = { cards: { Portent: { type: ["relic", "omen"], cost: {}, charge: 1 }, Sign: { type: ["omen", "trick"], cost: {}, defence: 1, do: [{ gainLife: 1 }] } } };
-    act([{ start, moves: ["play Portent"], legal: ["play Sign"] }, { start, moves: ["play Sign"], legal: ["play Portent"], notLegal: ["play Sign"] }], patch);
+    const start = { you: { hand: ["Tin Omen", "Sign", "Sign"] } };
+    const patch = { cards: { "Tin Omen": { type: ["relic", "omen"], cost: {}, charge: 1 }, Sign: { type: ["omen", "trick"], cost: {}, defence: 1, do: [{ gainLife: 1 }] } } };
+    act([{ start, moves: ["play Tin Omen"], legal: ["play Sign"] }, { start, moves: ["play Sign"], legal: ["play Tin Omen"], notLegal: ["play Sign"] }], patch);
   });
   it("is read out with all of them", () => {
     expect(readCard(checked({}).battle!, "Golem")).toBe("Golem. Fighter and relic, cost 2, power 2, health 3, charge 1.");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ZonesView } from "../src/core/game.js";
+import { plural } from "../src/games/battle/blocks/words.js";
 import { createBattle, type BattleGame } from "../src/games/battle/engine.js";
 import { startPosition } from "../src/games/battle/scenario.js";
 import type { BState } from "../src/games/battle/state.js";
@@ -47,6 +48,11 @@ describe("the text about the phase", () => {
     expect(text(0)).toMatch(/^As it starts \("you" is P1\): .*draw a card\. Nobody can play cards or attack\.$/);
     expect(text(2)).toBe("Nobody can play cards or attack.");
     expect(phaseOf(g, at(s, { phase: 3 }))).toEqual({ name: "Turn 1 · P1 · end of turn", text: "Nobody can play cards or attack." });
+  });
+
+  it("writes the plural of a type's name as English does", () => {
+    expect(["fighter", "remedy", "ally", "relay", "torch", "wish", "hex", "boss"].map(plural))
+      .toEqual(["fighters", "remedies", "allies", "relays", "torches", "wishes", "hexes", "bosses"]);
   });
 
   it("tells about the opening hands before the first turn", () => {

@@ -1,5 +1,5 @@
 import type { Battle, PhaseDef } from "./compile.js";
-import { article, joined } from "./blocks/words.js";
+import { article, joined, plural } from "./blocks/words.js";
 import { canDraw, withoutDraws } from "./defined.js";
 import { cardsText, effectsText } from "./english.js";
 import type { BattleRules } from "./format.js";
@@ -13,9 +13,9 @@ import type { BState, Player } from "./state.js";
 export interface PhaseText { name: string; text: string }
 
 export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseText {
-  const types = Object.entries(rules.types), many = (list: typeof types) => list.map(([name]) => `${name}s`);
+  const types = Object.entries(rules.types), many = (list: typeof types) => list.map(([name]) => plural(name));
   const inUse = types.filter(([name]) => b.cards.some((c) => c.type === name && !c.token)), { combat } = rules;
-  const played = inUse.map(([name, { perTurn }]) => `${name}s${perTurn === undefined ? "" : ` (${perTurn === 1 ? "one" : perTurn} a turn)`}`);
+  const played = inUse.map(([name, { perTurn }]) => `${plural(name)}${perTurn === undefined ? "" : ` (${perTurn === 1 ? "one" : perTurn} a turn)`}`);
   const thrown = b.combat?.defence, defending = many(types.filter(([, type]) => thrown !== undefined && type.stats?.includes(thrown)));
   const uses = [...b.keywords, ...b.cards.flatMap((c) => c.abilities)].flatMap((a) => a.uses), abilities = uses.length > 0;
   const quick = [...many(types.filter(([, type]) => type.play === "anytime")), ...(b.cards.some((c) => !c.anytime && c.playing.some((p) => p.anytime)) ? ["cards that say so"] : [])];

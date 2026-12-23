@@ -3,7 +3,7 @@ import { BLOCKS, blockOf, blocksOf, type Block, type Group, type Teller, type Te
 import { isMany, THEM } from "./blocks/changes.js";
 import { YOU } from "./blocks/effects.js";
 import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
-import { article, compared, joined, numeral, said } from "./blocks/words.js";
+import { article, compared, joined, numeral, plural, said } from "./blocks/words.js";
 import { keywordUse, verbUse } from "./defined.js";
 import { layOut } from "./files.js";
 import { statsOf, typesOf } from "./fits.js";
@@ -100,7 +100,7 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some", voice: 
     else after.push(compared(value, key, counted, "its "));                         // "damage", "cost" or a number of the game
   }
   return [
-    many === true ? whose : "", ...before, oneOf(many ? types.map((type) => `${type}s`) : types), named, many === true ? "" : whose, place,
+    many === true ? whose : "", ...before, oneOf(many ? types.map((type) => plural(type)) : types), named, many === true ? "" : whose, place,
     after.length ? `with ${after.join(" and ")}` : "", ...last,
   ].filter(Boolean).join(" ");
 }
@@ -161,7 +161,7 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
       const most = (n: number) => `${numeral(n)}${noun ? ` ${noun}${n === 1 ? "" : "s"}` : ""}`;
       if (a.upTo !== undefined) return `up to ${most(a.upTo)}`;
       if (a.downTo !== undefined) return `down to ${most(a.downTo)}`;
-      if (a.if) return noun ? `${noun}s` : "";
+      if (a.if) return noun ? plural(noun) : "";
       if (a.count) return noun ? article(noun) : "1";                               // and `each` says what for
       return noun && a === 1 ? article(noun) : most(a);
     },

@@ -8,6 +8,10 @@ export const numeral = (n: number): string => (n < 0 ? `−${-n}` : String(n));
 
 export const article = (noun: string): string => (noun.startsWith("other ") ? `an${noun}` : `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`);
 
+/** "allies", "torches", "fighters". */
+export const plural = (noun: string): string =>
+  /[^aeiou]y$/i.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}${/(s|x|z|ch|sh)$/i.test(noun) ? "es" : "s"}`;
+
 /** With one space between those that there are. */
 export const spaced = (...parts: string[]): string => parts.filter(Boolean).join(" ");
 

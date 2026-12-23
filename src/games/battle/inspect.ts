@@ -13,7 +13,7 @@ const MOST_SHOWN = 10;
 
 /** What it means if random games ended at the step limit, and what to look for. */
 export const stuckTurns = (n: number, games: number): string =>
-  `${n} of ${games} random games got stuck in a turn that never ended, so they were stopped as draws (step-limit). `
+  `${n} of ${games} random games got stuck, in a turn that never ended or with more than 100 cards and abilities waiting to happen, so they were stopped as draws (step-limit). `
     + 'Either an ability can be used again and again (a "pay" that costs nothing), or a rule or ability keeps setting itself off '
     + '(an "asSoonAs" that is still true after its effects, or a "when" whose effects make it happen again).';
 

@@ -215,6 +215,9 @@ describe("a card that joins an attack", () => {
     const twice = at(game, { ...start, you: { ...start.you, hand: ["Shade", "Shade"] } }, ...attack, ...again);
     // A move means the card that everybody knows, so this is the same one again, and one stays in the hand.
     expect([cardsIn(game, twice.state, 0, "table"), cardsIn(game, twice.state, 0, "hand"), twice.state.sides[1].life]).toEqual([["Shade"], ["Rat", "Cub", "Shade"], 17]);
+    // Whoever wants both to join lets the first come into play before they use the other.
+    const both = at(game, { ...start, you: { ...start.you, hand: ["Shade", "Shade"] } }, ...attack, "done", "use Shade [from hand]", "return Rat", "pass", "use Shade [from hand]", "return Cub");
+    expect([cardsIn(game, both.state, 0, "table"), both.state.sides[1].life]).toEqual([["Shade", "Shade"], 14]);
     // It has left play again before the first use happens: it doesn't come back from the discard pile.
     const g = createBattle(rulesWith({ cards: { Shade: { health: 0 } } })), gone = at(g, start, ...attack, ...again);
     expect([cardsIn(g, gone.state, 0, "discard"), cardsIn(g, gone.state, 0, "table"), gone.state.sides[1].life]).toEqual([["Shade"], [], 20]);

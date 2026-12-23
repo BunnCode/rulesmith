@@ -1,12 +1,18 @@
 import { z } from "zod";
 import { queueLook } from "../choices.js";
-import { HAND } from "../compile.js";
+import { HAND, type Battle, type PickDef } from "../compile.js";
 import type { Words } from "../format.js";
-import { change, EVERYONE, hurt, newCard, playerRef, putOnTable, queueDraws, type Ref } from "../state.js";
-import { isInPlay, zoneOf } from "../zones.js";
-import type { Block, Run, Teller } from "./block.js";
+import { mayDo } from "../offers.js";
+import { canPay, pay } from "../pay.js";
+import { change, EVERYONE, frame, hurt, newCard, playerRef, putOnTable, queueDraws, type BState, type Frame, type Ref } from "../state.js";
+import { holds, refsOf } from "../values.js";
+import { playedFrom } from "../ways.js";
+import { isAnywhere, isInPlay, zoneOf } from "../zones.js";
+import type { Block, Run, Teller, Voice } from "./block.js";
 import { gets, isMany } from "./changes.js";
-import { topCards } from "./words.js";
+import { pays } from "./costs.js";
+import { topCards } from "./picks.js";
+import { spaced } from "./words.js";
 
 /** The cards in play among those that this field means: the others can't be dealt with. */
 const cardsAt = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => ref >= 0 && isInPlay(r.s, ref));
@@ -14,17 +20,19 @@ const cardsAt = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => re
 /** Beside every field with picks. */
 const count = (w: Words) => ({ count: w.schema.count.optional().describe("How many cards to `choose`; if left out, one. `{ \"upTo\": 2 }` lets the player stop earlier") });
 
-/** The cards that this field means, if they are still anywhere: a token isn't once it has left play. */
-const cardsAnywhere = (r: Run, field: string): Ref[] =>
-  r.at(field).filter((ref) => ref >= 0 && (zoneOf(r.s, ref) !== undefined || r.s.sides[r.s.cards[ref]!.owner].top.includes(ref)));
+const cardsAnywhere = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => ref >= 0 && isAnywhere(r.s, ref));
 
 /** "return target figure to its owner's hand", "put the top card of your deck into exile". */
 function moves({ move: pick, to, count: n }: any, t: Teller): string {
   const { top, target, each, choose } = pick, returns = to === "hand" && top === undefined;
-  const yours = top !== undefined || [target, each, choose].some((filter) => filter?.of === "you");
-  const whose = to !== "hand" && to !== "discard" ? "" : yours ? "your " : isMany(pick, n) ? "their owners' " : "its owner's ";
+  const { your } = t.voice, yours = top !== undefined || [target, each, choose].some((filter) => filter?.of === "you");
+  const whose = to !== "hand" && to !== "discard" ? "" : yours ? `${your} ` : isMany(pick, n) ? "their owners' " : "its owner's ";
   return `${t.does(returns ? "return" : "put")} ${t.pick(pick, n)} ${returns ? "to" : "into"} ${whose}${t.zone(to)}`;
 }
+
+/** Whoever has the card, and another player who is asked. */
+export const YOU: Voice = { you: "you", them: "you", your: "your", yours: "yours", opponent: "the opponent" };
+const THEY: Voice = { you: "they", them: "them", your: "their", yours: "theirs", opponent: "their opponent" };
 
 export const effects: Block[] = [
   {
@@ -48,8 +56,18 @@ export const effects: Block[] = [
           moves: ["play Example > P2 Scout"], expect: { opponent: { table: 0, discard: ["Scout"] } },
         },
       ],
+    }, {
+      card: {
+        type: "order", cost: { coin: 2 }, defence: 1,
+        do: [{ damage: { if: { count: { of: "you", type: "figure" }, atLeast: 2 }, then: 4, else: 2 }, to: { target: "any" } }],
+      },
+      reads: "Deal damage to any target: 4 if you have 2 or more figures, otherwise 2.",
+      scenarios: [
+        { name: "Two figures", start: { you: { coin: 2, hand: ["Example"], table: ["Scout", "Boulder"] } }, moves: ["play Example > P2"], expect: { opponent: { life: 16 } } },
+        { name: "One", start: { you: { coin: 2, hand: ["Example"], table: ["Scout"] } }, moves: ["play Example > P2"], expect: { opponent: { life: 18 } } },
+      ],
     }],
-    say: (node, t) => `${t.does("deal")} ${t.amount(node.damage)} damage to ${t.pick(node.to, node.count)}${t.each(node.damage)}`,
+    say: (node, t) => `${spaced(t.does("deal"), t.amount(node.damage), "damage to", t.pick(node.to, node.count))}${t.each(node.damage)}`,
     compile: (node, c) => ({ damage: c.amount(node.damage), to: c.pick(node.to, { count: node.count }) }),
     run: (r) => {
       const n = r.num("damage"), players = r.at("to").filter((ref) => ref < 0), cards = cardsAt(r, "to");
@@ -78,7 +96,7 @@ export const effects: Block[] = [
         { name: "None", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { life: 20 } } },
       ],
     }],
-    say: (node, t) => `${t.does("gain")} ${t.amount(node.gainLife)} life${t.each(node.gainLife)}`,
+    say: (node, t) => `${spaced(t.does("gain"), t.amount(node.gainLife), "life")}${t.each(node.gainLife)}`,
     compile: (node, c) => ({ gainLife: c.amount(node.gainLife) }),
     run: (r) => {
       const n = r.num("gainLife");
@@ -230,7 +248,7 @@ export const effects: Block[] = [
         },
       ],
     }],
-    say: (node, t) => `${t.does("discard")} ${node.discard === "all" ? "your hand" : `${t.amount(node.discard, "card")}${t.each(node.discard)}`}`,
+    say: (node, t) => `${t.does("discard")} ${node.discard === "all" ? `${t.voice.your} hand` : `${t.amount(node.discard, "card")}${t.each(node.discard)}`}`,
     compile: (node, c) => ({ discard: c.pick(HAND, { how: "discard", count: node.discard }) }),
     run: (r) => {
       const cards = r.at("discard");
@@ -271,8 +289,8 @@ export const effects: Block[] = [
       ],
     }],
     say: (node, t) => {
-      const cards = topCards(node.look, t.each(node.look));
-      return `${t.does("look")} at ${cards}; ${node.look === 1 ? "you may put it at the bottom" : "put any of them at the bottom and the rest back on top in any order"}`;
+      const cards = topCards(node.look, t);
+      return `${t.does("look")} at ${cards}; ${node.look === 1 ? `${t.voice.you} may put it at the bottom` : "put any of them at the bottom and the rest back on top in any order"}`;
     },
     compile: (node, c) => ({ look: c.amount(node.look) }),
     run: (r) => r.done(queueLook(r.s, r.f.you, r.num("look"))),
@@ -314,10 +332,14 @@ export const effects: Block[] = [
       }],
     }],
     say: (node, t) => `${gets(node, t)}${node.until ? " until end of turn" : ""}`,
-    compile: (node, c) => ({ given: { change: c.change(node.give), until: node.until }, to: c.pick(node.to, { count: node.count }) }),
+    sentence: (node) => !!node.give.can,
+    compile: (node, c) => ({ change: c.change(node.give), until: node.until, to: c.pick(node.to, { count: node.count }) }),
     run: (r) => {
-      const cards = cardsAt(r, "to");
-      for (const ref of cards) change(r.s, ref, { given: [...r.s.cards[ref]!.given, r.node.given] });
+      const { s, f, node: { change: place, until } } = r;
+      // Being played is for your own cards that are neither in your hand nor in play; all else for cards in play.
+      const cards = !r.b.changes[place].playable ? cardsAt(r, "to")
+        : cardsAnywhere(r, "to").filter((ref) => s.cards[ref]!.owner === f.you && playedFrom(s, f.you, ref) !== undefined);
+      for (const ref of cards) change(s, ref, { given: [...s.cards[ref]!.given, { change: place, ...(until && { until: s.turn }) }] });
       r.done(cards);
     },
   },
@@ -336,6 +358,7 @@ export const effects: Block[] = [
     say: (node, t) => `${t.does("ready")} ${t.pick(node.ready, node.count)}`,
     compile: (node, c) => ({ ready: c.pick(node.ready, { count: node.count }) }),
     run: (r) => turn(r, "ready", true),
+    can: (node, f, s, b) => canTurn(b, s, f, node.ready, true),
   },
   {
     group: "effect", word: "tap", deals: { field: "tap" }, text: "Tap something, so that it can't attack or be tapped for a cost until it is ready again", value: (w) => w.schema.pick,
@@ -357,6 +380,188 @@ export const effects: Block[] = [
     say: (node, t) => `${t.does("tap")} ${t.pick(node.tap, node.count)}`,
     compile: (node, c) => ({ tap: c.pick(node.tap, { count: node.count }) }),
     run: (r) => turn(r, "tap", false),
+    can: (node, f, s, b) => canTurn(b, s, f, node.tap, false),
+  },
+  {
+    group: "effect", word: "may", deals: "inside",
+    text: "The player may do this: they are asked `yes` or `no`, or if the first effect chooses a card, for a card or `no`. If it can't be done or paid, nobody is asked, and it counts as `no`. What happens inside doesn't change what `it` means afterwards",
+    value: (w) => w.schema.effects,
+    fields: (w) => ({
+      who: z.strictObject({ controllerOf: w.schema.pick }).optional()
+        .describe("Who may, if it isn't you: `{ \"controllerOf\": … }` with a card or a player is that card's player, or that player. Then `it` is that card, and inside `may` and `then`, \"you\" is that player"),
+      then: w.schema.effects.optional().describe("What happens next if they do it"),
+      else: w.schema.effects.optional().describe("What happens instead if they don't"),
+    }),
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ may: [{ draw: 1 }], then: [{ discard: 1 }] }] },
+      reads: "You may draw a card. If you do, discard a card.",
+      scenarios: [
+        {
+          name: "Yes", start: { you: { coin: 1, hand: ["Example", "Scout"], deck: ["Boulder"] } },
+          moves: ["play Example", "yes", "discard Scout"], expect: { you: { hand: ["Boulder"], discard: ["Scout", "Example"] } },
+        },
+        {
+          name: "No to both", start: { you: { coin: 1, hand: ["Example", "Scout"], deck: ["Boulder"] } },
+          moves: ["play Example", "no"], legal: ["end turn"], expect: { you: { hand: ["Scout"], deck: 1 } },
+        },
+      ],
+    }, {
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ may: [{ discard: 1 }], then: [{ draw: 2 }] }] },
+      reads: "You may discard a card. If you do, draw 2 cards.",
+      scenarios: [
+        {
+          name: "The card is the answer", start: { you: { coin: 1, hand: ["Example", "Scout"], deck: ["Boulder", "Shelter"] } },
+          moves: ["play Example"], legal: ["discard Scout", "no"], notLegal: ["yes", "done"],
+        },
+        {
+          name: "One card for two", start: { you: { coin: 1, hand: ["Example", "Scout"], deck: ["Boulder", "Shelter"] } },
+          moves: ["play Example", "discard Scout"], expect: { you: { hand: ["Boulder", "Shelter"] } },
+        },
+        {
+          name: "Without a card nobody is asked", start: { you: { coin: 1, hand: ["Example"], deck: ["Boulder", "Shelter"] } },
+          moves: ["play Example"], legal: ["end turn"], expect: { you: { hand: 0 } },
+        },
+      ],
+    }],
+    say: (node, t) => {
+      const { who, may } = node, about = who?.controllerOf, voice = about === undefined ? t.voice : about === "you" ? YOU : THEY;
+      const asked = about === undefined ? t.voice.you : about === "it" ? "its player" : about === "you" || about === "opponent" ? t.pick(about) : `the player of ${t.pick(about)}`;
+      const plain = may.length > 0 && !may.some((effect: any) => ["may", "if"].some((word) => Object.hasOwn(effect, word)) || effect.give?.can);
+      return [
+        `${asked} may ${plain ? t.inner(may, { voice, may: true }) : `do this: ${t.inner(may, { voice })}`}`,
+        ...(node.then ? [`If ${voice.you} do, ${t.inner(node.then, { voice })}`] : []),
+        ...(node.else ? [`If ${voice.you} don't, ${t.inner(node.else)}`] : []),
+      ].join(". ");
+    },
+    sentence: () => true,
+    compile: (node, c) => {
+      const may = c.effects(node.may), then = c.effects(node.then ?? []);
+      return { who: node.who && c.pick(node.who.controllerOf), offer: { may: may.length ? [...may, ...then] : [], else: c.effects(node.else ?? []), written: node } };
+    },
+    run: mayDo,
+  },
+  {
+    group: "effect", word: "pay", deals: "same", text: "Pay this. It stands first in a `may`, so that the player can refuse",
+    value: (w) => w.schema.cost,
+    examples: [{
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 1,
+        do: [{ may: [{ pay: { coin: 2 } }], who: { controllerOf: { target: { zone: "stack" } } }, else: [{ cancel: "it" }] }],
+      },
+      reads: "The player of target card being played may pay 2. If they don't, cancel it.",
+      scenarios: [
+        {
+          name: "Paid, so it happens", start: { you: { coin: 3, hand: ["Shelter"] }, opponent: { coin: 1, hand: ["Example"] } },
+          moves: ["play Shelter", "play Example > P1 Shelter", "yes"], expect: { you: { coin: 0, life: 21 } },
+        },
+        {
+          name: "Not paid", start: { you: { coin: 3, hand: ["Shelter"] }, opponent: { coin: 1, hand: ["Example"] } },
+          moves: ["play Shelter", "play Example > P1 Shelter", "no"], expect: { you: { coin: 2, life: 20, discard: ["Shelter"] } },
+        },
+        {
+          name: "Who can't pay isn't asked", start: { you: { coin: 2, hand: ["Shelter"] }, opponent: { coin: 1, hand: ["Example"] } },
+          moves: ["play Shelter", "play Example > P1 Shelter"], legal: ["end turn"], expect: { you: { coin: 1, life: 20, discard: ["Shelter"] } },
+        },
+      ],
+    }],
+    say: (node, t) => pays(node.pay, t),
+    compile: (node, c) => ({ pay: c.cost(node.pay) }),
+    run: (r) => {
+      pay(r, r.node.pay);
+      r.done(r.f.it, true);
+    },
+    can: (node, f, s, b) => canPay(b, s, f.you, node.pay, f),
+  },
+  {
+    group: "effect", word: "if", deals: "inside", text: "If this is true as the effect happens, do that", value: (w) => w.schema.condition,
+    fields: (w) => ({
+      then: w.schema.effects.describe("What happens then"),
+      else: w.schema.effects.optional().describe("What happens otherwise"),
+    }),
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ if: { count: { of: "you", type: "figure" }, atLeast: 2 }, then: [{ draw: 1 }] }] },
+      reads: "If you have 2 or more figures, draw a card.",
+      cards: { Blast: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ destroy: { target: { type: "figure" } } }] } },
+      scenarios: [
+        { name: "Two", start: { you: { coin: 1, hand: ["Example"], table: ["Scout", "Boulder"] } }, moves: ["play Example"], expect: { you: { hand: 1 } } },
+        { name: "One", start: { you: { coin: 1, hand: ["Example"], table: ["Scout"] } }, moves: ["play Example"], expect: { you: { hand: 0 } } },
+        {
+          name: "Counted when it happens, not when it is played",
+          start: { you: { coin: 1, hand: ["Example"], table: ["Scout", "Boulder"] }, opponent: { coin: 1, hand: ["Blast"] } },
+          moves: ["play Example", "play Blast > P1 Scout"], expect: { you: { hand: 0, table: ["Boulder"] } },
+        },
+      ],
+    }],
+    say: (node, t) => `if ${t.condition(node.if)}, ${t.inner(node.then)}${node.else ? `. Otherwise, ${t.inner(node.else)}` : ""}`,
+    sentence: () => true,
+    compile: (node, c) => ({ if: c.condition(node.if), then: c.effects(node.then), else: c.effects(node.else ?? []) }),
+    run: (r) => {
+      const { node, f, s, b } = r;
+      r.next(holds(node.if, f, s, b) ? node.then : node.else);
+      r.done(f.it, false);
+    },
+  },
+  {
+    group: "effect", word: "cancel", deals: { field: "cancel", on: "stack", gone: "cancelled" },
+    text: "Put a card that is being played into its owner's discard pile before it happens. The ability of a card can't be cancelled", value: (w) => w.schema.pick,
+    fields: count,
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ cancel: { target: { zone: "stack", type: "order" } } }] },
+      reads: "Cancel target order being played.",
+      cards: { Healer: { type: "figure", cost: { coin: 1 }, power: 1, health: 1, abilities: [{ pay: { tap: "this" }, do: [{ gainLife: 1 }] }] } },
+      scenarios: [
+        {
+          name: "It never happens", start: { you: { coin: 1, hand: ["Shelter"] }, opponent: { coin: 1, hand: ["Example"] } },
+          moves: ["play Shelter", "play Example > P1 Shelter"], expect: { you: { life: 20, discard: ["Shelter"] }, opponent: { discard: ["Example"] } },
+        },
+        {
+          name: "Not a figure", start: { you: { coin: 1, hand: ["Scout"] }, opponent: { coin: 1, hand: ["Example"] } },
+          moves: ["play Scout"], legal: ["end turn"], expect: { you: { table: ["Scout"] }, opponent: { hand: ["Example"] } },
+        },
+        {
+          name: "Nor an ability", start: { you: { table: ["Healer"] }, opponent: { coin: 1, hand: ["Example"] } },
+          moves: ["use Healer"], legal: ["end turn"], expect: { you: { life: 21 }, opponent: { hand: ["Example"] } },
+        },
+      ],
+    }],
+    say: (node, t) => `${t.does("cancel")} ${t.pick(node.cancel, node.count)}`,
+    compile: (node, c) => ({ cancel: c.pick(node.cancel, { count: node.count }) }),
+    run: (r) => {
+      const cards = r.at("cancel").filter((ref) => ref >= 0 && zoneOf(r.s, ref) === "stack");
+      r.done(cards, cards.length > 0, r.move(cards, "discard"));
+    },
+  },
+  {
+    group: "effect", word: "copy", deals: "stack",
+    text: "Make a second one of this card while it happens. The copy happens next, unless somebody answers. It is yours, costs nothing and is gone afterwards: it never goes to a hand, a pile or the table",
+    value: () => z.literal("this"),
+    fields: () => ({ newTargets: z.boolean().optional().describe("true: you choose new targets for the copy; if left out, it has the same") }),
+    examples: [{
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 1,
+        do: [{ damage: 1, to: { target: "any" } }, { may: [{ pay: { coin: 1 } }], then: [{ copy: "this", newTargets: true }] }],
+      },
+      reads: "Deal 1 damage to any target. You may pay 1. If you do, copy this and choose new targets.",
+      cards: { Stop: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ cancel: { target: { zone: "stack" } } }] } },
+      scenarios: [
+        {
+          name: "The copy asks again, and is no card afterwards", start: { you: { coin: 3, hand: ["Example"] }, opponent: { table: ["Scout"] } },
+          moves: ["play Example > P2", "yes", "choose P2 Scout", "yes", "choose P2"],
+          expect: { you: { coin: 0, hand: 0, table: 0, discard: ["Example"] }, opponent: { life: 18, table: 0 } },
+        },
+        {
+          name: "It can be cancelled", start: { you: { coin: 2, hand: ["Example"] }, opponent: { coin: 1, hand: ["Stop"] } },
+          moves: ["play Example > P2", "yes", "choose P2", "play Stop > P1 Example #2"], expect: { you: { discard: ["Example"] }, opponent: { life: 19, discard: ["Stop"] } },
+        },
+      ],
+    }],
+    say: (node, t) => `${t.does("copy")} this${node.newTargets ? " and choose new targets" : ""}`,
+    run: (r) => {
+      const { b, s, f } = r, { def, paid } = s.cards[f.self]!, ref = newCard(s, f.you, def, EVERYONE), { script } = b.cards[def];
+      change(s, ref, { copy: true, paid });
+      r.stack({ script, f: { ...frame(f.you, ref), targets: r.node.newTargets ? [] : f.targets }, card: true });
+      r.done([ref]);
+    },
   },
 ];
 
@@ -366,3 +571,7 @@ function turn(r: Run, field: string, ready: boolean): void {
   for (const ref of others) change(r.s, ref, { ready });
   r.done(cards, others.length > 0);
 }
+
+/** Whether one of the cards that these picks mean isn't so already. Those that are chosen later are looked for then. */
+const canTurn = (b: Battle, s: BState, f: Frame, picks: PickDef[], ready: boolean): boolean =>
+  picks.some((pick) => pick.got !== undefined) || refsOf(picks, f, s, b).some((ref) => ref >= 0 && isInPlay(s, ref) && s.cards[ref]!.ready !== ready);

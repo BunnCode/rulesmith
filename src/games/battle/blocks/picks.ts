@@ -2,13 +2,19 @@ import { z } from "zod";
 import { playerRef, type Frame, type Player, type Ref } from "../state.js";
 import { amountOf, found } from "../values.js";
 import { inPlay } from "../zones.js";
-import type { Block } from "./block.js";
+import type { Block, Teller } from "./block.js";
 import type { Example } from "./example.js";
-import { article, topCards } from "./words.js";
+import { article, numeral } from "./words.js";
 
-const alone = (word: string, text: string, refs: (f: Frame) => Ref[], example: Example, english = word): Block => ({
-  group: "pick", word, alone: true, text, examples: [example], value: () => z.literal(word), say: () => english, refs: (_, f) => refs(f),
+const alone = (word: string, text: string, refs: (f: Frame) => Ref[], example: Example, english = (_: Teller) => word): Block => ({
+  group: "pick", word, alone: true, text, examples: [example], value: () => z.literal(word), say: (_, t) => english(t), refs: (_, f) => refs(f),
 });
+
+/** "the top card of your deck", "the top 2 cards of your deck". */
+export function topCards(n: any, t: Teller): string {
+  const each = t.each(n);
+  return `the top ${n.if ? "cards" : typeof n !== "number" || n === 1 ? "card" : `${numeral(n)} cards`} of ${t.voice.your} deck${each.startsWith(": ") ? ` (${each.slice(2)})` : each}`;
+}
 
 export const picks: Block[] = [
   {
@@ -58,7 +64,7 @@ export const picks: Block[] = [
     }],
     say: (node, t) => {
       const cards = t.filter(node.each, true);
-      return /^(your|the opponent's) /.test(cards) ? cards : `all ${cards}`;
+      return node.each.of ? cards : `all ${cards}`;
     },
     compile: (node, c) => ({ each: c.filter(node.each) }),
     refs: ({ each }, f, s, b) => found(b, s, each, f),
@@ -123,7 +129,7 @@ export const picks: Block[] = [
         },
       ],
     }],
-    say: (node, t) => topCards(node.top, t.each(node.top)),
+    say: (node, t) => topCards(node.top, t),
     compile: (node, c) => ({ top: c.amount(node.top) }),
     refs: ({ top }, f, s, b) => s.sides[f.you].top.slice(0, amountOf(top, f, s, b)),
   },
@@ -153,7 +159,7 @@ export const picks: Block[] = [
       name: "Cards for life", start: { you: { coin: 1, hand: ["Example"] } },
       moves: ["play Example"], expect: { you: { hand: 2, life: 18 }, opponent: { life: 20 } },
     }],
-  }),
+  }, (t) => t.voice.them),
   alone("opponent", "The other player", (f) => [playerRef(1 - f.you as Player)], {
     card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ damage: 2, to: "opponent" }] },
     reads: "Deal 2 damage to the opponent.",
@@ -161,5 +167,5 @@ export const picks: Block[] = [
       name: "Without choosing", start: { you: { coin: 1, hand: ["Example"] } },
       moves: ["play Example"], expect: { you: { life: 20 }, opponent: { life: 18 } },
     }],
-  }, "the opponent"),
+  }, (t) => t.voice.opponent),
 ];

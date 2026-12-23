@@ -17,6 +17,14 @@ const optionsFor = (b: Battle, s: BState, { how, pick }: AskDef, f: Frame): Ref[
 export const canAnswer = (b: Battle, s: BState, ask: number, f: Frame): boolean =>
   optionsFor(b, s, b.asks[ask], f).length >= amountOf(b.asks[ask].count.n, f, s, b);
 
+/** Whether there are cards for all of what a player may do. */
+export function enoughFor(b: Battle, s: BState, ask: number, f: Frame): boolean {
+  const { how, count } = b.asks[ask];
+  if (how === "find") return deckSize(s.sides[f.you]) > 0;
+  const there = optionsFor(b, s, b.asks[ask], f).length, wanted = amountOf(count.n, f, s, b);
+  return there > 0 && (count.how === "exactly" ? wanted > 0 && there >= wanted : count.how === "downTo" ? there > wanted : count.how === "all" || wanted > 0);
+}
+
 /** Puts what has to be settled before the queue's head, for its frame number `to`. */
 export function ask(b: Battle, s: BState, place: number, f: Frame, to: number): void {
   const def = b.asks[place], { how, n } = def.count, wanted = amountOf(n, f, s, b);
@@ -122,7 +130,7 @@ export const isOpenChoice = (b: Battle, s: BState, head: Step): boolean =>
   head.t === "find" || (head.t === "choose" && choosable(b, s, head).length > 0) || (head.t === "look" && lookable(b, s).length > 0);
 
 /** Whether the player may stop here. */
-export const mayStop = (head: Step): boolean => (head.t === "choose" ? head.chosen.length >= head.least : head.t === "look" && head.placed === undefined);
+export const mayStop = (head: Step): boolean => (head.t === "choose" ? head.chosen.length >= head.least && !(head.offered && !head.chosen.length) : head.t === "look" && head.placed === undefined);
 
 /** p looks at the top cards of their deck. */
 export function queueLook(s: BState, p: Player, n: number): number {

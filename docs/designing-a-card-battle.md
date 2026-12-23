@@ -211,18 +211,32 @@ A cost can be more than energy. Here the player also gives up one of their fight
 
 > Kindling Bargain. Trick, cost 1 and sacrifice a fighter, defence 1. Draw 3 cards, then discard a card.
 
+What stands in `may` can be refused. The player isn't asked at all if they can't do it, here without a card in hand:
+
+```json
+"Fuel the Fire": {
+  "type": "trick", "cost": { "energy": 1 }, "defence": 2,
+  "do": [{ "may": [{ "discard": 1 }], "then": [{ "draw": 2 }], "else": [{ "gainLife": 1 }] }]
+},
+```
+
+> Fuel the Fire. Trick, cost 1, defence 2. You may discard a card. If you do, draw 2 cards. If you don't, gain 1 life.
+
 ### The words you will need first
 
 | You want to say | Words |
 |---|---|
 | when something happens | `"when":` and `"enters"`, `"dies"`, `"leaves"` (the table, wherever it goes), `"attacks"`, `"hits"` (its attack does damage) or `"emptyDraw"` |
-| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone), `look` (at the top of your deck) |
+| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone), `look` (at the top of your deck), `cancel` (a card that is being played), `copy` (this card, while it happens) |
+| you may do something | `"may": [ … ]`, and beside it `"then": [ … ]` for what follows if you do, `"else": [ … ]` if you don't. `{ "pay": … }` as the first effect in `may` asks for a cost |
+| only if something is true | `"if":` a condition, `"then": [ … ]`, `"else": [ … ]`, as an effect; or an `"if"` beside `"when"` |
 | pay something to do something | `"pay":` a cost, `"do":`. A cost is energy, `"tap": "this"`, `"discard": 1`, `"sacrifice": "this"` or a card that you choose |
 | as long as something is true | `"while":` a condition, `"give":` a change |
 | as long as the card is in play | `"always": true, "give":` a change, `"to":` which cards |
 | only until the turn ends | `"until": "endOfTurn"`, beside a `give` that stands in a `do` |
+| how this card is played | `"always": true` or `"while":` with `"give": { "cost": { "energy": -1 } }` (it costs 1 less) or `"give": { "timing": "anytime" }`. After a `move` to another zone, `"give": { "can": "be played" }, "to": "it"` lets you play the card from there |
 
-A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `{ "count": …, "atLeast": 3 }`, a number of cards, as in Pack Howler; or `{ "happened": … }`, something that happened this turn. A **change** is a `{ }` with numbers to add, `keywords`, or both. Two cards of the example:
+A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `{ "count": …, "atLeast": 3 }`, a number of cards, as in Pack Howler; or `{ "happened": … }`, something that happened this turn. `{ "not": … }` turns one around, and `{ "allOf": [ … ] }` asks for several. A **change** is a `{ }` with numbers to add, `keywords`, or both. Two cards of the example:
 
 - Torch Bearer: `"always": true, "give": { "power": 1 }, "to": { "each": { "of": "you", "type": "fighter", "other": true } }` is read as "Your other fighters get +1 power."
 - Flare Up: `"give": { "power": 2, "keywords": ["swift"] }, "to": { "target": { "of": "you", "type": "fighter" } }, "until": "endOfTurn"` is read as "Target fighter you have gets +2 power and swift until end of turn."
@@ -250,7 +264,7 @@ A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `
 | `"power": 3`, `"health": { "atMost": 2 }`, `"damage": { "atLeast": 1 }` | its numbers: exactly 3, 2 or less, 1 or more. `"cost"` is what it costs in all |
 | `"not": { … }`, `"anyOf": [{ … }, { … }]` | not a card like this; like at least one of these |
 
-**How much** is a whole number. In a filter it can also be the name of another number of the same card: `"damage": { "atLeast": "health" }` means that its damage has reached its health. And it can be a number of cards: `{ "gainLife": { "count": { "of": "you", "type": "fighter" } } }` is 1 life for each fighter you have.
+**How much** is a whole number. In a filter it can also be the name of another number of the same card: `"damage": { "atLeast": "health" }` means that its damage has reached its health. And it can be a number of cards: `{ "gainLife": { "count": { "of": "you", "type": "fighter" } } }` is 1 life for each fighter you have. `{ "if": …, "then": 4, "else": 2 }` is one of two numbers.
 
 Two things to know about changes. A card's number never goes below 0. And changes that depend on a card's numbers or keywords ("fighters with power 5 or more get…") come after all other changes and don't see each other's numbers, so two of them can't set each other off.
 
@@ -277,6 +291,28 @@ A keyword is one ability, written as on a card. `limit` makes it work only the f
 ```
 
 > Paper Lantern. Fighter, cost 1, 1/1. Parting (when this dies, draw a card).
+
+A keyword can take something, which is then different on each card: `"takes": "number"`, `"cost"`, `"effects"` or `"player"`. In its definition, `"$number"` (or `"$cost"` and so on) stands for it. This one is an extra cost that the player may pay as they play the card; `"paid"` asks whether they did:
+
+```json
+"keywords": {
+  "swift": { "when": "attacks", "limit": "firstEachTurn", "do": [{ "ready": "this" }] },
+  "parting": { "when": "dies", "do": [{ "draw": 1 }] },
+  "stoked": { "takes": "cost", "alsoPay": "$cost", "optional": true }
+},
+```
+
+```json
+"Bonfire Caller": {
+  "type": "fighter", "cost": { "energy": 2 }, "power": 2, "health": 2,
+  "keywords": [{ "stoked": { "energy": 2 } }],
+  "abilities": [{ "when": "enters", "if": { "paid": "stoked" }, "do": [{ "create": "Ember", "count": 2 }] }]
+},
+```
+
+> Bonfire Caller. Fighter, cost 2, 2/2. Stoked 2 (you may also pay 2). When this enters, if stoked was paid, create 2 Embers.
+
+In play that is two moves: `play Bonfire Caller` and `play Bonfire Caller [stoked]`. In the same way, `verbs` in `rules.json` gives a name to effects that several cards share: with `"verbs": { "foresee": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] } }`, cards can say `{ "foresee": 2 }`.
 
 ## 6. Put your card in a deck
 

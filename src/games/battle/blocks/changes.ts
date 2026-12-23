@@ -1,16 +1,19 @@
 import { z } from "zod";
 import type { Block, Teller } from "./block.js";
-import { joined, numeral } from "./words.js";
+import { joined, numeral, said } from "./words.js";
 
 /** Whether a sentence speaks of several cards. `count`: how many the player chooses. */
 export const isMany = (pick: any, count: any = 1): boolean => (Array.isArray(pick)
   ? pick.length > 1 || isMany(pick[0], count)
   : typeof pick === "object" && (Object.hasOwn(pick, "each") || (Object.hasOwn(pick, "choose") && count !== 1)));
 
-/** Who is changed, and how: "your other fighters get +1 power". Left out, `to` is this card. */
-export function gets(node: { give: object; to?: any; count?: any }, t: Teller): string {
-  const to = node.to ?? "this";
-  return `${t.pick(to, node.count)} ${isMany(to, node.count) ? "get" : "gets"} ${t.changes(node.give) || "nothing"}`;
+/** Who is changed, and how: "your other fighters get +1 power", "this costs 2 less". Left out, `to` is this card. */
+export function gets(node: { give: any; to?: any; count?: any }, t: Teller): string {
+  const { can, cost, timing, ...others } = node.give, to = node.to ?? "this", cards = t.pick(to, node.count), s = isMany(to, node.count) ? "" : "s";
+  if (can) return `${t.voice.you} can ${t.changes({ can })} ${cards}`;
+  const got = t.changes(others) || (cost || timing ? "" : "nothing");
+  if (t.may) return `give ${cards} ${got}`;
+  return `${cards} ${joined([got && `get${s} ${got}`, cost && `cost${s} ${t.changes({ cost })}`, timing && `can be played ${t.changes({ timing })}`].filter(Boolean))}`;
 }
 
 export const changes: Block[] = [
@@ -48,5 +51,74 @@ export const changes: Block[] = [
       }],
     }],
     say: (node) => joined(node.keywords),
+  },
+  {
+    group: "change", word: "can", text: "You can do this with it, though the rules don't allow it: play a card of yours from where it is, for its cost and when you could play it from your hand. Only an effect gives this",
+    value: () => z.enum(["be played"]),
+    examples: [{
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 1,
+        do: [{ move: { top: 1, of: "deck" }, to: "exile" }, { give: { can: "be played" }, to: "it", until: "endOfTurn" }],
+      },
+      reads: "Put the top card of your deck into exile. You can play it until end of turn.",
+      scenarios: [
+        {
+          name: "For its cost", start: { you: { coin: 2, hand: ["Example"], deck: ["Scout", "Scout", "Scout"] } },
+          moves: ["play Example", "play Scout [from exile]"], expect: { you: { coin: 0, exile: 0, table: ["Scout"] } },
+        },
+        { name: "Without a coin left", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout"] } }, moves: ["play Example"], notLegal: ["play Scout [from exile]"], expect: { you: { exile: ["Scout"] } } },
+        {
+          name: "Not in your next turn", start: { you: { coin: 2, hand: ["Example"], deck: ["Scout", "Scout", "Scout"] } },
+          moves: ["play Example", "end turn", "end turn"], legal: ["play Scout"], notLegal: ["play Scout [from exile]"], expect: { you: { exile: ["Scout"] } },
+        },
+      ],
+    }],
+    say: () => "play",
+  },
+  {
+    group: "change", word: "cost", text: "It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from",
+    value: (w) => w.schema.costChange,
+    examples: [{
+      card: {
+        type: "figure", cost: { coin: 3 }, power: 2, health: 2,
+        abilities: [{ while: { count: { of: "you", type: "figure" }, atLeast: 2 }, give: { cost: { coin: -2 } } }],
+      },
+      reads: "While you have 2 or more figures, this costs 2 less.",
+      scenarios: [
+        { name: "Two figures", start: { you: { coin: 2, hand: ["Example"], table: ["Scout", "Boulder"] } }, moves: ["play Example"], expect: { you: { coin: 1 } } },
+        { name: "One", start: { you: { coin: 2, hand: ["Example"], table: ["Scout"] } }, moves: [], notLegal: ["play Example"] },
+      ],
+    }, {
+      card: { type: "figure", cost: { coin: 1, gem: 1 }, power: 2, health: 2, abilities: [{ while: { you: { life: { atMost: 5 } } }, give: { cost: { coin: -2 } } }] },
+      reads: "While you have 5 or less life, this costs 2 coin less.",
+      rules: { resources: { kinds: ["coin", "gem"] } }, soThat: "there is a second resource",
+      scenarios: [
+        { name: "Never below 0", start: { you: { life: 5, coin: 2, gem: 1, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { coin: 2, gem: 0 } } },
+        { name: "The other resource is still needed", start: { you: { life: 5, coin: 2, hand: ["Example"] } }, moves: [], notLegal: ["play Example"] },
+      ],
+    }],
+    say: (node, t) => joined(said(node.cost).map((kind) => {
+      const n = node.cost[kind];
+      return `${Math.abs(n)}${t.rules.resources.kinds.length > 1 ? ` ${kind}` : ""} ${n < 0 ? "less" : "more"}`;
+    })) || "the same",
+  },
+  {
+    group: "change", word: "timing", text: "When it can be played, instead of what its type says. Only a card's own ability gives this, to the card itself: it works where the card can be played from",
+    value: () => z.enum(["anytime"]),
+    examples: [{
+      card: { type: "figure", cost: { coin: 1 }, power: 1, health: 3, abilities: [{ always: true, give: { timing: "anytime" } }] },
+      reads: "This can be played at any time.",
+      scenarios: [
+        {
+          name: "As an answer to an attack", start: { turn: 2, you: { coin: 1, hand: ["Example", "Scout"] }, opponent: { table: ["Scout"] } },
+          moves: ["attack with Scout"], legal: ["play Example", "pass"], notLegal: ["play Scout"],
+        },
+        {
+          name: "It comes into play before the attack goes on", start: { turn: 2, you: { coin: 1, hand: ["Example"] }, opponent: { table: ["Scout"] } },
+          moves: ["attack with Scout", "play Example"], expect: { you: { life: 18, table: ["Example"] } },
+        },
+      ],
+    }],
+    say: () => "at any time",
   },
 ];

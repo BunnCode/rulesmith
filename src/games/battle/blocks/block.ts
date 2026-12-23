@@ -1,7 +1,7 @@
 import type { z } from "zod";
-import type { Amount, AskDef, Battle, Filter, PickDef, Test } from "../compile.js";
+import type { Amount, AskDef, Battle, Compiled, Cost, Filter, PickDef, Test } from "../compile.js";
 import type { BattleRules, Words } from "../format.js";
-import type { BState, Frame, Ref } from "../state.js";
+import type { BState, Frame, Ref, StackItem } from "../state.js";
 import { abilities } from "./abilities.js";
 import { changes } from "./changes.js";
 import { conditions } from "./conditions.js";
@@ -36,8 +36,11 @@ export interface Block {
   /**
    * The block in English, without capital and full stop. `node` is the object the word stands in (the
    * word itself if it stands alone); costs and changes get an object with their own key only.
+   * Conditions also get whether it is `not` so.
    */
-  say(node: any, t: Teller): string;
+  say(node: any, t: Teller, not?: boolean): string;
+  /** Effects: the text is a sentence of its own, not one of several things joined by ", then". */
+  sentence?(node: any): boolean;
   /** A pick that the player makes beforehand: as the card is played, the ability used or the trigger lined up. */
   chosen?: true;
   /** A pick that is settled just before its effect: the player chooses then, or chance finds the cards. */
@@ -51,12 +54,16 @@ export interface Block {
   run?(r: Run): void;
   /**
    * Effects: what `run` deals with, so that the check knows what "it" is next. The `field` with its picks (`players`:
-   * they can be players, too; `anywhere`: they needn't be in play; `gone`: what became of those cards, which aren't in
-   * play afterwards); its player; a new card; cards of a hand that are in the discard pile then; or no card at all.
+   * they can be players, too; `anywhere`: they needn't be in play; `on`: they must be on the stack; `gone`: what became of
+   * those cards, which aren't in play afterwards); its player; a new card; a copy on the `stack`; cards of a `hand` that are
+   * in the discard pile then; no card at all; the `same` as the effect before; or what the effects `inside` it do.
    */
-  deals?: { field: string; players?: true; anywhere?: true; gone?: "destroyed" | "moved" } | "you" | "new" | "hand" | "nothing";
+  deals?: { field: string; players?: true; anywhere?: true; on?: "stack"; gone?: "destroyed" | "moved" | "cancelled" }
+    | "you" | "new" | "stack" | "hand" | "nothing" | "same" | "inside";
   /** Effects: what a rule does for several cards happens for all of them at the same moment, not for one after another. */
   together?: true;
+  /** Effects: whether the player can do it now, if that takes more than something that it can deal with (for a `may`). */
+  can?(node: any, f: Frame, s: BState, b: Battle): boolean;
   /** Conditions: whether it is true. */
   holds?(node: any, f: Frame, s: BState, b: Battle): boolean;
   /** Picks: every card or player it could mean. */
@@ -74,6 +81,11 @@ export interface Compiler {
   amount(a: any): Amount;
   /** Numbers and how they are compared. */
   tests(numbers: any): Test[];
+  condition(node: any): Compiled;
+  /** Effects inside this one: their places in `Battle.effects`. */
+  effects(list: any[]): number[];
+  /** A cost that is paid as the effect happens. */
+  cost(written: any): Cost;
   /** The place of a card in `Battle.cards`. */
   card(name: string): number;
   /** What is different about a card, by its place in `Battle.changes`. */
@@ -100,7 +112,9 @@ export interface Run {
    */
   move(cards: Ref[], to: string, dies?: boolean): (Ref | null)[];
   /** Do these (places in `Battle.effects`) right after this effect. */
-  next(effects: number[], f?: Partial<Frame>): void;
+  next(effects: number[]): void;
+  /** Puts this on the stack; its player is asked for the targets that it doesn't have yet. */
+  stack(item: StackItem): void;
   /**
    * What the effect dealt with, which becomes `it`, and whether it happened: if left out, whether that is anything.
    * `now`: those cards as they are where they went.
@@ -108,13 +122,32 @@ export interface Run {
   done(it: Ref[] | number, happened?: boolean, now?: (Ref | null)[]): void;
 }
 
+/** What sentences call the player whose card it is, or who is asked, and the other one. */
+export interface Voice { you: string; /** After a verb or "to". */ them: string; your: string; yours: string; opponent: string }
+
+/** How effects are said. */
+export interface Telling {
+  /** "This" has just been said, so the first effect calls this card "it". */
+  afterThis?: boolean;
+  /** Another player does them from here on. */
+  voice?: Voice;
+  /** "You may" has just been said. */
+  may?: boolean;
+}
+
 /** How blocks say their parts. */
 export interface Teller {
   rules: BattleRules;
-  /** Effects in order. `afterThis`: "this" has just been said, so the first effect calls this card "it". */
-  effects(list: any[], afterThis?: boolean): string;
+  voice: Voice;
+  /** "You may" stands before it. */
+  may: boolean;
+  /** Effects in order. */
+  effects(list: any[], how?: Telling): string;
+  /** Those within another effect: in brackets if they are several sentences, so that it is clear where they end. */
+  inner(list: any[], how?: Telling): string;
   ability(a: any): string;
-  condition(c: any): string;
+  /** `not`: that it isn't true. */
+  condition(c: any, not?: boolean): string;
   /** `count`: how many of those that the player chooses. */
   pick(p: any, count?: any): string;
   /** "target figure you have"; `many`: "your figures", or after a number ("some") "figures you have". */
@@ -123,11 +156,11 @@ export interface Teller {
   changes(c: any): string;
   /** A number; with a `noun`, that many of it: "a card", "2 cards". What is counted for it is said by `each`. */
   amount(a: any, noun?: string): string;
-  /** " for each fighter you have", if that is the amount; else "". */
+  /** " for each fighter you have" or ": 4 if you have 5 or less life, otherwise 2", if that is the amount; else "". */
   each(a: any): string;
   /** A zone after a preposition: "exile", "discard pile". */
   zone(name: string): string;
-  /** A verb with its subject: "draw", or "the opponent draws" inside `as: opponent`. */
+  /** A verb with its subject: "draw", or "they draw" if another player does it. */
   does(verb: string): string;
 }
 

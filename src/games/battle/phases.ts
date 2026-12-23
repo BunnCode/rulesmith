@@ -15,8 +15,11 @@ export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseTex
   const types = Object.entries(rules.types), many = (list: typeof types) => list.map(([name]) => `${name}s`);
   const played = many(types.filter(([name]) => b.cards.some((c) => c.type === name && !c.token)));
   const defending = many(types.filter(([, type]) => type.stats?.includes(b.combat.defence)));
-  const abilities = [...b.keywords, ...b.cards.flatMap((c) => c.abilities)].some((a) => a.uses.length > 0);
-  const answers = b.responses ? [...many(types.filter(([, type]) => type.play === "anytime")), ...(abilities ? ["abilities"] : [])] : [];
+  const uses = [...b.keywords, ...b.cards.flatMap((c) => c.abilities)].flatMap((a) => a.uses), abilities = uses.length > 0;
+  const answers = !b.responses ? [] : [
+    ...many(types.filter(([, type]) => type.play === "anytime")), ...(b.cards.some((c) => !c.anytime && c.playing.some((p) => p.anytime)) ? ["cards that say so"] : []),
+    ...(uses.some((use) => !use.main) ? ["abilities"] : []),
+  ];
 
   /** "attack P2 or P2's fighters with ready fighters that didn't come into play this turn". */
   function attacks(other: string): string {

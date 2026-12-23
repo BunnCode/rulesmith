@@ -2,6 +2,7 @@ import { results } from "../../core/game.js";
 import type { Battle } from "./compile.js";
 import { mayStop } from "./choices.js";
 import { applyMove } from "./engine.js";
+import { mayRefuse } from "./offers.js";
 import type { BMove, BState, Player, Ref } from "./state.js";
 import { num } from "./values.js";
 import { inPlayOf } from "./zones.js";
@@ -37,6 +38,7 @@ function finish(b: Battle, s: BState): BState {
 /** The move that lets what is under way go on, if there is one. */
 function goOn(s: BState): BMove | undefined {
   if (s.outcome) return undefined;
+  if (s.queue.length && mayRefuse(s.queue[0])) return { k: "no" };
   if (s.queue.length) return s.queue[0].t === "defend" || mayStop(s.queue[0]) ? { k: "done" } : undefined;
   return s.stack.length || s.attack ? { k: "pass" } : undefined;
 }

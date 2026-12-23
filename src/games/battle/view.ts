@@ -5,7 +5,7 @@ import { cardText, costText, effectsText, numbersText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import { actorOf, refText } from "./moves.js";
 import { phasesOf } from "./phases.js";
-import { deckSize, playerOf, playerRef, UNKNOWN, type BMove, type BState, type Player, type Ref, type StackItem, type Step } from "./state.js";
+import { deckSize, playerOf, playerRef, UNKNOWN, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step } from "./state.js";
 import { BUILT_IN, zoneOf } from "./zones.js";
 
 /**
@@ -32,8 +32,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   function printedFace(def: number): Pick<CardFace, "cost" | "text"> {
     const { name } = b.cards[def], { cost } = rules.cards[name], text = cardText(rules, name);
     return {
-      // A game with one kind shows just its number, unless something else is paid, too.
-      ...(cost && { cost: kinds.length === 1 && Object.keys(cost).every((k) => k === kinds[0] || k === "note") ? String(cost[kinds[0]] ?? 0) : costText(rules, cost) }),
+      ...(cost && { cost: costText(rules, cost) || "0" }),
       ...(text && { text }),
     };
   }
@@ -85,9 +84,9 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   function cardFace(s: BState, ref: Ref): CardFace {
     const { def, owner } = s.cards[ref]!, { name, numbers } = b.cards[def];
     const now = Object.fromEntries([...numbers.keys()].map((n) => [n, num(b, s, ref, n)]));
-    const stats = numbersText(rules, { ...rules.cards[name], ...now }), chosen = chosenNow(s).includes(ref);
+    const stats = numbersText(rules, { ...rules.cards[name], ...now }), tags = [...(chosenNow(s).includes(ref) ? ["chosen"] : []), ...s.cards[ref]!.paid, ...(s.cards[ref]!.given.some(({ change }) => b.changes[change].playable) ? ["can be played"] : [])];
     // The name as moves write it, with "#2" for the second card of a name in play.
-    return { name: refText(b, s, ref, owner), ...(printed[def] ??= printedFace(def)), ...(stats && { stats }), ...(chosen && { tags: ["chosen"] }) };
+    return { name: refText(b, s, ref, owner), ...(printed[def] ??= printedFace(def)), ...(stats && { stats }), ...(tags.length && { tags }) };
   }
 
   /** A card in play: what has happened to it. */
@@ -105,8 +104,8 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   }
 
   function stackFace(s: BState, { f, card }: StackItem): CardFace {
-    const you = `P${f.you + 1}`;
-    const tags = [you, ...(card ? [] : ["ability"]), ...f.targets.flat().map((ref) => `> ${refText(b, s, ref, f.you)}`)];
+    const you = `P${f.you + 1}`, { copy = false, paid = [] } = (card && s.cards[f.self]) || {};
+    const tags = [you, ...(card ? [] : ["ability"]), ...(copy ? ["copy"] : []), ...paid, ...f.targets.flat().map((ref) => `> ${refText(b, s, ref, f.you)}`)];
     // A rule of the game stands on no card.
     return { ...(f.self < 0 ? { name: you } : cardFace(s, f.self)), tags };
   }
@@ -137,21 +136,26 @@ export function viewsOf(b: Battle, rules: BattleRules) {
       if (viewer !== undefined && viewer !== head.p) return [`P${head.p + 1} looks at the top of their deck.`];
       return [head.placed === undefined ? "Choose the cards that go to the bottom of your deck, from left to right." : "Choose the card that is next on top of your deck."];
     }
-    if (head?.t === "choose") return [chosenFor(s, head, viewer)];
+    if (head?.t === "choose") return chosenFor(s, head, viewer);
+    if (head?.t === "offer") return [`${viewer === head.f.you ? "Choose" : `P${head.f.you + 1} chooses`} yes or no for ${sourceOf(s, head.f, viewer)}: ${effectsText(rules, [head.offer.written])}.`];
     if (head?.t !== "target") return [];
     const { script, f } = head.item, { targets, written } = b.scripts[script];
     const which = targets.length > 1 ? `target ${f.targets.length + 1} of ${targets.length}` : "a target";
-    const source = f.self < 0 ? "a rule of the game" : refText(b, s, f.self, (viewer ?? f.you) as Player);
+    const source = sourceOf(s, f, viewer, "a rule of the game");
     return [`${viewer === f.you ? "Choose" : `P${f.you + 1} chooses`} ${which} for ${source}: ${effectsText(rules, written)}.`];
   }
 
-  /** What the cards are for that are being chosen for an effect or a cost. Everybody sees which ones. */
-  function chosenFor(s: BState, { ask, f, chosen, least, most }: Extract<Step, { t: "choose" }>, viewer?: PlayerId): string {
-    const { how } = b.asks[ask], next = s.queue[1];
-    const source = f.self < 0 ? (next.t === "do" ? "the turn or a rule of the game" : "a rule of the game") : refText(b, s, f.self, (viewer ?? f.you) as Player);
-    const text = next.t === "do" ? effectsText(rules, [b.effects[next.effects[next.at]].written]) : "to pay for it";
+  /** The card with the ability, as the viewer calls it. */
+  const sourceOf = (s: BState, f: Frame, viewer?: PlayerId, none = "the turn or a rule of the game"): string =>
+    (f.self < 0 ? none : refText(b, s, f.self, (viewer ?? f.you) as Player));
+
+  /** What the cards are for that are being chosen for an effect or a cost. Everybody sees which ones, but not that somebody chooses none. */
+  function chosenFor(s: BState, { ask, f, chosen, least, most, offered }: Extract<Step, { t: "choose" }>, viewer?: PlayerId): string[] {
+    const { how, secret } = b.asks[ask], next = s.queue[1], source = sourceOf(s, f, viewer);
+    if (secret && !chosen.length && (offered || !least) && viewer !== undefined && viewer !== f.you) return [];
+    const text = offered ? effectsText(rules, [offered.offer.written]) : next.t === "do" ? effectsText(rules, [b.effects[next.effects[next.at]].written]) : "to pay for it";
     const many = most > 1 ? ` Card ${chosen.length + 1} of ${least < most ? "up to " : ""}${most}, from left to right.` : "";
-    return `${viewer === f.you ? "Choose" : `P${f.you + 1} chooses`} a card${how === "choose" ? "" : ` to ${how}`} for ${source}: ${text}.${many}`;
+    return [`${viewer === f.you ? "Choose" : `P${f.you + 1} chooses`} a card${how === "choose" ? "" : ` to ${how}`} for ${source}: ${text}.${many}`];
   }
 
   function moveAnchors(s: BState, m: BMove): MoveAnchors {

@@ -1,4 +1,6 @@
+import { isMany } from "./blocks/changes.js";
 import { isCardEvent } from "./blocks/events.js";
+import { filled, SAMPLE, verbUse } from "./defined.js";
 import { misplacedFilters } from "./filters.js";
 import type { Words } from "./format.js";
 import type { Mistake, Path } from "./mistakes.js";
@@ -13,7 +15,7 @@ export const numberOf = (type: string): string => `number of ${type}`;
 /** Everything wrong that no single field can see. `fixed`: the fields of a card beside the numbers of its type. */
 export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: string[]): Mistake[] {
   const r = obj(raw), out: Mistake[] = [];
-  for (const [section, what, all] of [["cards", "card", w.cards], ["decks", "deck", w.decks], ["zones", "zone", w.zones]] as const) {
+  for (const [section, what, all] of [["cards", "card", w.cards], ["decks", "deck", w.decks], ["zones", "zone", w.zones], ["keywords", "keyword", Object.keys(w.keywords)], ["verbs", "verb", Object.keys(w.verbs)]] as const) {
     for (const name of all) {
       const path = [section, name];
       if (name === "") out.push({ path, message: `a ${what}'s name can't be empty` });
@@ -24,6 +26,8 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
         out.push({ path, message: "a card's name can't be P1 or P2, or start with one of them: that is what moves call the players" });
       } else if (what === "card" && / \(\d+\)$/.test(name)) {
         out.push({ path, message: "a card's name can't end with a number in brackets: that is how moves count abilities" });
+      } else if (what === "keyword" && name.startsWith("from ")) {
+        out.push({ path, message: 'a keyword\'s name can\'t start with "from": that is how moves say where a card is' });
       }
     }
   }
@@ -58,16 +62,17 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
     if (n > 1) out.push({ path: ["turn"], message: `${n} phases are called "${name}"; moves and scenarios go by the name, so each needs its own` });
   }
   // A number's name means this card's number. The rules of the game stand on no card.
-  list(r.loses).forEach((condition, i) => {
-    const you = obj(obj(condition).you);
+  const onNoCard = (condition: unknown, path: Path): void => {
+    const { you, not, allOf } = obj(condition);
     for (const what of keysOf(you)) {
       const names = [you[what], ...Object.values(obj(you[what]))].filter((v) => w.numbers.includes(v));
-      for (const name of new Set(names)) {
-        out.push({ path: ["loses", i, "you", what], message: `there is no card here that could have a number "${name}"` });
-      }
+      for (const name of new Set(names)) out.push({ path: [...path, "you", what], message: `there is no card here that could have a number "${name}"` });
     }
-  });
-  out.push(...neverPlayable(r, w), ...misplacedFilters(r));
+    if (not) onNoCard(not, [...path, "not"]);
+    list(allOf).forEach((one, i) => onNoCard(one, [...path, "allOf", i]));
+  };
+  list(r.loses).forEach((condition, i) => onNoCard(condition, ["loses", i]));
+  out.push(...neverPlayable(r, w), ...neverPaid(r, w), ...misplacedFilters(r));
   return out;
 }
 
@@ -89,23 +94,59 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     for (const pick of new Set([node.to].flat())) {
       if (pick === "you" || pick === "opponent") out.push({ path, message: `"${pick}" is a player, and only cards have numbers and keywords` });
     }
-  };
-  /** `asked`: there is a moment at which the player chooses targets. */
-  const effects = (path: Path, node: any, asked: boolean) => list(obj(node).do).forEach((effect, i) => {
-    const at = [...path, "do", i], { type } = obj(obj(r.cards)[obj(effect).create]);
-    if (obj(obj(r.types)[type]).goesTo === "discard") {
-      out.push({ path: at, message: `"${effect.create}" can't come into play: cards of type "${type}" go to the discard pile` });
+    for (const k of new Set(list(obj(node.give).keywords))) {
+      if (!Object.hasOwn(w.keywords, k)) continue;
+      const { takes, alsoPay } = w.keywords[k];
+      if (alsoPay !== undefined) out.push({ path, message: `"${k}" is an extra cost, so it only does something on a card that has it from the start` });
+      else if (takes !== undefined) out.push({ path, message: `"${k}" takes something, so it can't be given to a card` });
     }
-    if (!asked) unasked(at, Object.values(obj(effect)).flat());
-    const { count, ...rest } = obj(effect), chooses = Object.values(rest).flat().some((pick) => Object.hasOwn(obj(pick), "choose"));
-    if (count !== undefined && !chooses && !Object.hasOwn(rest, "create")) {
+  };
+  const circular = new Set(Object.keys(w.verbs).filter((verb) => madeOf(verb, w).has(verb)));
+  for (const verb of circular) out.push({ path: ["verbs", verb], message: `the verb "${verb}" is made of itself, so it would never end` });
+  const endless = (verb: string) => circular.has(verb) || [...madeOf(verb, w)].some((v) => circular.has(v));
+
+  /** Where effects stand. `asked`: there is a moment at which the player chooses targets; `copies`: they are what a card does that is on the stack until they are done. */
+  interface Place { asked: boolean; copies: boolean; /** In a verb's definition: what depends on the place is looked at where the verb is used. */ anywhere?: true; /** Another player does them. */ others?: true }
+
+  /** `may`: this list is what a player may do. `verb`: the effects stand for one that is written here. */
+  const effects = (path: Path, written: unknown, where: Place, may = false, verb = false): void => list(written).forEach((effect, i) => {
+    const at = verb ? path : [...path, i], used = verbUse(w.verbs, effect), node = obj(effect);
+    if (used) {
+      if (Object.hasOwn(node, "do")) effects([...at, "do"], node.do, { ...where, anywhere: true });
+      if (!endless(used.name)) effects(at, used.does, where, may && i === 0, true);
+      return;
+    }
+    const own = (field: string) => (verb ? at : [...at, field]);
+    const { type } = obj(obj(r.cards)[node.create]), { count, may: _, then: __, else: ___, ...rest } = node, picks = Object.values(rest).flat();
+    if (obj(obj(r.types)[type]).goesTo === "discard") out.push({ path: at, message: `"${node.create}" can't come into play: cards of type "${type}" go to the discard pile` });
+    if (!where.asked) unasked(at, [...picks, ...[obj(node.who).controllerOf].flat()]);
+    else if (where.others && picks.some((pick) => Object.hasOwn(obj(pick), "target"))) {
+      out.push({ path: at, message: '"target" is chosen beforehand, by the player whose card this is; "choose" asks the player who may do this' });
+    }
+    if (count !== undefined && !picks.some((pick) => Object.hasOwn(obj(pick), "choose")) && !Object.hasOwn(node, "create")) {
       out.push({ path: at, message: '"count" says how many cards to "choose", and this effect lets nobody choose' });
     }
-    forCards(at, effect);
+    forCards(at, node);
+    const { can, cost, timing, ...others } = obj(node.give);
+    if (can !== undefined && Object.keys({ ...others, cost, timing }).some((k) => k !== "note" && obj(node.give)[k] !== undefined)) out.push({ path: at, message: '"can" stands alone in a "give"; another effect can give the rest' });
+    if (cost !== undefined || timing !== undefined) out.push({ path: at, message: `"${cost === undefined ? "timing" : "cost"}" can't be given by an effect, only by an ability of the card itself, with "while" or "always"` });
+    if (Object.hasOwn(node, "pay") && !where.anywhere && !(may && i === 0)) out.push({ path: at, message: '"pay" stands first in a "may", so that the player can refuse' });
+    if (Object.hasOwn(node, "copy") && !where.anywhere && !where.copies) out.push({ path: at, message: '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile' });
+    if (isMany(obj(node.who).controllerOf ?? "this")) out.push({ path: at, message: '"controllerOf" asks one player, so one card or player stands there' });
+    const asks: Place = node.who === undefined ? where : { ...where, others: true };
+    if (Object.hasOwn(node, "may")) effects(own("may"), node.may, asks, true, verb);
+    effects(own("then"), node.then, Object.hasOwn(node, "may") ? asks : where, false, verb);
+    effects(own("else"), node.else, where, false, verb);
   });
   const ability = (path: Path, node: any) => {
-    effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
-    const { to } = obj(node);                                                      // of "while" and "always"
+    effects([...path, "do"], obj(node).do, { asked: !Object.hasOwn(obj(node), "asSoonAs"), copies: false });
+    const { to, give, pay, from } = obj(node);                                     // "to" and "give": of "while" and "always"
+    const { can, cost, timing } = obj(give), changed = cost !== undefined ? "cost" : timing !== undefined ? "timing" : undefined;
+    if (can !== undefined) out.push({ path, message: '"can" is given by an effect, to a card that isn\'t in play' });
+    if (changed && [to ?? "this"].flat().some((pick) => pick !== "this")) out.push({ path, message: `"${changed}" changes how this card is played, so "to" can't mean others` });
+    if (from === "hand") for (const [word, done] of [["tap", "tapped"], ["sacrifice", "sacrificed"]]) {
+      if (ofCost(pay, word) === "this") out.push({ path, message: `a card in the hand can't be ${done}` });
+    }
     unasked(path, to);
     unsettled(path, to);
     for (const pick of new Set([to].flat())) {
@@ -119,19 +160,22 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   };
   for (const name of w.cards) {
     const card = obj(r.cards[name]), path = ["cards", name];
-    if (obj(card.cost).tap === "this") {
-      out.push({ path: [...path, "cost"], message: "a card is played from the hand, where it can't be tapped" });
+    const keywords = list(card.keywords).map((k) => (typeof k === "string" ? k : keysOf(k)[0]));
+    const extra = list(card.keywords).flatMap((k, i) => {
+      const { takes, alsoPay } = obj(w.keywords[keywords[i]]);
+      return alsoPay === undefined ? [] : [filled(alsoPay, { [takes]: obj(k)[keywords[i]] })];
+    });
+    for (const [cost, at] of [[card.cost, [...path, "cost"]], ...extra.map((one) => [one, path])] as [unknown, Path][]) {
+      if (ofCost(cost, "tap") === "this") out.push({ path: at, message: "a card is played from the hand, where it can't be tapped" });
+      if (ofCost(cost, "sacrifice") === "this") out.push({ path: at, message: 'a card is played from the hand, where it can\'t be sacrificed; "discard" is for cards in the hand' });
     }
-    if (obj(card.cost).sacrifice === "this") {
-      out.push({ path: [...path, "cost"], message: "a card is played from the hand, where it can't be sacrificed; \"discard\" is for cards in the hand" });
-    }
-    const keywords = list(card.keywords);
     for (const k of new Set(keywords.filter((k, i) => keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
-    effects(path, card, true);
+    effects([...path, "do"], card.do, { asked: true, copies: obj(obj(r.types)[card.type]).goesTo === "discard" });
     list(card.abilities).forEach((a, i) => ability([...path, "abilities", i], a));
   }
-  for (const [name, keyword] of Object.entries(w.keywords)) ability(["keywords", name], keyword);
-  list(r.turn).forEach((phase, i) => effects(["turn", i], phase, false));
+  for (const [name, keyword] of Object.entries(w.keywords)) ability(["keywords", name], filled(keyword, SAMPLE));
+  for (const [name, verb] of Object.entries(w.verbs)) effects(["verbs", name, "do"], filled(verb.do, SAMPLE), { asked: true, copies: true, anywhere: true });
+  list(r.turn).forEach((phase, i) => effects(["turn", i, "do"], obj(phase).do, { asked: false, copies: false }));
   list(r.gameRules).forEach((rule, i) => {
     const path = ["gameRules", i], event = [obj(rule).when].flat().find(isCardEvent);
     if (event) out.push({ path, message: `"${event}" happens to a card, and a rule of the game stands on none` });
@@ -141,5 +185,41 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     }
     ability(path, rule);
   });
+  return out;
+}
+
+/** What a cost, or one of its parts, has at this word. */
+const ofCost = (cost: unknown, word: string): unknown => [cost].flat().map((part) => obj(part)[word]).find((v) => v !== undefined);
+
+/** The verbs of the game in the definition of this one, and in theirs. */
+function madeOf(verb: string, w: Words): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else for (const k of keysOf(v)) {
+      if (Object.hasOwn(w.verbs, k) && !out.has(k)) {
+        out.add(k);
+        walk(w.verbs[k].do);
+      }
+      walk(obj(v)[k]);
+    }
+  };
+  walk(w.verbs[verb].do);
+  return out;
+}
+
+/** Conditions that ask whether something was paid that never is. */
+function neverPaid(r: Record<string, any>, w: Words): Mistake[] {
+  const out: Mistake[] = [];
+  const walk = (v: unknown, path: Path, onCard: boolean): void => {
+    if (Array.isArray(v)) return v.forEach((item, i) => walk(item, [...path, i], onCard));
+    const { paid } = obj(v);
+    if (typeof paid === "string" && Object.hasOwn(w.keywords, paid)) {
+      if (w.keywords[paid].alsoPay === undefined) out.push({ path, message: `"${paid}" is no extra cost, so nobody pays it` });
+      else if (!onCard) out.push({ path, message: '"paid" asks about a card that was played, and here is none' });
+    }
+    for (const k of keysOf(v)) walk(obj(v)[k], [...path, k], onCard);
+  };
+  for (const section of ["cards", "keywords", "verbs", "turn", "gameRules", "loses"]) walk(r[section], [section], section === "cards" || section === "keywords" || section === "verbs");
   return out;
 }

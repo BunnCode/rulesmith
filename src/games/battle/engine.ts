@@ -7,13 +7,15 @@ import { estimate } from "./estimate.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
 import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logText, moveText, targetsFor } from "./moves.js";
+import { accept, refuse } from "./offers.js";
 import { pay } from "./pay.js";
 import {
-  change, copy, counted, emptyState, frame, holdsCards, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeTop,
-  type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type Trigger,
+  change, copy, counted, doNext, emptyState, frame, holdsCards, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeOut, takeTop,
+  type BMove, type BState, type Frame, type Given, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
-import { abilitiesOf, amountOf, holds, isOwn, matches, optionsOf, refsOf, searchedBy, usesOf } from "./values.js";
+import { abilitiesOf, amountOf, holds, isOwn, matches, optionsOf, refsOf, searchedBy } from "./values.js";
 import { viewsOf } from "./view.js";
+import { costNow, playedFrom } from "./ways.js";
 import { inPlay, inPlayOf, isInPlay } from "./zones.js";
 
 /**
@@ -65,7 +67,7 @@ export function applyMove(b: Battle, before: BState, m: BMove): BState {
   s.quiet = m.k === "leave" && (s.quiet || b.phases[s.phase].act);
   switch (m.k) {
     case "leave": nextPhase(b, s); break;
-    case "play": play(b, s, m.ref, m.targets); break;
+    case "play": play(b, s, m.ref, m.targets, m.paid); break;
     case "use": use(b, s, m.ref, m.at, m.targets); break;
     case "attack": declareAttack(new Doing(b, s, frame(s.active, m.ref)), m.target); break;
     case "defend": defendWith(s, m.ref); break;
@@ -80,6 +82,8 @@ export function applyMove(b: Battle, before: BState, m: BMove): BState {
       s.steps--;
       s.passes++;
       break;
+    case "yes": accept(s); break;
+    case "no": refuse(b, s); break;
     case "choose":
       if (s.queue[0].t === "target") chooseTarget(b, s, m.ref);
       else choose(s, m.ref);
@@ -136,7 +140,7 @@ export function settle(b: Battle, s: BState, changed = true): void {
 }
 
 const needsSomebody = (b: Battle, s: BState, head: Step): boolean =>
-  head.t === "mulligan" || head.t === "target" || isOpenChoice(b, s, head)
+  head.t === "mulligan" || head.t === "target" || head.t === "offer" || isOpenChoice(b, s, head)
     || (head.t === "defend" && defenceMoves(b, s).length > 0) || (head.t === "draw" && holdsCards(s.sides[head.p]));
 
 /** A second phase for playing cards offers nothing new if nothing has happened since the first. As the turn ends there is no phase. */
@@ -150,11 +154,11 @@ function takeStep(b: Battle, s: BState): boolean {
     const p = takeDraw(s);
     new Doing(b, s, frame(p, playerRef(p))).emit("emptyDraw", playerRef(p));
   } else if (head.t === "pay") {
-    const { item, cost } = head, { asks } = b.costs[cost], { got } = item.f;
+    const { item, cost } = head, { asks } = cost, { got } = item.f;
     if (got.length < asks.length) ask(b, s, asks[got.length], item.f, 0);
     else {
       s.queue.shift();
-      payAndPutOnStack(b, s, item, b.costs[cost]);
+      payAndPutOnStack(b, s, item, cost);
     }
   } else if (head.t === "putAway") {
     s.queue.shift();
@@ -238,9 +242,9 @@ class Doing implements Run {
     // A card's event sets off its own abilities; a player's event those of their cards, and the rules of the game.
     if (who < 0) this.setOff(b.triggers, events, { ...frame(playerOf(who), who), ...about }, 0);
     for (const ref of who < 0 ? inPlayOf(s, playerOf(who)) : [who]) {
-      const { owner, order } = s.cards[ref]!;
+      const { owner, order, paid } = s.cards[ref]!;
       for (const { triggers } of abilitiesOf(b, s, ref)) {
-        if (triggers.length) this.setOff(triggers, events, { ...frame(owner, ref), ...about }, order);
+        if (triggers.length) this.setOff(triggers, events, { ...frame(owner, ref), ...about, paid }, order);
       }
     }
     s.happened = [...s.happened, ...events.map((event) => ({ event, who }))];
@@ -248,15 +252,20 @@ class Doing implements Run {
   }
 
   private setOff(rules: TriggerDef[], now: string[], f: Frame, order: number): void {
-    const { s } = this;
-    for (const { events, firstEachTurn, script } of rules) {
+    const { b, s } = this;
+    for (const { events, firstEachTurn, when, script } of rules) {
       if (!now.some((event) => events.includes(event)) || (firstEachTurn && s.happened.some((h) => events.includes(h.event) && isOwn(h.who, f)))) continue;
+      if (when && !holds(when, f, s, b)) continue;
       s.triggers = [...s.triggers, { script, order, f }];
     }
   }
 
-  next(effects: number[], f: Partial<Frame> = {}): void {
-    this.s.queue.unshift({ t: "do", effects, at: 0, frames: [{ ...this.f, ...f }], turn: 0 });
+  next(effects: number[]): void {
+    doNext(this.s, effects, this.f);
+  }
+
+  stack(item: StackItem): void {
+    askForTarget(this.b, this.s, item);
   }
 
   done(it: Ref[] | number, happened = typeof it === "number" ? it > 0 : it.length > 0, now?: (Ref | null)[]): void {
@@ -290,21 +299,24 @@ class DoingTogether extends Doing {
 // ---------------------------------------------------------------------------------------------
 // Playing cards, using abilities, and the stack
 
-function play(b: Battle, s: BState, inHand: Ref, targets: Ref[]): void {
-  const ref = takeFromHand(s, inHand), { def, owner } = s.cards[ref]!;
-  const f = { ...frame(owner, ref), targets: targets.map((t) => [t]) };
-  payFor(b, s, { script: b.cards[def].script, f, card: true }, b.cards[def].cost);
+function play(b: Battle, s: BState, where: Ref, targets: Ref[], paid: string[] = []): void {
+  const { def, owner } = s.cards[where]!, { ways, script } = b.cards[def];
+  const cost = costNow(b, s, ways.find((way) => way.paid.join() === paid.join())!.cost, frame(owner, where));
+  let ref = where;
+  if (playedFrom(s, owner, where) === undefined) ref = takeFromHand(s, where);
+  else takeOut(s, ref);
+  change(s, ref, { given: [], paid });                                           // being allowed to play it is over
+  payFor(b, s, { script, f: { ...frame(owner, ref), targets: targets.map((t) => [t]) }, card: true }, cost);
 }
 
-function use(b: Battle, s: BState, ref: Ref, at: number, targets: Ref[]): void {
-  const { owner } = s.cards[ref]!, { cost, script } = usesOf(b, s, ref)[at];
-  const f = { ...frame(owner, ref), targets: targets.map((t) => [t]) };
-  payFor(b, s, { script, f, card: false }, cost);
+function use(b: Battle, s: BState, card: Ref, at: number, targets: Ref[]): void {
+  const { cost, script, inHand } = abilitiesOf(b, s, card).flatMap((a) => a.uses)[at], [ref] = inHand ? show(s, [card]) : [card];
+  payFor(b, s, { script, f: { ...frame(s.cards[ref]!.owner, ref), targets: targets.map((t) => [t]) }, card: false }, cost);
 }
 
 /** At once, unless there is something to choose for it. */
 function payFor(b: Battle, s: BState, item: StackItem, cost: Cost): void {
-  if (cost.asks.length) s.queue.push({ t: "pay", item, cost: cost.place });
+  if (cost.asks.length) s.queue.push({ t: "pay", item, cost });
   else payAndPutOnStack(b, s, item, cost);
 }
 
@@ -357,17 +369,18 @@ function asksForAnswer(b: Battle, s: BState): boolean {
   return false;
 }
 
-/** The next on the stack happens, unless it had targets and all of them are gone. */
+/** The next on the stack happens, unless it had targets and all of them are gone, or what it needs isn't true any more. */
 function resolve(b: Battle, s: BState): void {
-  const item = nextUp(b, s), { self } = item.f, { targets } = b.scripts[item.script];
+  const item = nextUp(b, s), { self } = item.f, { targets, when } = b.scripts[item.script];
   const left = targets.map((pick, slot) => {
     const options = optionsOf(pick, item.f, s, b);
     return item.f.targets[slot].filter((ref) => options.includes(ref));
   });
   const gone = left.length > 0 && left.every((refs) => !refs.length);
+  const off = gone || (!!when && !holds(when, item.f, s, b));                     // the effects don't happen
   const staysUntilDone = item.card && b.cards[s.cards[self]!.def].goesTo === "discard";
-  if (!staysUntilDone || gone) takeOffStack(s, item);
-  if (gone) {
+  if (!staysUntilDone || off) takeOffStack(s, item);
+  if (off) {
     if (item.card) moveTo(b, s, self, "discard");
     return;
   }
@@ -422,9 +435,14 @@ function nextPhase(b: Battle, s: BState): void {
 
 /** What was given until the end of the turn is over. Says whether there was anything. */
 function endOfTurn(s: BState): boolean {
-  const changed = inPlay(s).filter((ref) => s.cards[ref]!.given.some((g) => g.until));
-  for (const ref of changed) change(s, ref, { given: s.cards[ref]!.given.filter((g) => !g.until) });
-  return changed.length > 0;
+  const ends = ({ until = Infinity }: Given) => until <= s.turn;
+  let any = false;
+  s.cards.forEach((card, ref) => {                                               // some are in zones out of play
+    if (!card?.given.some(ends)) return;
+    change(s, ref, { given: card.given.filter((g) => !ends(g)) });
+    any = true;
+  });
+  return any;
 }
 
 function startTurn(b: Battle, s: BState): void {

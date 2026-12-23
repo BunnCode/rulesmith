@@ -34,12 +34,12 @@ export function misplacedFilters(rules: Record<string, unknown>): Mistake[] {
   function walk(v: unknown, path: Path, inside: boolean, key = ""): void {
     if (Array.isArray(v)) v.forEach((item, i) => walk(item, [...path, i], inside, key));
     else if (isObject(v)) {
-      const isFilter = ROLES.includes(key) && !("upTo" in v) && !("count" in v);
+      const isFilter = ROLES.includes(key) && !("upTo" in v) && !("count" in v) && !("controllerOf" in v);
       if (isFilter) filter(v, path, key, inside, path.at(-2) === "sacrifice");
       for (const [k, x] of Object.entries(v)) if (k !== "note") walk(x, [...path, k], inside || isFilter, k);
     }
   }
 
-  for (const section of ["cards", "keywords", "turn", "combat", "gameRules", "loses"]) walk(rules[section], [section], false);
+  for (const section of ["cards", "keywords", "verbs", "turn", "combat", "gameRules", "loses"]) walk(rules[section], [section], false);
   return out;
 }

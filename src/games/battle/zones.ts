@@ -74,3 +74,6 @@ export function inPlayOf(s: BState, p: Player): Ref[] {
 export const inPlay = (s: BState): Ref[] => [...s.sides[s.active].table, ...inPlayOf(s, 1 - s.active as Player)];
 
 export const isInPlay = (s: BState, ref: Ref): boolean => inPlayOf(s, s.cards[ref]!.owner).includes(ref);
+
+/** Whether a card is still anywhere: a token isn't once it has left play. */
+export const isAnywhere = (s: BState, ref: Ref): boolean => zoneOf(s, ref) !== undefined || s.sides[s.cards[ref]!.owner].top.includes(ref);

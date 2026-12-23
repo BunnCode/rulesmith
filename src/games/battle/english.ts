@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { BLOCKS, blockOf, blocksOf, type Block, type Group, type Teller } from "./blocks/block.js";
+import { BLOCKS, blockOf, blocksOf, type Block, type Group, type Teller, type Telling, type Voice } from "./blocks/block.js";
+import { YOU } from "./blocks/effects.js";
 import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
+import { keywordUse, verbUse } from "./defined.js";
 import { layOut } from "./files.js";
 import { wordsOf, type BattleRules, type CardRules, type Words } from "./format.js";
 import { BUILT_IN } from "./zones.js";
@@ -14,13 +16,18 @@ import { BUILT_IN } from "./zones.js";
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const sentence = (s: string): string => (/[.!?]$/.test(s) ? capital(s) : `${capital(s)}.`);
 
-/** Costs and changes are objects whose every key is said by a block: its own, or the game's words' block. */
+/** Costs and changes are objects whose every key is said by a block: its own, or the game's words' block. Numbers in a list of them add up. */
 function partsOf(group: Group, node: any, t: Teller): { own: string[]; fixed: string[] } {
   const blocks = blocksOf(group), own = blocks.find((b) => b.own)!;
-  const out = { own: [] as string[], fixed: [] as string[] };
-  for (const key of said(node)) {
+  const out = { own: [] as string[], fixed: [] as string[] }, all: [key: string, value: any][] = [];
+  for (const part of [node].flat()) for (const key of said(part)) {
+    const same = all.find(([k, value]) => k === key && typeof value === "number");
+    if (same) same[1] += part[key];
+    else all.push([key, part[key]]);
+  }
+  for (const [key, value] of all) {
     const block = blocks.find((b) => b !== own && b.word === key);
-    const text = (block ?? own).say({ [key]: node[key] }, t);
+    const text = (block ?? own).say({ [key]: value }, t);
     if (text) out[block ? "fixed" : "own"].push(text);
   }
   return out;
@@ -47,23 +54,23 @@ function placeWords(rules: BattleRules, zones: string | string[], whose = "a"): 
 }
 
 /** What a filter within another says of a card: "is a fighter", "has swift". */
-function saysOf(rules: BattleRules, f: any, many: boolean): string {
+function saysOf(rules: BattleRules, f: any, many: boolean, voice: Voice): string {
   const keys = said(f), is = many ? "are" : "is", value = f[keys[0]];
   if (keys.length === 1) {
     if (keys[0] === "keyword") return `${many ? "have" : "has"} ${oneOf(value)}`;
     if (keys[0] === "zone") return `${is} ${placeWords(rules, value)}`;
-    if (keys[0] === "of") return `${is} ${value === "you" ? "yours" : "the opponent's"}`;
+    if (keys[0] === "of") return `${is} ${value === "you" ? voice.yours : `${voice.opponent}'s`}`;
     if (keys[0] === "ready") return `${is} ${value ? "ready" : "tapped"}`;
   }
-  const cards = filterWords(rules, f, many && "some");
+  const cards = filterWords(rules, f, many && "some", voice);
   return `${is} ${many ? cards : article(cards)}`;
 }
 
 /** "target other ready fighter you have with 2 or less power"; `many`: "your other ready fighters …", or after a number "other ready fighters you have …". */
-function filterWords(rules: BattleRules, f: any, many: boolean | "some"): string {
-  const before: string[] = [], after: string[] = [], last: string[] = [];
-  let types = ["card"], named = "", place = "", whose = !f.of ? "" : many === true ? (f.of === "you" ? "your" : "the opponent's") : f.of === "you" ? "you have" : "the opponent has";
-  const counted = (cards: any) => filterWords(rules, cards, true);
+function filterWords(rules: BattleRules, f: any, many: boolean | "some", voice: Voice): string {
+  const theirs = f.of === "you" ? voice.your : `${voice.opponent}'s`, before: string[] = [], after: string[] = [], last: string[] = [];
+  let types = ["card"], named = "", place = "", whose = !f.of ? "" : many === true ? theirs : f.of === "you" ? `${voice.you} have` : `${voice.opponent} has`;
+  const counted = (cards: any) => filterWords(rules, cards, true, voice);
   for (const key of said(f)) {
     const value = f[key];
     if (key === "of") continue;
@@ -76,12 +83,12 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some"): string
     else if (key === "here") last.unshift(`that ${many ? "have" : "has"} been in play ${value}`);
     else if (key === "keyword") after.push(oneOf(value));
     else if (key === "zone") {
-      place = placeWords(rules, value, !f.of ? "a" : f.of === "you" ? "your" : "the opponent's");
+      place = placeWords(rules, value, f.of ? theirs : "a");
       if ([value].flat().every((zone) => zone === "hand" || zone === "discard")) whose = "";      // that says it already
     } else if (key === "not") {
       if (said(value).join() === "keyword") last.push(`without ${oneOf(value.keyword)}`);
-      else last.push(`that ${saysOf(rules, value, !!many).replace(/^(is|are) /, "$1 not ").replace(/^(has|have) /, many ? "don't have " : "doesn't have ")}`);
-    } else if (key === "anyOf") last.push(`that ${joined(value.map((one: any) => saysOf(rules, one, !!many)), "or")}`);
+      else last.push(`that ${saysOf(rules, value, !!many, voice).replace(/^(is|are) /, "$1 not ").replace(/^(has|have) /, many ? "don't have " : "doesn't have ")}`);
+    } else if (key === "anyOf") last.push(`that ${joined(value.map((one: any) => saysOf(rules, one, !!many, voice)), "or")}`);
     else after.push(compared(value, key, counted, "its "));                         // "damage", "cost" or a number of the game
   }
   return [
@@ -90,22 +97,37 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some"): string
   ].filter(Boolean).join(" ");
 }
 
+/** What stands after a word of the game that takes something: "foresee 2". Effects are said by what the word stands for. */
+const givenText = (takes: string | undefined, value: any, t: Teller): string =>
+  (takes === "cost" ? ` ${t.cost(value) || "nothing"}` : takes === "number" ? ` ${value}` : takes === "player" ? ` ${t.pick(value)}` : "");
+
 /** `names`: what the picks "this" and "it" are called here. */
-function teller(rules: BattleRules, names: Record<string, string> = {}): Teller {
+function teller(rules: BattleRules, names: Record<string, string> = {}, voice = YOU, may = false): Teller {
+  /** One effect, and whether it is a sentence of its own. */
+  const effect = (node: any, by: Teller): [text: string, alone: boolean] => {
+    const verb = verbUse(rules.verbs, node);
+    if (verb) return [`${by.does(verb.name)}${givenText(rules.verbs![verb.name].takes, verb.value, by)} (${teller(rules, {}, by.voice).effects(verb.does)})`, true];
+    const block = blockOf("effect", node), either = Object.values(node).some((v) => v !== null && typeof v === "object" && Object.hasOwn(v, "if"));
+    return [block.say(node, by), either || !!block.sentence?.(node)];
+  };
   const t: Teller = {
-    rules,
-    effects: (list, afterThis) => list.map((effect, i) => {
+    rules, voice, may,
+    effects: (list, { afterThis, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone], node, i) => {
       // Straight after "this" it is "it". "it" itself would then mean something else, so it is spelt out.
-      const by = i === 0 && afterThis ? teller(rules, { this: "it", it: "what was last dealt with" }) : teller(rules);
-      return blockOf("effect", effect).say(effect, by);
-    }).join(", then ") || "nothing happens",
-    ability: (a) => blockOf("ability", a).say(a, t),
-    condition: (c) => blockOf("condition", c).say(c, t),
+      const [next, alone] = effect(node, teller(rules, i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : {}, other, asked));
+      return [i === 0 ? next : alone || wasAlone ? `${text}. ${capital(next)}` : `${text}, then ${next}`, alone];
+    }, ["", false] as [string, boolean])[0] || "nothing happens",
+    inner: (list, how) => {
+      const text = t.effects(list, how);
+      return text.includes(". ") ? `(${text})` : text;
+    },
+    ability: (a) => blockOf(Object.hasOwn(a, "alsoPay") ? "play" : "ability", a).say(a, t),
+    condition: (c, not = false) => blockOf("condition", c).say(c, t, not),
     pick: (p, count) => {
       if (Array.isArray(p)) return joined(p.map((one) => t.pick(one, count)));
       return (typeof p === "string" && names[p]) || blockOf("pick", p).say(typeof p === "object" && count !== undefined ? { ...p, count } : p, t);
     },
-    filter: (f, many = false) => filterWords(rules, f, many),
+    filter: (f, many = false) => filterWords(rules, f, many, voice),
     cost: (c) => {
       const { own, fixed } = partsOf("cost", c, t);
       return joined([own.join(" + "), ...fixed].filter(Boolean));
@@ -118,12 +140,16 @@ function teller(rules: BattleRules, names: Record<string, string> = {}): Teller 
       const most = (n: number) => `${numeral(n)}${noun ? ` ${noun}${n === 1 ? "" : "s"}` : ""}`;
       if (a.upTo !== undefined) return `up to ${most(a.upTo)}`;
       if (a.downTo !== undefined) return `down to ${most(a.downTo)}`;
+      if (a.if) return noun ? `${noun}s` : "";
       if (a.count) return noun ? article(noun) : "1";                               // and `each` says what for
       return noun && a === 1 ? article(noun) : most(a);
     },
-    each: (a) => (a?.count ? ` for each ${t.filter(a.count)}` : ""),
+    each: (a) => {
+      const one = (n: any) => `${t.amount(n)}${t.each(n)}`;
+      return a?.count ? ` for each ${t.filter(a.count)}` : a?.if ? `: ${one(a.then)} if ${t.condition(a.if)}, otherwise ${one(a.else)}` : "";
+    },
     zone: (name) => zoneWords(rules, name),
-    does: (verb) => verb,
+    does: (verb) => (voice === YOU || may ? verb : `${voice.you} ${verb}`),
   };
   return t;
 }
@@ -148,7 +174,10 @@ export function numbersText(rules: BattleRules, card: CardRules): string {
 export function cardText(rules: BattleRules, name: string): string {
   const card = rules.cards[name], t = teller(rules);
   return [
-    ...(card.keywords ?? []).map((k) => sentence(`${capital(k)} (${t.ability(rules.keywords![k])})`)),
+    ...(card.keywords ?? []).map((k) => {
+      const { name: word, value, node } = keywordUse(rules.keywords, k);
+      return sentence(`${capital(word)}${givenText(rules.keywords![word].takes, value, t)} (${t.ability(node)})`);
+    }),
     ...(card.abilities ?? []).map((a) => sentence(t.ability(a))),
     ...(card.do?.length ? [sentence(t.effects(card.do))] : []),
     ...(card.simplified ? [sentence(`Simplified: ${card.simplified}`)] : []),
@@ -176,12 +205,13 @@ export function readCard(rules: BattleRules, name: string): string {
 /** The groups in the order of the page, and where their blocks stand. */
 const GROUPS: [group: Group, title: string, where: string][] = [
   ["ability", "Abilities", "What a card can do, beside being played: in the `abilities` of a card, and in `keywords`. The `gameRules` use `when` and `asSoonAs`."],
+  ["play", "Playing a card", "What changes how a card is played: in `keywords`, instead of an ability."],
   ["effect", "Effects", "What happens: in every `do`, one after another."],
   ["event", "Events", "What can set an ability off: after `when`. A condition can ask for it, too: after `happened`."],
   ["change", "Changes", "How a card is different: in `give`. Several can stand side by side."],
-  ["condition", "Conditions", "What can be true or not: after `while`, and in `loses`."],
+  ["condition", "Conditions", "What can be true or not: after `while` and `if`, and in `loses`."],
   ["cost", "Costs", "What has to be paid: in the `cost` of a card, and after `pay`. All parts that stand side by side are paid."],
-  ["pick", "Picks", "Who or what is meant: after `to`, `destroy`, `move`, `ready` and `tap`. A list means all of them."],
+  ["pick", "Picks", "Who or what is meant: after `to`, `destroy`, `move`, `ready`, `tap`, `cancel` and `controllerOf`. A list means all of them."],
 ];
 
 const INTRO = `# The building blocks of a card battle
@@ -190,7 +220,24 @@ const INTRO = `# The building blocks of a card battle
 
 Cards, keywords and the rules of a game are written with the words on this page. Below each word is what it means, what can stand beside it, and a card that uses it, with the sentence that the tool reads from that card. Every example is also a test, so it works as shown.
 
-The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. The game has one more zone, **exile**, whose cards everybody sees. If a figure is **tireless**, it becomes ready again the first time it attacks each turn.`;
+The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. The game has one more zone, **exile**, whose cards everybody sees. If a figure is **tireless**, it becomes ready again the first time it attacks each turn. A card with **extra** can be played for more.
+
+## Words of your own
+
+A game can define words of its own: \`keywords\` for what cards have, and \`verbs\` for effects that several cards share. A word can take something, which \`takes\` names: a \`"number"\`, a \`"cost"\`, a \`"player"\` or \`"effects"\`. In its definition \`$number\`, \`$cost\`, \`$player\` or \`$effects\` stands for that. A verb with \`"alsoTakes": "effects"\` gets those that stand in a \`do\` beside it.
+
+\`\`\`json
+{
+  "keywords": {
+    "extra": { "takes": "cost", "alsoPay": "$cost", "optional": true }
+  },
+  "verbs": {
+    "foresee": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
+  }
+}
+\`\`\`
+
+A card uses them like this: \`"keywords": [{ "extra": { "coin": 1 } }]\`, \`"do": [{ "foresee": 2 }]\`. A verb that takes nothing is written \`{ "shine": true }\`.`;
 
 const json = (value: unknown, path = "") => `\`\`\`json\n${layOut(path, value)}\`\`\``;
 

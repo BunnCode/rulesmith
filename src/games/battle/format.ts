@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
 import { crossChecks, numberOf } from "./crosschecks.js";
-import { fieldsNeeded, gather, labelKeys, mistakesIn, nearest, needing, report, unknownWord, type Definition, type Label, type Mistake } from "./mistakes.js";
+import { filled, SAMPLE, takenBy, TAKES, type Taken } from "./defined.js";
+import { fieldsNeeded, gather, labelKeys, mistakesIn, nearest, needing, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
 import { defsOf, keysOf, list, obj, texts } from "./raw.js";
 import { BUILT_IN, listed, searched } from "./zones.js";
 
@@ -20,6 +21,8 @@ export type WordDef = Record<string, any>;
 
 type SchemaName =
   | "ability" | "effects" | "condition" | "pick" | "filter" | "cost" | "changes"
+  /** The parts of a cost that stand in one object, what is added to a cost, and a keyword as a card has it: with what it takes. */
+  | "costParts" | "costChange" | "keywordUse"
   /** A whole number; that, or a number of cards that are counted; how many to choose, and to discard. */
   | "whole" | "amount" | "count" | "discard"
   /** One event's name; conditions on a player; and the names of things the game defines. */
@@ -65,12 +68,20 @@ function within(name: string, get: () => z.ZodType): z.ZodType {
   return schema;
 }
 
+/** A schema that goes by the value: each form gives messages of its own. Editors may choose among all of them. */
+function chosenBy(name: string, pick: (v: unknown) => z.ZodType, all: () => z.ZodType[]): z.ZodType {
+  const schema = z.any().superRefine((v, ctx) => report(ctx, mistakesIn(pick(v), v)));
+  shared.set(schema._zod.def, { name, schema: () => z.union(all()) });
+  return schema;
+}
+
 /** The words a ruleset defines. Never throws: what can't be read defines nothing. */
 export function wordsOf(raw: unknown): Words {
   return makeWords(raw, false);
 }
 
-function makeWords(raw: unknown, open: boolean): Words {
+/** `defining`: for editors of the file that defines keywords and verbs, where `$cost` and the like can stand in the place of what a word takes. */
+function makeWords(raw: unknown, open: boolean, defining = false): Words {
   const r = obj(raw);
   const w: Words = {
     kinds: texts(obj(r.resources).kinds),
@@ -90,8 +101,15 @@ function makeWords(raw: unknown, open: boolean): Words {
   const s = w.schema;
   const filter = within("filter", () => s.filter), counted = z.strictObject({ count: filter.describe("One for each of these cards"), note });
   const upTo = z.strictObject({ upTo: whole, note });
+  const words = [...Object.values(w.keywords), ...Object.values(w.verbs)];
+  const taken = (what: Taken): z.ZodType[] =>
+    (defining && (open || words.some(({ takes, alsoTakes }) => takes === what || alsoTakes === what)) ? [z.literal(`$${what}`).describe(`What the word takes: "takes": "${what}"`)] : []);
+  s.condition = oneOf(w, "condition");
+  const one = z.union([whole, counted]);
+  const either = z.strictObject({ if: s.condition.describe("What decides"), then: one.describe("The number if it is true"), else: one.describe("The number if it isn't"), note });
+  const worked = chosenBy("worked out", (v) => (["if", "then", "else"].some((k) => Object.hasOwn(obj(v), k)) ? either : counted), () => [counted, either]);
   s.whole = whole;
-  s.amount = named("amount", z.union([whole, counted]));
+  s.amount = named("amount", z.union([whole, worked, ...taken("number")]));
   s.count = named("count", z.union([whole, counted, upTo]));
   s.discard = named("discard", z.union([whole, counted, upTo, z.strictObject({ downTo: whole, note }), z.literal("all")]));
   s.event = named("event", word({ what: "event" }, blocksOf("event").map((b) => b.word)));
@@ -104,12 +122,12 @@ function makeWords(raw: unknown, open: boolean): Words {
   s.number = own("number", "types", w.numbers);
   s.kind = own("resource", "resources", w.kinds);
   s.keyword = own("keyword", "keywords", Object.keys(w.keywords));
+  s.keywordUse = usedKeyword(w);
   s.phase = own("phase", "turn", w.phases);
   s.ability = oneOf(w, "ability");
-  s.effects = z.array(oneOf(w, "effect"));
-  s.condition = oneOf(w, "condition");
+  s.effects = orTaken(z.array(oneOf(w, "effect")), taken("effects"));
   const pick = oneOf(w, "pick");
-  s.pick = named("picks", z.union([pick, z.array(pick).min(1)]));
+  s.pick = named("picks", z.union([pick, z.array(pick).min(1), ...taken("player")]));
   const bound = z.union([whole, s.number, counted]).optional();
   const compared = named("number", z.union([
     whole, s.number, z.strictObject({ atLeast: bound, atMost: bound, exactly: bound, note }), counted,
@@ -132,9 +150,75 @@ function makeWords(raw: unknown, open: boolean): Words {
     anyOf: z.array(filter).min(1).optional().describe("Like at least one of these"),
   }));
   s.player = named("player", keyed(w, w.kinds, compared, { what: "field", noun: "resource", from: "resources" }, { life: compared.optional() }));
-  s.cost = named("cost", parts(w, "cost", { what: "cost", noun: "resource", from: "resources" }));
+  const resource = { what: "cost", noun: "resource", from: "resources" };
+  const costParts = s.costParts = parts(w, "cost", resource), costList = z.array(orTaken(costParts, taken("cost"))).min(1);
+  s.cost = chosenBy("cost", (v) => (Array.isArray(v) ? costList : costParts), () => [costParts, costList, ...taken("cost")]);
+  s.costChange = named("costChange", keyed(w, w.kinds, z.number().int().min(-1000).max(1000), resource));
   s.changes = named("changes", parts(w, "change", { what: "change", noun: "number", from: "types" }));
   return w;
+}
+
+/** This, or what a word takes in its definition. */
+const orTaken = (schema: z.ZodType, taken: z.ZodType[]): z.ZodType => (taken.length ? z.union([schema, ...taken]) : schema);
+
+/** What can be given to a word that takes this. */
+function givenTo(w: Words, takes: unknown): z.ZodType {
+  switch (takes) {
+    case "cost": return w.schema.cost;
+    case "effects": return w.schema.effects;
+    case "number": return whole;
+    case "player": return z.enum(["you", "opponent"]);
+    default: return z.any();                                                     // what is wrong with it is said where the word is defined
+  }
+}
+
+const A: Record<Taken, string> = { cost: "a cost", effects: "a list of effects", number: "a number", player: "a player" };
+
+/** A keyword as a card has it: its name, or its name with what it takes. */
+function usedKeyword(w: Words): z.ZodType {
+  const names = Object.keys(w.keywords), takes = (k: string) => w.keywords[k].takes as Taken;
+  const bare = names.filter((k) => !takes(k));
+  let made: Map<string, z.ZodType> | undefined;
+  const blocks = () => (made ??= new Map(names.filter(takes).map((k) => [k, z.strictObject({ [k]: givenTo(w, takes(k)), note })])));
+  const check = (v: unknown): Mistake[] => {
+    if (typeof v === "string" && blocks().has(v)) return [{ path: [], word: true, message: `"${v}" takes ${A[takes(v)] ?? "something"}, so it is written { ${JSON.stringify(v)}: … }` }];
+    const keys = keysOf(v), [k] = keys;
+    if (!k) return mistakesIn(w.schema.keyword, v);
+    if (keys.length > 1) return [{ path: [], message: `one keyword at a time: this has both "${k}" and "${keys[1]}"` }];
+    if (!names.includes(k)) return [unknownWord({ what: "keyword", from: "keywords" }, k, names, [k])];
+    if (!takes(k)) return [{ path: [k], word: true, message: `"${k}" takes nothing, so it stands alone: ${JSON.stringify(k)}` }];
+    return mistakesIn(blocks().get(k)!, v);
+  };
+  const schema = z.any().superRefine((v, ctx) => { if (!isOpen.has(w)) report(ctx, check(v)); });
+  const any = () => z.union([z.string(), z.record(z.string(), z.any())]);
+  shared.set(schema._zod.def, { name: "keywordUse", schema: any, ...(names.length && !isOpen.has(w) && { choice: () => ({ blocks: blocks(), bare, own: false }) }) });
+  return schema;
+}
+
+/** The definition of a keyword or a verb. What it takes may stand in it as `$cost` and the like. */
+function definition(name: string, inner: z.ZodType): z.ZodType {
+  const schema = z.any().superRefine((v, ctx) => report(ctx, [...takenWrongly(v), ...mistakesIn(inner, filled(v, SAMPLE))]));
+  shared.set(schema._zod.def, { name, schema: () => inner, choice: shared.get(inner._zod.def)?.choice });
+  return schema;
+}
+
+/** What a definition says of what its word takes, and doesn't mean. */
+function takenWrongly(v: unknown): Mistake[] {
+  const { takes, alsoTakes } = obj(v), said = [takes, alsoTakes].filter((what) => what !== undefined), found: Mistake[] = [];
+  if (said.some((what) => !TAKES.includes(what))) return [];                      // its schema says so
+  const used = new Set<Taken>();
+  const walk = (x: unknown, path: Path): void => {
+    const what = takenBy(x);
+    if (what) {
+      used.add(what);
+      if (!said.includes(what)) found.push({ path, message: `"$${what}" stands for what the word takes, and it doesn't take ${A[what]}; "takes": "${what}" says so` });
+    } else if (Array.isArray(x)) x.forEach((item, i) => walk(item, [...path, i]));
+    else for (const k of keysOf(x)) walk(obj(x)[k], [...path, k]);
+  };
+  walk(v, []);
+  if (alsoTakes !== undefined && (takes === undefined || takes === alsoTakes)) found.push({ path: ["alsoTakes"], message: '"alsoTakes" is for a second thing, beside what the word "takes"' });
+  for (const what of new Set(said as Taken[])) if (!used.has(what)) found.push({ path: [], message: `it takes ${A[what]}, but "$${what}" stands nowhere in it` });
+  return found;
 }
 
 /** A text that must be one of these words. Editors offer them as choices. */
@@ -167,14 +251,28 @@ function names<T extends z.ZodType>(value: T, extra: Record<string, z.ZodType> =
   return z.object({ ...extra, note }).catchall(value) as any;
 }
 
-const blockSchema = (w: Words, b: Block) => z.strictObject({ [b.word]: b.value(w), ...b.fields?.(w), note }).describe(b.text);
+const blockSchema = (w: Words, b: Block, beside: Record<string, z.ZodType>) =>
+  z.strictObject({ [b.word]: b.value(w), ...b.fields?.(w), ...beside, note }).describe(b.text);
 
-/** A place where one block of this group stands, or a block's word alone: the word decides which schema checks it. */
-function oneOf(w: Words, group: Group): z.ZodType {
+/** An effect that is a verb of the game. */
+const verbSchema = (w: Words, verb: string) => {
+  const { takes, alsoTakes } = w.verbs[verb];
+  return z.strictObject({ [verb]: takes === undefined ? z.literal(true) : givenTo(w, takes), ...(alsoTakes !== undefined && { do: givenTo(w, alsoTakes) }), note })
+    .describe("A verb that the game defines");
+};
+
+/** The definition of a keyword: an ability, or an extra cost. Its fields stand beside what it takes. */
+const KEYWORD = { more: ["play"] as Group[], beside: { takes: z.enum(TAKES).optional().describe("What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it") } };
+
+/** A place where one block of this group (or of `more`) stands, or a block's word alone: the word decides which schema checks it. */
+function oneOf(w: Words, group: Group, { more = [], beside = {} }: { more?: Group[]; beside?: Record<string, z.ZodType> } = {}): z.ZodType {
+  const all = () => [group, ...more].flatMap(blocksOf), verbs = () => (group === "effect" ? Object.keys(w.verbs) : []);
   const bare = blocksOf(group).filter((b) => b.alone).map((b) => b.word);
   let made: Map<string, z.ZodType> | undefined;
-  const known = () => (made ??= new Map(blocksOf(group).filter((b) => !b.alone).map((b) => [b.word, blockSchema(w, b)])));
-  const fields = () => new Set(blocksOf(group).flatMap((b) => Object.keys(b.fields?.(w) ?? {})));
+  const known = () => (made ??= new Map([
+    ...all().filter((b) => !b.alone).map((b) => [b.word, blockSchema(w, b, beside)] as const), ...verbs().map((verb) => [verb, verbSchema(w, verb)] as const),
+  ]));
+  const fields = () => new Set([...all().flatMap((b) => Object.keys(b.fields?.(w) ?? {})), ...Object.keys(beside)]);
   const schema = z.any().superRefine((v, ctx) => {
     if (typeof v === "string" && bare.length) {
       if (!bare.includes(v)) report(ctx, [unknownWord({ what: group }, v, bare, [])]);
@@ -194,7 +292,7 @@ function oneOf(w: Words, group: Group): z.ZodType {
     } else if (!keys.length) {
       report(ctx, [{ path: [], message: `this ${group} is empty` }]);
     } else {
-      const beside = fields(), candidates = keys.filter((k) => !beside.has(k)), all = [...blocks.keys()];
+      const others = fields(), candidates = keys.filter((k) => !others.has(k)), all = [...blocks.keys()];
       const wrong = candidates.find((k) => nearest(k, all) !== null) ?? candidates[0] ?? keys[0];
       report(ctx, [unknownWord({ what: group, from: group === "effect" ? "verbs" : undefined }, wrong, all, [wrong])]);
     }
@@ -210,7 +308,7 @@ const cardFields = (w: Words) => ({
   type: w.schema.type.describe("One of the game's card types") as z.ZodType<string>,
   tag: z.array(z.string().min(1)).optional().describe("What else it is, for filters to ask for"),
   cost: (w.schema.cost as z.ZodType<Record<string, any>>).optional(),
-  keywords: z.array(w.schema.keyword as z.ZodType<string>).optional(),
+  keywords: z.array(w.schema.keywordUse as z.ZodType<any>).optional(),
   abilities: z.array(w.schema.ability as z.ZodType<any>).optional(),
   do: (w.schema.effects as z.ZodType<any[]>).optional().describe("What happens when it is played, in order"),
   token: z.boolean().optional().describe("Only made by other cards, never in a deck"),
@@ -297,7 +395,14 @@ const rulesSchema = (w: Words) => {
       }),
       note,
     }),
-    keywords: names(ability).optional().describe("The game's own words: each stands for an ability"),
+    keywords: names(definition("keyword", oneOf(w, "ability", KEYWORD)) as z.ZodType<WordDef>).optional()
+      .describe("The game's own words for cards: each stands for an ability or an extra cost"),
+    verbs: names(definition("verb", z.strictObject({
+      takes: z.enum(TAKES).optional().describe("What stands after it: `{ \"foresee\": 2 }`. In the definition, `$number` and the like stand for it"),
+      alsoTakes: z.enum(["effects"]).optional().describe("What stands in a `do` beside it, `$effects` in the definition"),
+      do: effects.describe("The effects that it stands for"),
+      note,
+    })) as z.ZodType<WordDef>).optional().describe("The game's own words for what happens: each stands for some effects"),
     gameRules: z.array(ability).optional().describe("Abilities that always apply"),
     loses: z.array(w.schema.condition as z.ZodType<any>).describe("A player loses as soon as one of these is true"),
     maxTurns: z.number().int().min(1).max(1000).describe("The game is a draw after this many turns (both players' turns count)"),
@@ -373,6 +478,7 @@ function definitionsOf(raw: unknown, w: Words): Definition[] {
     ...w.types.flatMap((t) => ["number", numberOf(t)].flatMap((noun) => inList(obj(r.types[t]).stats, noun, "number", ["types", t, "stats"]))),
     ...inList(obj(r.resources).kinds, "resource", "resource", ["resources", "kinds"]),
     ...Object.keys(w.keywords).map((word) => ({ noun: "keyword", what: "keyword", word, path: ["keywords", word] })),
+    ...Object.keys(w.verbs).map((word) => ({ noun: "effect", what: "verb", word, path: ["verbs", word] })),
     ...w.zones.map((word) => ({ noun: "zone", what: "zone", word, path: ["zones", word] })),
   ];
 }
@@ -385,9 +491,9 @@ function usedWords(raw: unknown): Set<string> {
     else if (Array.isArray(v)) v.forEach(walk);
     else for (const k of keysOf(v)) { used.add(k); walk(obj(v)[k]); }
   };
-  const { types, resources, keywords, zones: _, ...rest } = obj(raw);
+  const { types, resources, keywords, verbs, zones: _, ...rest } = obj(raw);
   const { kinds, ...income } = obj(resources);
-  walk([rest, income, Object.values(obj(keywords)), Object.values(obj(types)).map((t) => ({ ...obj(t), stats: [] }))]);
+  walk([rest, income, Object.values(obj(keywords)), Object.values(obj(verbs)), Object.values(obj(types)).map((t) => ({ ...obj(t), stats: [] }))]);
   return used;
 }
 
@@ -396,8 +502,9 @@ function takenWords(definitions: Definition[], w: Words): Mistake[] {
   const plain = makeWords({}, true), keys = (s: z.ZodType) => Object.keys((s as z.ZodObject).shape);
   const taken: Record<string, string[]> = {
     number: [...Object.keys(cardFields(w)), ...keys(plain.schema.filter), ...keys(plain.schema.changes)],
-    resource: [...keys(plain.schema.cost), ...keys(plain.schema.player), ...listed([])],
+    resource: [...keys(plain.schema.costParts), ...keys(plain.schema.player), ...listed([])],
     zone: [...PLACES, ...keys(plain.schema.player)],
+    effect: blocksOf("effect").flatMap((b) => [b.word, ...Object.keys(b.fields?.(plain) ?? {})]),
   };
   return definitions.filter((d) => taken[d.noun]?.includes(d.word)).map((d) => (
     { path: d.path, word: true, message: `"${d.word}" is a word of the format, so it can't name a ${d.what}` }));
@@ -426,7 +533,7 @@ function mistakesOf(raw: unknown): Mistake[] {
 function withoutNotes(raw: any): BattleRules {
   const rules = structuredClone(raw);
   const decks = Object.values(rules.decks).map((d: any) => d.cards);
-  for (const named of [rules.types, rules.zones, rules.resources.income, rules.keywords, rules.cards, rules.decks, ...decks]) {
+  for (const named of [rules.types, rules.zones, rules.resources.income, rules.keywords, rules.verbs, rules.cards, rules.decks, ...decks]) {
     if (named) { delete named.$schema; delete named.note; }
   }
   return rules;
@@ -478,7 +585,7 @@ function jsonSchema(schema: z.ZodType): any {
 /** One schema per kind of file, for editors and forms. With a ruleset, its own words are the choices. */
 export function battleJsonSchemas(raw?: unknown): Record<"rules" | "cards" | "deck" | "scenario", object> {
   const w = makeWords(raw, raw === undefined);
-  const rules = jsonSchema(rulesSchema(w));
+  const rules = jsonSchema(rulesSchema(makeWords(raw, raw === undefined, true)));
   rules.required = rules.required.filter((k: string) => k !== "cards" && k !== "decks");      // they usually have files of their own
   const scenario = scenarioSchema(w);
   return {

@@ -1,5 +1,12 @@
 import { z } from "zod";
-import type { Block } from "./block.js";
+import type { Block, Teller } from "./block.js";
+import { said } from "./words.js";
+
+/** "pay 2 and tap this", "sacrifice a figure". */
+export function pays(cost: any, t: Teller): string {
+  const paid = [cost].flat().some((part) => said(part).some((k) => t.rules.resources.kinds.includes(k)));
+  return `${paid ? "pay " : ""}${t.cost(cost) || "pay nothing"}`;
+}
 
 export const costs: Block[] = [
   {

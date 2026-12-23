@@ -1,6 +1,7 @@
 import { blockOf, blocksOf, type Block } from "./blocks/block.js";
 import { isCardEvent } from "./blocks/events.js";
 import { article, joined, said } from "./blocks/words.js";
+import { keywordUse, plainEffects } from "./defined.js";
 import { damageRules, fits } from "./fits.js";
 import type { BattleRules } from "./format.js";
 import type { Path } from "./mistakes.js";
@@ -17,22 +18,26 @@ export interface Fault { path: Path; message: string }
 
 type Cards = ReadonlySet<string>;
 
-/** What a pick means as its effect happens: some of these cards, all in play, or a player. `why` it can be neither; `elsewhere`: it can be cards that aren't in play. */
-interface Meant { cards: Cards; player: boolean; elsewhere?: true; why?: string }
+/** What a pick means as its effect happens: some of these cards, all in play, or a player. `why` it can be neither; `elsewhere`: it can be cards that aren't in play; `stack`: among them some that are being played. */
+interface Meant { cards: Cards; player: boolean; elsewhere?: true; stack?: boolean; why?: string }
 
 /** One effect and what it deals with. `whys`: which of its picks can be nothing that it could deal with. */
 interface Step { path: Path; node: any; block: Block; cards: Cards; whys: string[] }
 
+/** Where a list of effects has got to. */
+interface Now { it: Meant; away?: string }
+
 /** How a list of effects begins. `away`: why the card with the ability isn't in play by then. `advice`: what to write in place of a pick that is nothing. */
-interface Start { self: Cards; away?: string; it: Meant; advice: string }
+interface Start extends Now { self: Cards; advice: string }
 
 const NONE: Cards = new Set();
 const FIRST = '"it" is what the effect before dealt with, and there is none';
-const FREE = 'this costs nothing, so it can be used again and again and a turn may never end; give it a cost, such as "tap": "this"';
+const FREE = 'this costs nothing, so it can be used again and again and a turn may never end; give it a cost';
 const CHOOSE = '; "target" or "each" says which cards', EACH = '; "each" says which cards';
 
 /** What has become of a card that an effect took out of play. */
-const LEFT = { destroyed: "been destroyed", moved: "left play" };
+const LEFT: Record<string, string> = { destroyed: "been destroyed", moved: "left play" };
+const SACRIFICED = '"this" has been sacrificed by then, so nothing more happens to it';
 
 const quoted = (words: string[]): string => joined(words.map((w) => `"${w}"`));
 
@@ -40,9 +45,12 @@ const quoted = (words: string[]): string => joined(words.map((w) => `"${w}"`));
 const reaching = (): string => `only ${quoted(blocksOf("effect").flatMap(({ word, deals }) => (typeof deals === "object" && deals.anywhere ? [word] : [])))} can deal with`;
 
 export function neverHappens(rules: BattleRules): Fault[] {
-  const { cards, types, combat, responses } = rules, { who } = combat, power = combat.damage.power;
+  const { cards, types, combat, responses, verbs } = rules, { who } = combat, power = combat.damage.power;
   const names = Object.keys(cards), gameRules = rules.gameRules ?? [], keywords = rules.keywords ?? {};
   const has = (name: string, number: string) => cards[name][number] !== undefined && !!types[cards[name].type].stats?.includes(number);
+  /** What a card's keywords stand for on it. */
+  const usesOf = (name: string) => (cards[name].keywords ?? []).map((k) => keywordUse(keywords, k));
+  const takes = (k: string) => keywords[k].takes !== undefined;
   const aType = (name: string) => article(cards[name].type);
 
   // ---- where cards can be -------------------------------------------------------------------
@@ -68,7 +76,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     const zones = [filter.zone ?? "in play"].flat(), some = found(filter);
     if (zones.every((zone) => zone !== "any" && PLACES[zone])) return { cards: some, player: false };
     const why = zones.some((zone) => PLACES[zone]) ? undefined : `"zone" looks where cards aren't in play, and ${reaching()} those`;
-    return { cards: some, player: false, elsewhere: true, why };
+    return { cards: some, player: false, elsewhere: true, stack: zones.some((zone) => zone === "stack" || zone === "any"), why };
   }
   const attackers = who.of === "opponent" || who.attacking === true ? NONE : new Set([...found(who)].filter((n) => onTable.has(n)));
   /** Those that damage can destroy, which `"target": "any"` offers. */
@@ -76,48 +84,82 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   // ---- effects, one after another -----------------------------------------------------------
 
-  const anybody: Meant = { cards: inPlay, player: true, elsewhere: true };
+  const anybody: Meant = { cards: inPlay, player: true, elsewhere: true, stack: true };
 
-  function meant(pick: any, { self, away, advice }: Start, it: Meant): Meant {
+  function meant(pick: any, self: Cards, { away, it }: Now): Meant {
     if (pick === "you" || pick === "opponent") return { cards: NONE, player: true };
     if (pick === "it") return it;
-    if (pick === "this") return away === undefined ? { cards: self, player: false } : { cards: NONE, player: false, elsewhere: true, why: away };
+    if (pick === "this") return away === undefined ? { cards: self, player: false } : { cards: NONE, player: false, elsewhere: true, stack: true, why: away };
     if (pick.target === "any") return { cards: hurt, player: true };
     if (pick.top !== undefined) return { cards: NONE, player: false, elsewhere: true, why: `cards of a deck aren't in play, and ${reaching()} those` };
     return like(pick.target ?? pick.each ?? pick.choose);
   }
 
   function follow(list: any[], path: Path, start: Start): Step[] {
-    let { away, it } = start;
-    return list.map((node, i) => {
-      const block = blockOf("effect", node), deals = block.deals, step: Step = { path: [...path, "do", i], node, block, cards: NONE, whys: [] };
-      if (deals === undefined) it = anybody;
-      else if (deals === "nothing") {
-        it = { cards: NONE, player: false, why: `"it" is what the effect before dealt with, and "${block.word}" deals with no card in play${start.advice}` };
-      } else if (deals === "you") it = { cards: NONE, player: true };
-      else if (deals === "hand") it = { cards: NONE, player: false, elsewhere: true, why: `the effect before discarded "it", so ${reaching()} it` };
-      else if (deals === "new") it = { cards: new Set([node[block.word]]), player: false };
-      else {
-        const picks = [node[deals.field]].flat(), all = picks.map((pick) => meant(pick, { ...start, away }, it));
-        all.forEach(({ cards: some, player, elsewhere, why }, k) => {
-          const pick = picks[k];
-          if (deals.anywhere && elsewhere) return;
-          if (why !== undefined) step.whys.push(why);
-          else if (player && !some.size && !deals.players && typeof pick === "string") {
-            step.whys.push(pick === "it" ? `"it" is what the effect before dealt with: a player, and this effect needs a card${start.advice}`
-              : `"${pick}" is a player, and this effect needs a card`);
-          }
-        });
-        step.cards = new Set(all.flatMap((m) => [...m.cards]));
-        // What only follows from a mistake isn't another one.
-        it = step.whys.length ? anybody
-          : deals.gone ? { cards: NONE, player: false, elsewhere: true, why: `the effect before ${deals.gone} "it", so ${deals.gone === "moved" ? `${reaching()} it` : "nothing more happens to it"}` }
-            : { cards: step.cards, player: !!deals.players && all.some((m) => m.player) };
-        if (deals.gone && picks.includes("this")) away ??= `"this" has ${LEFT[deals.gone]} by then, so nothing more happens to it`;
+    const { self, advice } = start, out: Step[] = [];
+
+    /** `within`: these effects are what a verb stands for; a fault in them is one of the verb, where it is used. */
+    function through(effects: any[], at: Path, before: Now, within = false): Now {
+      return plainEffects(verbs, effects).reduce((now, { node, at: i }) => one(node, within ? at : [...at, i], now, within || !effects[i] || node !== effects[i]), before);
+    }
+
+    function one(node: any, at: Path, now: Now, within: boolean): Now {
+      const block = blockOf("effect", node), { word, deals } = block, step: Step = { path: at, node, block, cards: NONE, whys: [] };
+      const nowhere = (why: string, more: Partial<Meant> = {}): Now => ({ ...now, it: { cards: NONE, player: false, ...more, why } });
+      const inside = (field: string, before: Now): Now => through(node[field] ?? [], within ? at : [...at, field], before, within);
+      out.push(step);
+      for (const condition of [node.if, ...Object.values<any>(node).map((v) => v?.if)]) {
+        const why = condition && neverTrue(condition, self, false);
+        if (why) step.whys.push(why);
       }
-      return step;
-    });
+      if (deals === undefined) return { ...now, it: anybody };
+      if (deals === "nothing") return nowhere(`"it" is what the effect before dealt with, and "${word}" deals with no card in play${advice}`);
+      if (deals === "you") return { ...now, it: { cards: NONE, player: true } };
+      if (deals === "hand") return nowhere(`the effect before discarded "it", so ${reaching()} it`, { elsewhere: true });
+      if (deals === "new") return { ...now, it: { cards: new Set([node[word]]), player: false } };
+      if (deals === "stack") return nowhere(`"it" is the copy, which is being played, so nothing in play is meant`, { elsewhere: true, stack: true });
+      if (deals === "same") {
+        const { away } = now, ofThis = [node[word]].flat().some((part) => part.tap === "this" || part.sacrifice === "this");
+        if (ofThis && away !== undefined) step.whys.push(away);
+      }
+      if (deals === "same") return sacrificesThis(node[word]) ? { ...now, away: now.away ?? SACRIFICED } : now;
+      if (deals === "inside") {
+        // What happens there may not happen, so nothing is said about what follows from it.
+        let asked = now;
+        if (node.who) {
+          const it = meant(node.who.controllerOf, self, now);
+          if (!it.cards.size && !it.player && !it.elsewhere && it.why !== undefined) step.whys.push(it.why);
+          asked = { ...now, it };
+        }
+        if (node.may && !node.may.length) step.whys.push('"may" is empty, so nobody is asked, and it counts as "no"');
+        if (node.may) inside("then", inside("may", asked));
+        else inside("then", asked);
+        inside("else", asked);
+        return now;
+      }
+      const picks = [node[deals.field]].flat(), all = picks.map((pick) => meant(pick, self, now)), beingPlayed = !!node.give?.can;
+      all.forEach(({ cards: some, player, elsewhere, stack, why }, k) => {
+        const pick = picks[k], aPlayer = player && !some.size && typeof pick === "string";
+        if (deals.on ? stack : (deals.anywhere || beingPlayed) && elsewhere) return;
+        if (why !== undefined) step.whys.push(why);
+        else if (aPlayer && !deals.players) {
+          step.whys.push(pick === "it" ? `"it" is what the effect before dealt with: a player, and this effect needs a card${advice}` : `"${pick}" is a player, and this effect needs a card`);
+        } else if (deals.on) step.whys.push(`only cards that are being played can be ${deals.gone}: { "zone": "stack" } looks there`);
+        else if (beingPlayed) step.whys.push('a card in play can\'t be played again; this is for cards in another zone, such as one that "move" has put there');
+      });
+      step.cards = beingPlayed ? NONE : new Set(all.flatMap((m) => [...m.cards]));
+      // What only follows from a mistake isn't another one.
+      if (step.whys.length) return { ...now, it: anybody };
+      if (beingPlayed) return { ...now, it: all.length === 1 ? all[0] : anybody };
+      const away = now.away ?? (deals.gone && LEFT[deals.gone] && picks.includes("this") ? `"this" has ${LEFT[deals.gone]} by then, so nothing more happens to it` : undefined);
+      if (!deals.gone) return { away, it: { cards: step.cards, player: !!deals.players && all.some((m) => m.player) } };
+      return { ...nowhere(`the effect before ${deals.gone} "it", so ${deals.gone === "destroyed" ? "nothing more happens to it" : `${reaching()} it`}`, { elsewhere: true }), away };
+    }
+
+    through(list, [...path, "do"], start);
+    return out;
   }
+  const sacrificesThis = (cost: any): boolean => [cost ?? {}].flat().some((part) => part.sacrifice === "this");
 
   // ---- what lists of effects there are ------------------------------------------------------
 
@@ -132,7 +174,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
   function ofAbility(node: any, path: Path, self: Cards, can: (event: string) => boolean = () => true): Step[] {
     const events = [node.when ?? []].flat().filter(can), advice = node.asSoonAs ? "" : CHOOSE;
     const away = events.length && events.every((e) => e === "dies" || e === "leaves") ? `this card has left play by then, so nothing happens to "this"${CHOOSE}`
-      : node.pay?.sacrifice === "this" ? '"this" has been sacrificed by then, so nothing more happens to it' : undefined;
+      : sacrificesThis(node.pay) ? SACRIFICED : node.from === "hand" ? `"this" is in your hand when this happens, and ${reaching()} it` : undefined;
     return follow(node.do ?? [], path, { self, away, it: node.asSoonAs ? like(node.asSoonAs.each) : first(advice), advice });
   }
 
@@ -157,30 +199,35 @@ export function neverHappens(rules: BattleRules): Fault[] {
     destroyed.add(name);
     if (defending) whileDefending.destroyed.add(name);
   };
-  const note = (steps: Step[], defending: boolean) => {
-    for (const { block, cards: reached } of steps) {
+  const note = (steps: Step[], defending: boolean, self: Cards = NONE) => {
+    for (const { node, block, cards: reached } of steps) {
+      if (block.word === "pay") notePaid(node.pay, self, defending);
       const gone = typeof block.deals === "object" && block.deals.gone;
       if (block.word === "draw") { draws = true; whileDefending.draws ||= defending; }
-      if (gone) for (const name of reached) goes(gone, name, defending);
+      if (gone && gone !== "cancelled") for (const name of reached) goes(gone, name, defending);
     }
   };
   /** The cards that somebody can sacrifice for a cost. */
   const notePaid = (cost: any, self: Cards, defending: boolean) => {
-    if (cost?.sacrifice) for (const name of cost.sacrifice === "this" ? self : found(cost.sacrifice.choose)) goes("destroyed", name, defending);
+    for (const { sacrifice } of [cost ?? {}].flat()) {
+      if (sacrifice) for (const name of sacrifice === "this" ? self : found(sacrifice.choose)) goes("destroyed", name, defending);
+    }
   };
   /** Whether an ability can happen in that time: the attack was declared before it, and hits only after. */
-  const inTime = (a: any): boolean => (a.pay ? responses : a.when ? eventful && [a.when].flat().some((e) => e !== "attacks" && e !== "hits") : true);
+  const inTime = (a: any): boolean => (a.pay ? responses && a.timing !== "main" : a.when ? eventful && [a.when].flat().some((e) => e !== "attacks" && e !== "hits") : true);
   const noteAbility = (a: any, self: Cards) => {
-    note(ofAbility(a, [], self), inTime(a));
+    note(ofAbility(a, [], self), inTime(a), self);
     notePaid(a.pay, self, inTime(a));
   };
   for (const n of names) {
-    const answers = responses && types[cards[n].type].play === "anytime";
-    note(ofCard(n), answers);
+    const self = new Set([n]), uses = usesOf(n), own = [...cards[n].abilities ?? [], ...uses.filter(({ name }) => takes(name)).map(({ node }) => node)];
+    const answers = responses && (types[cards[n].type].play === "anytime" || [...own, ...uses.map(({ node }) => node)].some((a) => a.give?.timing));
+    note(ofCard(n), answers, self);
     notePaid(cards[n].cost, NONE, answers);
-    for (const a of cards[n].abilities ?? []) noteAbility(a, new Set([n]));
+    for (const { node } of uses) notePaid(node.alsoPay, NONE, answers);
+    for (const a of own) if (!a.alsoPay) noteAbility(a, self);
   }
-  for (const a of Object.values(keywords)) noteAbility(a, inPlay);
+  for (const [k, a] of Object.entries(keywords)) if (!takes(k) && !a.alsoPay) noteAbility(a, inPlay);
   for (const a of gameRules) note(ofGame(a, []), inTime(a));
   for (const phase of rules.turn) note(ofGame(phase, []), false);
 
@@ -215,8 +262,14 @@ export function neverHappens(rules: BattleRules): Fault[] {
   }
 
   /** Why a condition is never true for these cards; null if it can be. */
-  function neverTrue({ happened, who: whose, you }: any, self: Cards, onlySelf: boolean): string | null {
-    if (happened !== undefined && whose === undefined && isCardEvent(happened)) {
+  function neverTrue({ happened, who: whose, you, allOf, paid }: any, self: Cards, onlySelf: boolean): string | null {
+    for (const one of allOf ?? []) {
+      const why = neverTrue(one, self, onlySelf);
+      if (why !== null) return why;
+    }
+    if (paid !== undefined && self.size && ![...self].some((n) => usesOf(n).some(({ name }) => name === paid))) return `this card hasn't the keyword "${paid}", so "paid": "${paid}" is never true`;
+    if (whose === "this" && !isCardEvent(happened)) return `"${happened}" happens to a player, never to a card, so this is never true; leave "who" out to mean you`;
+    if (happened !== undefined && (whose === undefined || whose === "this") && isCardEvent(happened)) {
       const end = `so "happened": "${happened}" is never true; "who" says whose cards are meant`;
       // While several cards die or leave together, one of them can still change the others.
       if (happened === "dies" || happened === "leaves") return onlySelf ? `a card that has ${happened === "dies" ? "died" : "left"} is no longer in play, ${end}` : null;
@@ -233,7 +286,8 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   /** Why a change does nothing to any of these cards; null if it does something. `seen`: keywords that are being looked at. */
   function useless(give: any, reached: Cards, given: boolean, seen: string[]): string | null {
-    const { keywords: taught = [], ...rest } = give, numbers = said(rest);
+    const { keywords: taught = [], can, cost, timing, ...rest } = give, numbers = said(rest);
+    if (can || cost || timing) return null;
     if (!reached.size || !(taught.length + numbers.length) || numbers.some((n) => !rest[n] || [...reached].some((name) => has(name, n)))) return null;
     const whys = numbers.map((n) => `${lacks(reached, n)}, so this changes nothing`);
     for (const k of taught) {
@@ -269,8 +323,11 @@ export function neverHappens(rules: BattleRules): Fault[] {
   function idle(node: any, name: string, given: boolean, seen: string[] = []): string | null {
     if (node.when) {
       const { whys, all } = neverSetOff(node, name, given);
-      return all ? whys[0] : null;
+      return all ? whys[0] : node.if ? neverTrue(node.if, new Set([name]), false) : null;
     }
+    if (node.from === "hand") return null;
+    if (node.give?.timing && said(node.give).length === 1 && !responses) return 'nobody can answer in this game ("responses" is false), so "timing" changes nothing';
+    if (node.give?.cost || node.give?.timing) return null;                         // it works before the card comes into play
     if (!inPlay.has(name)) return `${aType(name)} never comes into play, so this ${node.pay ? "can never be used" : node.asSoonAs ? "never happens" : "never works"}`;
     if (node.pay) {
       return onTable.has(name) || responses ? null
@@ -287,16 +344,20 @@ export function neverHappens(rules: BattleRules): Fault[] {
     const why = !whys.length && node.give ? useless(node.give, reached, true, []) : null;
     return [...whys, ...(why === null ? [] : [why])].map((message) => ({ path, message }));
   });
-  const isFree = ({ pay, do: list }: any): boolean => !!pay && pay.tap === undefined && said(pay).every((k) => !pay[k])
+  /** What to say of an ability that costs nothing. A card in the hand can't be tapped. */
+  const free = ({ from }: any): string => (from === "hand" ? FREE : `${FREE}, such as "tap": "this"`);
+  const isFree = ({ pay, do: list }: any): boolean => !!pay && [pay].flat().every((part) => said(part).every((k) => !part[k]))
     && (responses || !list.some((e: any) => [e.destroy, e.move].flat().includes("this")));                  // then it is gone before it can be used again
   const some = (event: string) => names.some((n) => never(event, n, false) === null);
 
   const known = new Map<string, Fault[]>();
   for (const [k, node] of Object.entries(keywords)) {
+    known.set(k, []);
+    if (takes(k) || node.alsoPay) continue;                                      // what it takes decides; that is known on each card
     const path = ["keywords", k], faults = faultsIn(ofAbility(node, path, inPlay, some));
     const why = node.give && inPlay.size ? neverChanges(node, inPlay, [k]) : null;
     if (why) faults.push({ path, message: why });
-    if (isFree(node)) faults.push({ path, message: FREE });
+    if (isFree(node)) faults.push({ path, message: free(node) });
     known.set(k, faults);
     out.push(...faults);
   }
@@ -305,15 +366,20 @@ export function neverHappens(rules: BattleRules): Fault[] {
     out.push(...faultsIn(ofCard(name)));
     (cards[name].abilities ?? []).forEach((node, i) => {
       const at = [...path, "abilities", i], why = idle(node, name, false), steps = ofAbility(node, at, self, (e) => never(e, name, false) === null);
-      if (node.when) for (const w of neverSetOff(node, name, false).whys) say(at, stays ? w : `${w}; put its effects in "do"`);
+      if (node.when) {
+        const { whys } = neverSetOff(node, name, false);
+        for (const w of whys) say(at, stays ? w : `${w}; put its effects in "do"`);
+        if (!whys.length && why) say(at, why);
+      }
       else if (why) say(at, stays || (node.give && inPlay.has(name)) ? why : `${why}; ${node.give ? '"give" in "do" changes cards when it is played' : 'put its effects in "do"'}`);
-      else if (isFree(node)) say(at, FREE);
+      else if (isFree(node)) say(at, free(node));
       out.push(...faultsIn(steps));
     });
     // What is wrong with a keyword on any card is said where it is written; here, what is wrong with it on this card.
-    for (const k of cards[name].keywords ?? []) {
-      const node = keywords[k], wrong = known.get(k)!, why = idle(node, name, false, [k]);
-      if (why && !wrong.some((f) => f.path.length === 2 && f.message !== FREE)) say(path, `"${k}" does nothing here: ${why}`);
+    for (const { name: k, node } of usesOf(name)) {
+      if (node.alsoPay) continue;
+      const wrong = known.get(k)!, why = idle(node, name, false, [k]);
+      if (why && !wrong.some((f) => f.path.length === 2 && !f.message.startsWith(FREE))) say(path, `"${k}" does nothing here: ${why}`);
       if (why) continue;
       for (const f of faultsIn(ofAbility(node, ["keywords", k], self, (e) => never(e, name, false) === null))) {
         if (!wrong.some((w) => w.path.join() === f.path.join())) say(path, `"${k}": ${f.message}`);

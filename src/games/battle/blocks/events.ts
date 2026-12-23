@@ -1,22 +1,24 @@
 import { z } from "zod";
-import type { Block, Teller } from "./block.js";
+import type { Block, Teller, Voice } from "./block.js";
 import type { Example } from "./example.js";
+
+type Whose = "you" | "opponent" | "this" | undefined;
 
 /**
  * `say` gets the word where the event sets an ability off ("this dies"), and the condition
  * `{ happened, who }` where it asks about this turn ("this has died this turn"). Without `who`, a
  * card event means this card.
  */
-const event = (word: string, text: string, now: string, past: (who?: "you" | "opponent") => string, example: Example): Block => ({
+const event = (word: string, text: string, now: string, past: (who: Whose, voice: Voice, not: boolean) => string, example: Example): Block => ({
   group: "event", word, alone: true, text, examples: [example], value: () => z.literal(word),
-  say: (node) => (typeof node === "string" ? now : `${past(node.who)} this turn`),
+  say: (node, t, not = false) => (typeof node === "string" ? now : `${past(node.who, t.voice, not)} this turn`),
 });
 
-const card = (word: string, text: string, done: string, example: Example) => event(word, text, `this ${word}`, (who) =>
-  `${who === "you" ? "one of your cards" : who === "opponent" ? "one of the opponent's cards" : "this"} has ${done}`, example);
+const card = (word: string, text: string, [verb, done]: [verb: string, done: string], example: Example) => event(word, text, `this ${word}`, (who, { your, opponent }, not) =>
+  (who === "you" || who === "opponent" ? `${not ? "none" : "one"} of ${who === "you" ? your : `${opponent}'s`} cards has ${done}` : not ? `this didn't ${verb}` : `this has ${done}`), example);
 
 const cardEvents: Block[] = [
-  card("enters", "This comes into play", "entered", {
+  card("enters", "This comes into play", ["enter", "entered"], {
     card: { type: "figure", cost: { coin: 2 }, power: 1, health: 2, abilities: [{ when: "enters", do: [{ gainLife: 2 }] }] },
     reads: "When this enters, gain 2 life.",
     scenarios: [
@@ -30,7 +32,7 @@ const cardEvents: Block[] = [
       },
     ],
   }),
-  card("dies", "This is destroyed or sacrificed", "died", {
+  card("dies", "This is destroyed or sacrificed", ["die", "died"], {
     card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "dies", do: [{ create: "Helper" }] }] },
     reads: "When this dies, create a Helper.",
     scenarios: [
@@ -44,7 +46,7 @@ const cardEvents: Block[] = [
       },
     ],
   }),
-  card("leaves", "This leaves the table, wherever it goes", "left", {
+  card("leaves", "This leaves the table, wherever it goes", ["leave", "left"], {
     card: { type: "figure", cost: { coin: 1 }, power: 1, health: 1, abilities: [{ when: ["enters", "leaves"], do: [{ draw: 1 }] }] },
     reads: "When this enters or leaves, draw a card.",
     cards: {
@@ -61,7 +63,7 @@ const cardEvents: Block[] = [
       { name: "It goes back to your hand", start: { you: { hand: ["Homeward"], table: ["Example"] } }, moves: ["play Homeward > Example"], expect: { you: { hand: 2, table: 0 } } },
     ],
   }),
-  card("attacks", "This attacks", "attacked", {
+  card("attacks", "This attacks", ["attack", "attacked"], {
     card: { type: "figure", cost: { coin: 3 }, power: 2, health: 2, abilities: [{ when: "attacks", do: [{ damage: 1, to: "opponent" }] }] },
     reads: "When this attacks, deal 1 damage to the opponent.",
     scenarios: [{
@@ -69,7 +71,7 @@ const cardEvents: Block[] = [
       moves: ["attack with Example", "defend with Shelter"], expect: { opponent: { life: 19 } },
     }],
   }),
-  card("hits", "This card's attack does damage to what it attacked", "hit", {
+  card("hits", "This card's attack does damage to what it attacked", ["hit", "hit"], {
     card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "hits", do: [{ draw: 1 }] }] },
     reads: "When this hits, draw a card.",
     scenarios: [
@@ -92,7 +94,7 @@ const cardEvents: Block[] = [
 export const events: Block[] = [
   ...cardEvents,
   event("emptyDraw", "You should draw a card, but your deck is empty", "you should draw from an empty deck",
-    (who) => `${who === "opponent" ? "the opponent has" : "you have"} had to draw from an empty deck`, {
+    (who, { you, opponent }, not) => `${who === "opponent" ? `${opponent} ${not ? "hasn't" : "has"}` : `${you} ${not ? "haven't" : "have"}`} had to draw from an empty deck`, {
       card: { type: "figure", cost: { coin: 3 }, power: 2, health: 3, abilities: [{ when: "emptyDraw", do: [{ gainLife: 3 }] }] },
       reads: "When you should draw from an empty deck, gain 3 life.",
       rules: { loses: [{ you: { life: { atMost: 0 } } }] }, soThat: "drawing from an empty deck doesn't lose the game",
@@ -116,4 +118,4 @@ export const isCardEvent = (word: string): boolean => cardEvents.some((e) => e.w
 export const canStillHappen = (word: string): boolean => word !== "enters";
 
 /** What the event with this word says. */
-export const eventSays = (word: string, t: Teller, node: unknown = word): string => events.find((e) => e.word === word)!.say(node, t);
+export const eventSays = (word: string, t: Teller, node: unknown = word, not = false): string => events.find((e) => e.word === word)!.say(node, t, not);

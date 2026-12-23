@@ -2,8 +2,9 @@ import { z } from "zod";
 import type { Words } from "../format.js";
 import type { Block, Teller } from "./block.js";
 import { gets } from "./changes.js";
+import { pays } from "./costs.js";
 import { eventSays } from "./events.js";
-import { article, joined, said } from "./words.js";
+import { article, joined } from "./words.js";
 
 const gives = (w: Words) => ({
   give: w.schema.changes.describe("The change: numbers to add, keywords, or both"),
@@ -23,6 +24,7 @@ export const abilities: Block[] = [
     fields: (w) => ({
       do: w.schema.effects.describe("The effects, in order"),
       limit: z.enum(["firstEachTurn"]).optional().describe("Only the first time in each turn"),
+      if: w.schema.condition.optional().describe("Only if this is true: as it is set off, and still as its effects happen"),
     }),
     examples: [{
       card: { type: "figure", cost: { coin: 2 }, power: 2, health: 2, abilities: [{ when: "attacks", do: [{ draw: 1 }] }] },
@@ -57,14 +59,18 @@ export const abilities: Block[] = [
     say: (node, t) => {
       const events: string[] = [node.when].flat();
       const when = happens(events, t);
-      const then = t.effects(node.do, when.startsWith("this "));
+      const then = node.if ? `if ${t.condition(node.if)}, ${t.effects(node.do)}` : t.effects(node.do, { afterThis: when.startsWith("this ") });
       return node.limit ? `the first time ${when} each turn, ${then}` : `when ${when}, ${then}`;
     },
   },
   {
     group: "ability", word: "pay", text: "Pay this to do that",
     value: (w) => w.schema.cost,
-    fields: (w) => ({ do: w.schema.effects.describe("The effects, in order") }),
+    fields: (w) => ({
+      do: w.schema.effects.describe("The effects, in order"),
+      timing: z.enum(["main", "anytime"]).optional().describe("When you can: on your own turn with nothing waiting, or at any time, as if left out"),
+      from: z.enum(["hand"]).optional().describe("Where the card must be; if left out, in play. Whoever uses a card in their hand shows it"),
+    }),
     examples: [{
       card: { type: "figure", cost: { coin: 2 }, power: 1, health: 2, abilities: [{ pay: { coin: 1, tap: "this" }, do: [{ draw: 1 }] }] },
       reads: "Pay 1 and tap this: draw a card.",
@@ -75,12 +81,25 @@ export const abilities: Block[] = [
         },
         { name: "Without a coin it can't be used", start: { you: { table: ["Example"] } }, moves: [], notLegal: ["use Example"] },
       ],
+    }, {
+      card: { type: "figure", cost: { coin: 2 }, power: 1, health: 2, abilities: [{ pay: { coin: 1 }, timing: "main", do: [{ damage: 1, to: "opponent" }] }] },
+      reads: "On your own turn with nothing waiting, pay 1: deal 1 damage to the opponent.",
+      scenarios: [
+        { name: "Your turn", start: { you: { coin: 1, table: ["Example"] } }, moves: ["use Example"], expect: { opponent: { life: 19 } } },
+        {
+          name: "Not as an answer", start: { turn: 2, you: { coin: 2, hand: ["Shelter"], table: ["Example"] }, opponent: { table: ["Scout"] } },
+          moves: ["attack with Scout"], legal: ["play Shelter"], notLegal: ["use Example"],
+        },
+      ],
+    }, {
+      card: { type: "figure", cost: { coin: 5 }, power: 5, health: 5, abilities: [{ pay: { coin: 1 }, from: "hand", do: [{ move: "this", to: "discard" }, { draw: 1 }] }] },
+      reads: "From your hand, pay 1: put this into its owner's discard pile, then draw a card.",
+      scenarios: [
+        { name: "In your hand", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout"] } }, moves: ["use Example [from hand]"], expect: { you: { coin: 0, hand: ["Scout"], discard: ["Example"] } } },
+        { name: "Not in play", start: { you: { coin: 1, table: ["Example"] } }, moves: [], legal: ["attack with Example"], notLegal: ["use Example", "use Example [from hand]"] },
+      ],
     }],
-    say: (node, t) => {
-      const cost = t.cost(node.pay);
-      const paid = said(node.pay).some((k) => t.rules.resources.kinds.includes(k));
-      return `${paid ? "pay " : ""}${cost || "pay nothing"}: ${t.effects(node.do)}`;
-    },
+    say: (node, t) => `${node.from ? "from your hand, " : ""}${node.timing === "main" ? "on your own turn with nothing waiting, " : ""}${pays(node.pay, t)}: ${t.effects(node.do)}`,
   },
   {
     group: "ability", word: "while", text: "As long as this is true, the cards in `to` are changed, or this card if `to` is left out",
@@ -150,5 +169,24 @@ export const abilities: Block[] = [
       ],
     }],
     say: (node, t) => `as soon as there is ${article(t.filter(node.asSoonAs.each))}, ${t.effects(node.do)}`,
+  },
+  {
+    group: "play", word: "alsoPay", text: "An extra cost of the card. If it is `optional`, playing the card with it is a move of its own, and `paid` tells later whether it was paid",
+    value: (w) => w.schema.cost,
+    fields: () => ({ optional: z.literal(true).describe("The player needn't pay it") }),
+    examples: [{
+      card: {
+        type: "figure", cost: { coin: 2 }, power: 2, health: 2, keywords: [{ extra: { coin: 1 } }],
+        abilities: [{ when: "enters", if: { paid: "extra" }, do: [{ draw: 1 }] }],
+      },
+      reads: "Extra 1 (you may also pay 1). When this enters, if extra was paid, draw a card.",
+      scenarios: [
+        { name: "Two moves", start: { you: { coin: 3, hand: ["Example"] } }, moves: [], legal: ["play Example", "play Example [extra]"] },
+        { name: "Paid", start: { you: { coin: 3, hand: ["Example"] } }, moves: ["play Example [extra]"], expect: { you: { coin: 0, hand: 1, table: ["Example"] } } },
+        { name: "Not paid", start: { you: { coin: 3, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { coin: 1, hand: 0, table: ["Example"] } } },
+        { name: "Only as much as you can pay", start: { you: { coin: 2, hand: ["Example"] } }, moves: [], legal: ["play Example"], notLegal: ["play Example [extra]"] },
+      ],
+    }],
+    say: (node, t) => `you may also ${pays(node.alsoPay, t)}`,
   },
 ];

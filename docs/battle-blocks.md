@@ -4,7 +4,24 @@
 
 Cards, keywords and the rules of a game are written with the words on this page. Below each word is what it means, what can stand beside it, and a card that uses it, with the sentence that the tool reads from that card. Every example is also a test, so it works as shown.
 
-The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. The game has one more zone, **exile**, whose cards everybody sees. If a figure is **tireless**, it becomes ready again the first time it attacks each turn.
+The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. The game has one more zone, **exile**, whose cards everybody sees. If a figure is **tireless**, it becomes ready again the first time it attacks each turn. A card with **extra** can be played for more.
+
+## Words of your own
+
+A game can define words of its own: `keywords` for what cards have, and `verbs` for effects that several cards share. A word can take something, which `takes` names: a `"number"`, a `"cost"`, a `"player"` or `"effects"`. In its definition `$number`, `$cost`, `$player` or `$effects` stands for that. A verb with `"alsoTakes": "effects"` gets those that stand in a `do` beside it.
+
+```json
+{
+  "keywords": {
+    "extra": { "takes": "cost", "alsoPay": "$cost", "optional": true }
+  },
+  "verbs": {
+    "foresee": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
+  }
+}
+```
+
+A card uses them like this: `"keywords": [{ "extra": { "coin": 1 } }]`, `"do": [{ "foresee": 2 }]`. A verb that takes nothing is written `{ "shine": true }`.
 
 ## Abilities
 
@@ -18,6 +35,7 @@ Beside it:
 
 - `do`: The effects, in order
 - `limit` (can be left out; `"firstEachTurn"`): Only the first time in each turn
+- `if` (can be left out): Only if this is true: as it is set off, and still as its effects happen
 
 ```json
 {
@@ -41,13 +59,15 @@ Beside it:
 
 > Example. Figure, cost 2, 2/2. The first time this attacks or hits each turn, gain 1 life.
 
-### `pay`
+### `pay`, as an ability
 
 Pay this to do that.
 
 Beside it:
 
 - `do`: The effects, in order
+- `timing` (can be left out; `"main"` or `"anytime"`): When you can: on your own turn with nothing waiting, or at any time, as if left out
+- `from` (can be left out; `"hand"`): Where the card must be; if left out, in play. Whoever uses a card in their hand shows it
 
 ```json
 {
@@ -59,6 +79,28 @@ Beside it:
 ```
 
 > Example. Figure, cost 2, 1/2. Pay 1 and tap this: draw a card.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 1, "health": 2,
+    "abilities": [{ "pay": { "coin": 1 }, "timing": "main", "do": [{ "damage": 1, "to": "opponent" }] }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 1/2. On your own turn with nothing waiting, pay 1: deal 1 damage to the opponent.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 5 }, "power": 5, "health": 5,
+    "abilities": [{ "pay": { "coin": 1 }, "from": "hand", "do": [{ "move": "this", "to": "discard" }, { "draw": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 5, 5/5. From your hand, pay 1: put this into its owner's discard pile, then draw a card.
 
 ### `while`
 
@@ -119,6 +161,30 @@ Beside it:
 
 > Example. Figure, cost 4, 1/3. As soon as there is a card with 1 or more damage, destroy it.
 
+## Playing a card
+
+What changes how a card is played: in `keywords`, instead of an ability.
+
+### `alsoPay`
+
+An extra cost of the card. If it is `optional`, playing the card with it is a move of its own, and `paid` tells later whether it was paid.
+
+Beside it:
+
+- `optional`: The player needn't pay it
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 2, "health": 2,
+    "keywords": [{ "extra": { "coin": 1 } }],
+    "abilities": [{ "when": "enters", "if": { "paid": "extra" }, "do": [{ "draw": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 2/2. Extra 1 (you may also pay 1). When this enters, if extra was paid, draw a card.
+
 ## Effects
 
 What happens: in every `do`, one after another.
@@ -142,6 +208,20 @@ Beside it:
 ```
 
 > Example. Order, cost 2, defence 1. Deal 2 damage to any target.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 2 }, "defence": 1,
+    "do": [{
+      "damage": { "if": { "count": { "of": "you", "type": "figure" }, "atLeast": 2 }, "then": 4, "else": 2 },
+      "to": { "target": "any" }
+    }]
+  }
+}
+```
+
+> Example. Order, cost 2, defence 1. Deal damage to any target: 4 if you have 2 or more figures, otherwise 2.
 
 ### `gainLife`
 
@@ -373,6 +453,129 @@ Beside it:
 
 > Example. Order, cost 1, defence 1. Tap target figure.
 
+### `may`
+
+The player may do this: they are asked `yes` or `no`, or if the first effect chooses a card, for a card or `no`. If it can't be done or paid, nobody is asked, and it counts as `no`. What happens inside doesn't change what `it` means afterwards.
+
+Beside it:
+
+- `who` (can be left out): Who may, if it isn't you: `{ "controllerOf": … }` with a card or a player is that card's player, or that player. Then `it` is that card, and inside `may` and `then`, "you" is that player
+- `then` (can be left out): What happens next if they do it
+- `else` (can be left out): What happens instead if they don't
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "may": [{ "draw": 1 }], "then": [{ "discard": 1 }] }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. You may draw a card. If you do, discard a card.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "may": [{ "discard": 1 }], "then": [{ "draw": 2 }] }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. You may discard a card. If you do, draw 2 cards.
+
+### `pay`, as an effect
+
+Pay this. It stands first in a `may`, so that the player can refuse.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{
+      "may": [{ "pay": { "coin": 2 } }], "who": { "controllerOf": { "target": { "zone": "stack" } } },
+      "else": [{ "cancel": "it" }]
+    }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. The player of target card being played may pay 2. If they don't, cancel it.
+
+### `if`
+
+If this is true as the effect happens, do that.
+
+Beside it:
+
+- `then`: What happens then
+- `else` (can be left out): What happens otherwise
+
+```json
+{
+  "Blast": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "destroy": { "target": { "type": "figure" } } }]
+  },
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "if": { "count": { "of": "you", "type": "figure" }, "atLeast": 2 }, "then": [{ "draw": 1 }] }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. If you have 2 or more figures, draw a card.
+
+### `cancel`
+
+Put a card that is being played into its owner's discard pile before it happens. The ability of a card can't be cancelled.
+
+Beside it:
+
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
+
+```json
+{
+  "Healer": {
+    "type": "figure", "cost": { "coin": 1 }, "power": 1, "health": 1,
+    "abilities": [{ "pay": { "tap": "this" }, "do": [{ "gainLife": 1 }] }]
+  },
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "cancel": { "target": { "zone": "stack", "type": "order" } } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Cancel target order being played.
+
+### `copy`
+
+Make a second one of this card while it happens. The copy happens next, unless somebody answers. It is yours, costs nothing and is gone afterwards: it never goes to a hand, a pile or the table.
+
+Beside it:
+
+- `newTargets` (can be left out): true: you choose new targets for the copy; if left out, it has the same
+
+```json
+{
+  "Stop": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "cancel": { "target": { "zone": "stack" } } }]
+  },
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [
+      { "damage": 1, "to": { "target": "any" } },
+      { "may": [{ "pay": { "coin": 1 } }], "then": [{ "copy": "this", "newTargets": true }] }
+    ]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Deal 1 damage to any target. You may pay 1. If you do, copy this and choose new targets.
+
 ## Events
 
 What can set an ability off: after `when`. A condition can ask for it, too: after `happened`.
@@ -518,9 +721,78 @@ It also has these keywords.
 
 > Example. Order, cost 1, defence 2. Target figure you have gets tireless until end of turn.
 
+### `can`
+
+You can do this with it, though the rules don't allow it: play a card of yours from where it is, for its cost and when you could play it from your hand. Only an effect gives this.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [
+      { "move": { "top": 1, "of": "deck" }, "to": "exile" },
+      { "give": { "can": "be played" }, "to": "it", "until": "endOfTurn" }
+    ]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Put the top card of your deck into exile. You can play it until end of turn.
+
+### `cost`
+
+It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 3 }, "power": 2, "health": 2,
+    "abilities": [{
+      "while": { "count": { "of": "you", "type": "figure" }, "atLeast": 2 }, "give": { "cost": { "coin": -2 } }
+    }]
+  }
+}
+```
+
+> Example. Figure, cost 3, 2/2. While you have 2 or more figures, this costs 2 less.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 1, "gem": 1 }, "power": 2, "health": 2,
+    "abilities": [{ "while": { "you": { "life": { "atMost": 5 } } }, "give": { "cost": { "coin": -2 } } }]
+  }
+}
+```
+
+This example changes the rules, so that there is a second resource:
+
+```json
+{
+  "resources": { "kinds": ["coin", "gem"] }
+}
+```
+
+> Example. Figure, cost 1 coin + 1 gem, 2/2. While you have 5 or less life, this costs 2 coin less.
+
+### `timing`
+
+When it can be played, instead of what its type says. Only a card's own ability gives this, to the card itself: it works where the card can be played from.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 1 }, "power": 1, "health": 3,
+    "abilities": [{ "always": true, "give": { "timing": "anytime" } }]
+  }
+}
+```
+
+> Example. Figure, cost 1, 1/3. This can be played at any time.
+
 ## Conditions
 
-What can be true or not: after `while`, and in `loses`.
+What can be true or not: after `while` and `if`, and in `loses`.
 
 ### `count`
 
@@ -549,7 +821,8 @@ This happened this turn.
 
 Beside it:
 
-- `who` (can be left out; `"you"` or `"opponent"`): To which player, or to one of whose cards; if left out, to this card or to you
+- `who` (can be left out; `"you"` or `"opponent"` or `"this"`): To which player, or to one of whose cards, or only to this card; if left out, to this card or to you
+- `since` (can be left out; `"turnStarts"`): Since when: this turn, as if left out
 
 ```json
 {
@@ -587,6 +860,60 @@ Your life or resources are like this.
 ```
 
 > Example. Figure, cost 2, 2/2. While you have 5 or less life, this gets +2 power.
+
+### `not`
+
+This isn't true.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 1 }, "power": 1, "health": 2,
+    "abilities": [{
+      "pay": { "tap": "this" },
+      "do": [{ "gainLife": 1 }, { "if": { "not": { "happened": "enters", "who": "this" } }, "then": [{ "draw": 1 }] }]
+    }]
+  }
+}
+```
+
+> Example. Figure, cost 1, 1/2. Tap this: gain 1 life. If this didn't enter this turn, draw a card.
+
+### `allOf`
+
+All of these are true.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{
+      "if": {
+        "allOf": [{ "count": { "of": "you", "type": "figure" }, "atLeast": 2 }, { "you": { "life": { "atMost": 5 } } }]
+      },
+      "then": [{ "draw": 1 }]
+    }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. If you have 2 or more figures and you have 5 or less life, draw a card.
+
+### `paid`
+
+The extra cost of this keyword was paid as the card was played.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "keywords": [{ "extra": { "coin": 2 } }],
+    "do": [{ "gainLife": { "if": { "paid": "extra" }, "then": 5, "else": 2 } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Extra 2 (you may also pay 2). Gain life: 5 if extra was paid, otherwise 2.
 
 ## Costs
 
@@ -675,7 +1002,7 @@ Put a card of your own from play on your discard pile: `"this"`, or one that you
 
 ## Picks
 
-Who or what is meant: after `to`, `destroy`, `move`, `ready` and `tap`. A list means all of them.
+Who or what is meant: after `to`, `destroy`, `move`, `ready`, `tap`, `cancel` and `controllerOf`. A list means all of them.
 
 ### `target`
 

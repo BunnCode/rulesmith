@@ -19,17 +19,17 @@ export function observe(s: BState, p: Player): BState {
   }
   const sides: BState["sides"] = [...s.sides];
   sides[1 - p] = { ...other, deck, hand: [...unknown, ...known] };
-  const queue = s.queue.length ? s.queue.map((step) => seenStep(step, 1 - p as Player, other.hand)) : [];
+  const queue = s.queue.length ? s.queue.map((step) => seenStep(step, 1 - p as Player, other.hand.filter((ref) => !known.includes(ref)), other.hand)) : [];
   return { ...s, sides, cards, queue, _legal: undefined, _now: undefined };
 }
 
-/** What a step tells the player who isn't `other`. */
-function seenStep(step: Step, other: Player, hand: Ref[]): Step {
+/** What a step tells the player who isn't `other`. `unknown`: the cards in the `hand` of the other that they don't know. */
+function seenStep(step: Step, other: Player, unknown: Ref[], hand: Ref[]): Step {
   // How far the other player has got with the cards that they look at would tell which ones they moved.
   if (step.t === "look" && step.p === other) return { ...step, from: 0 };
   // And their "it", if an effect put cards into their hand, whether one that they have chosen since is among these.
-  const seen = (f: Frame): Frame => (f.you !== other ? f : { ...f, it: f.it.filter((ref) => !hand.includes(ref)) });
-  return step.t === "do" ? { ...step, frames: step.frames.map(seen) } : step.t === "choose" ? { ...step, f: seen(step.f) } : step;
+  const seen = (f: Frame): Frame => ({ ...f, it: f.it.filter((ref) => !(f.you === other ? hand : unknown).includes(ref)) });
+  return step.t === "do" ? { ...step, frames: step.frames.map(seen) } : step.t === "choose" || step.t === "offer" ? { ...step, f: seen(step.f) } : step;
 }
 
 /** Deals the unknown cards out of the pool at random: a state in which p would see `obs`. */

@@ -1,4 +1,4 @@
-import type { Abilities, Amount, Battle, ChangeDef, Compiled, Filter, OngoingDef, PickDef, Test, UseDef } from "./compile.js";
+import type { Abilities, Amount, Battle, ChangeDef, Compiled, Filter, OngoingDef, PickDef, Test } from "./compile.js";
 import { frame, playerOf, playerRef, type BCard, type BState, type Frame, type Like, type Now, type Player, type Ref } from "./state.js";
 import { inPlay, inPlayOf, refsIn, zoneOf } from "./zones.js";
 
@@ -26,7 +26,8 @@ function numberOf(b: Battle, s: BState, ref: Ref, name: string): number | undefi
 export const num = (b: Battle, s: BState, ref: Ref, name: string): number => numberOf(b, s, ref, name) ?? 0;
 
 /** An amount as it is now, for the player and the card of this frame. */
-export const amountOf = (a: Amount, f: Frame, s: BState, b: Battle): number => (typeof a === "number" ? a : countLike(b, s, a.count, f));
+export const amountOf = (a: Amount, f: Frame, s: BState, b: Battle): number => 
+  (typeof a === "number" ? a : "count" in a ? countLike(b, s, a.count, f) : amountOf(holds(a.when, f, s, b) ? a.then : a.else, f, s, b));
 
 /** A number that `ref` doesn't have passes no test, on either side. */
 export function passes(b: Battle, s: BState, ref: Ref, value: number | undefined, { how, than }: Test, f: Frame): boolean {
@@ -105,9 +106,6 @@ export function abilitiesOf(b: Battle, s: BState, ref: Ref): Abilities[] {
   const { abilities } = b.cards[s.cards[ref]!.def], given = current(b, s).keywords[ref];
   return given ? [...abilities, ...given.map((k) => b.keywords[k])] : abilities;
 }
-
-/** The abilities of a card that can be paid for. A move names one by its place here. */
-export const usesOf = (b: Battle, s: BState, ref: Ref): UseDef[] => abilitiesOf(b, s, ref).flatMap((a) => a.uses);
 
 /** An ongoing ability, and the card in play that has it. */
 interface Source { self: Ref; you: Player; def: OngoingDef }
@@ -294,7 +292,8 @@ function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, numbe
     if (!single.has(ref)) {
       like = (card.damage * 4 + (card.ready ? 2 : 0) + (isNew(s, card) ? 1 : 0)) * b.cards.length + card.def;
       const given = card.given.map(({ change, until }) => `${change}${until ?? ""}`).sort().join();
-      if (events || given || i >= table.length) like = `${like}${events}+${given}${i < table.length ? "" : " defends"}`;
+      const paid = card.paid.join();
+      if (events || given || paid || i >= table.length) like = `${like}${events}+${given}+${paid}${i < table.length ? "" : " defends"}`;
     }
     out.set(ref, waits || stands ? `${like}/${waits ? rowOf(waiting, like) : ""}/${stands ? rowOf(standing, like) : ""}` : like);
   }
@@ -311,7 +310,7 @@ function rowOf(rows: Rows, like: number | string): number {
 function waitingFrames(s: BState): Frame[] {
   const waiting = [...s.stack, ...s.triggers].map(({ f }) => f);
   if (!s.queue.length) return waiting;
-  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" ? [step.f] : [])));
+  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" || step.t === "offer" ? [step.f] : [])));
 }
 
 /** The cards on top of a deck that its player can choose while they look at them. */

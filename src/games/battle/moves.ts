@@ -1,9 +1,11 @@
 import type { Battle } from "./compile.js";
 import { attackMoves, defenceMoves } from "./combat.js";
 import { choosable, lookable, mayStop } from "./choices.js";
+import { mayRefuse } from "./offers.js";
 import { canPay } from "./pay.js";
 import { frame, settledAt, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step } from "./state.js";
-import { abilitiesOf, distinct, optionsOf, usesOf } from "./values.js";
+import { abilitiesOf, distinct, optionsOf } from "./values.js";
+import { isFirst, playable, playedFrom } from "./ways.js";
 import { inPlayOf, isInPlay } from "./zones.js";
 
 /** Who acts, what they can do, and how moves are written. All but `legalMoves` are plain reads. */
@@ -15,7 +17,7 @@ export function actorOf(s: BState): Player | "chance" | null {
   switch (head.t) {
     case "mulligan": case "defend": case "look": return head.p;
     case "target": return head.item.f.you;
-    case "choose": return head.f.you;
+    case "choose": case "offer": return head.f.you;
     default: return "chance";
   }
 }
@@ -38,9 +40,10 @@ function listMoves(b: Battle, s: BState): BMove[] {
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
   if (head.t === "defend") return [...defenceMoves(b, s), { k: "done" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
+  if (head.t === "offer") return [{ k: "yes" }, { k: "no" }];
   if (head.t === "choose" || head.t === "look") {
     const refs = head.t === "choose" ? choosable(b, s, head) : lookable(b, s);
-    return [...refs.map((ref): BMove => ({ k: "choose", ref })), ...(mayStop(head) ? [{ k: "done" } as const] : [])];
+    return [...refs.map((ref): BMove => ({ k: "choose", ref })), ...(mayRefuse(head) ? [{ k: "no" } as const] : mayStop(head) ? [{ k: "done" } as const] : [])];
   }
   if (head.t !== "draw" && head.t !== "find") throw new Error(`battle: nobody can act on "${head.t}"`);
   const { t: k } = head, settled = settledCard(s, head);
@@ -57,22 +60,23 @@ function settledCard(s: BState, head: Extract<Step, { t: "draw" | "find" }>): nu
 /** The cards p can play and the abilities p can use, with all their targets. Cards that are alike are offered once. */
 export function actions(b: Battle, s: BState, p: Player, answering: boolean): BMove[] {
   const out: BMove[] = [], { hand } = s.sides[p];
-  hand.forEach((ref, i) => {
-    const { def } = s.cards[ref]!, card = b.cards[def];
-    if (i > 0 && s.cards[hand[i - 1]]!.def === def) return;                         // hands are in file order
-    if (answering && !card.anytime) return;
-    const f = frame(p, ref);
-    if (!canPay(b, s, p, card.cost, f)) return;
-    for (const targets of targetChoices(b, s, card.script, f)) out.push({ k: "play", ref, targets });
-  });
-  for (const ref of distinct(b, s, inPlayOf(s, p).filter((r) => abilitiesOf(b, s, r).some((a) => a.uses.length)), [])) {
-    const f = frame(p, ref);
-    usesOf(b, s, ref).forEach(({ cost, script }, at) => {
-      if (!canPay(b, s, p, cost, f)) return;
-      for (const targets of targetChoices(b, s, script, f)) out.push({ k: "use", ref, at, targets });
-    });
+  for (const { ref, way: { paid } } of playable(b, s, p, answering)) {
+    for (const targets of targetChoices(b, s, b.cards[s.cards[ref]!.def].script, frame(p, ref))) out.push({ k: "play", ref, targets, ...(paid.length && { paid }) });
   }
+  for (let i = 0; i < hand.length; i++) if (b.cards[s.cards[hand[i]]!.def].usedInHand && isFirst(s, hand, i)) addUses(b, s, p, hand[i], answering, true, out);
+  for (const ref of distinct(b, s, inPlayOf(s, p).filter((r) => abilitiesOf(b, s, r).some((a) => a.uses.length)), [])) addUses(b, s, p, ref, answering, false, out);
   return out;
+}
+
+/** The abilities of a card that p can pay for where it is. A move names each by its place among all that the card has. */
+function addUses(b: Battle, s: BState, p: Player, ref: Ref, answering: boolean, inHand: boolean, out: BMove[]): void {
+  const f = frame(p, ref);
+  let at = -1;
+  for (const { uses } of abilitiesOf(b, s, ref)) for (const use of uses) {
+    at++;
+    if (use.inHand !== inHand || (answering && use.main) || !canPay(b, s, p, use.cost, f)) continue;
+    for (const targets of targetChoices(b, s, use.script, f)) out.push({ k: "use", ref, at, targets });
+  }
 }
 
 /** Every way to choose the targets of a script: none if one of them can't be chosen. */
@@ -109,10 +113,10 @@ const drawer = (s: BState): Player => (s.queue[0] as { p: Player }).p;
 export function moveText(b: Battle, s: BState, m: BMove): string {
   const p = actorOf(s) as Player;
   switch (m.k) {
-    case "keep": case "redraw": case "pass": case "done": return m.k;
+    case "keep": case "redraw": case "pass": case "done": case "yes": case "no": return m.k;
     case "leave": return b.phases[s.phase].leave;
-    case "play": return `play ${refText(b, s, m.ref, p)}${targetTexts(b, s, m.targets, p)}`;
-    case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${targetTexts(b, s, m.targets, p)}`;
+    case "play": return `play ${refText(b, s, m.ref, p)}${marks(from(playedFrom(s, p, m.ref)), ...(m.paid ?? []))}${targetTexts(b, s, m.targets, p)}`;
+    case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${marks(from(s.sides[p].hand.includes(m.ref) ? "hand" : undefined))}${targetTexts(b, s, m.targets, p)}`;
     case "attack": return `attack with ${refText(b, s, m.ref, p)}${m.target < 0 ? "" : targetTexts(b, s, [m.target], p)}`;
     case "defend": return `defend with ${refText(b, s, m.ref, p)}`;
     case "choose": {
@@ -124,6 +128,10 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
   }
 }
 
+/** What makes a move another one than usual: " [from exile] [extra]". */
+const marks = (...words: string[]): string => words.map((word) => word && ` [${word}]`).join("");
+const from = (zone?: string): string => (zone === undefined ? "" : `from ${zone}`);
+
 /** The line that this player may read about a move. */
 export function logText(b: Battle, s: BState, m: BMove, viewer: number): string {
   const head = s.queue[0];
@@ -131,7 +139,7 @@ export function logText(b: Battle, s: BState, m: BMove, viewer: number): string 
   const mover = m.k === "draw" ? drawer(s) : actorOf(s);
   if (mover === viewer) return moveText(b, s, m);
   // Players who could only pass aren't asked, so these would tell that there was something to answer or to defend with.
-  if (m.k === "pass" || m.k === "done") return "";
+  if (m.k === "pass" || m.k === "done" || (m.k === "no" && head.t === "choose" && b.asks[head.ask].secret)) return "";
   if (m.k === "choose" && head.t === "look") return "choose a card";              // which one, only the player who looks may know
   return m.k === "draw" ? `P${drawer(s) + 1} draws a card` : moveText(b, s, m);
 }

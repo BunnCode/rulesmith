@@ -345,10 +345,19 @@
           },
           "do": {
             "description": "What happens as it starts",
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/effect"
-            }
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/effect"
+                }
+              },
+              {
+                "type": "string",
+                "const": "$effects",
+                "description": "What the word takes: \"takes\": \"effects\""
+              }
+            ]
           },
           "act": {
             "description": "The player can play cards and use abilities",
@@ -488,7 +497,7 @@
       "additionalProperties": false
     },
     "keywords": {
-      "description": "The game's own words: each stands for an ability",
+      "description": "The game's own words for cards: each stands for an ability or an extra cost",
       "type": "object",
       "properties": {
         "note": {
@@ -497,7 +506,20 @@
         }
       },
       "additionalProperties": {
-        "$ref": "#/$defs/ability"
+        "$ref": "#/$defs/keyword"
+      }
+    },
+    "verbs": {
+      "description": "The game's own words for what happens: each stands for some effects",
+      "type": "object",
+      "properties": {
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/verb"
       }
     },
     "gameRules": {
@@ -576,7 +598,7 @@
           "keywords": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/$defs/keywordUse"
             }
           },
           "abilities": {
@@ -587,10 +609,19 @@
           },
           "do": {
             "description": "What happens when it is played, in order",
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/effect"
-            }
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/effect"
+                }
+              },
+              {
+                "type": "string",
+                "const": "$effects",
+                "description": "What the word takes: \"takes\": \"effects\""
+              }
+            ]
           },
           "token": {
             "description": "Only made by other cards, never in a deck",
@@ -690,52 +721,135 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "keywordUse": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      ]
+    },
     "cost": {
-      "type": "object",
-      "properties": {
-        "tap": {
-          "description": "Tap this card; it must be ready",
-          "type": "string",
-          "const": "this"
-        },
-        "discard": {
-          "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000
-        },
-        "sacrifice": {
-          "description": "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",
-          "anyOf": [
-            {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "tap": {
+              "description": "Tap this card; it must be ready",
               "type": "string",
               "const": "this"
             },
-            {
-              "type": "object",
-              "properties": {
-                "choose": {
-                  "$ref": "#/$defs/filter"
+            "discard": {
+              "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "sacrifice": {
+              "description": "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "this"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "choose": {
+                      "$ref": "#/$defs/filter"
+                    }
+                  },
+                  "required": [
+                    "choose"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Pay this many of the resource"
+          }
+        },
+        {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "tap": {
+                    "description": "Tap this card; it must be ready",
+                    "type": "string",
+                    "const": "this"
+                  },
+                  "discard": {
+                    "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  "sacrifice": {
+                    "description": "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "this"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "choose": {
+                            "$ref": "#/$defs/filter"
+                          }
+                        },
+                        "required": [
+                          "choose"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "note": {
+                    "description": "Anything you want to remember; the game ignores it",
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "description": "Pay this many of the resource"
                 }
               },
-              "required": [
-                "choose"
-              ],
-              "additionalProperties": false
-            }
-          ]
+              {
+                "type": "string",
+                "const": "$cost",
+                "description": "What the word takes: \"takes\": \"cost\""
+              }
+            ]
+          }
         },
-        "note": {
-          "description": "Anything you want to remember; the game ignores it",
-          "type": "string"
+        {
+          "type": "string",
+          "const": "$cost",
+          "description": "What the word takes: \"takes\": \"cost\""
         }
-      },
-      "additionalProperties": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 1000,
-        "description": "Pay this many of the resource"
-      }
+      ]
     },
     "filter": {
       "type": "object",
@@ -1005,6 +1119,15 @@
         },
         {
           "$ref": "#/$defs/condition.you"
+        },
+        {
+          "$ref": "#/$defs/condition.not"
+        },
+        {
+          "$ref": "#/$defs/condition.allOf"
+        },
+        {
+          "$ref": "#/$defs/condition.paid"
         }
       ]
     },
@@ -1039,11 +1162,19 @@
           "$ref": "#/$defs/event"
         },
         "who": {
-          "description": "To which player, or to one of whose cards; if left out, to this card or to you",
+          "description": "To which player, or to one of whose cards, or only to this card; if left out, to this card or to you",
           "type": "string",
           "enum": [
             "you",
-            "opponent"
+            "opponent",
+            "this"
+          ]
+        },
+        "since": {
+          "description": "Since when: this turn, as if left out",
+          "type": "string",
+          "enum": [
+            "turnStarts"
           ]
         },
         "note": {
@@ -1100,6 +1231,61 @@
         "$ref": "#/$defs/number"
       }
     },
+    "condition.not": {
+      "type": "object",
+      "properties": {
+        "not": {
+          "$ref": "#/$defs/condition"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "not"
+      ],
+      "additionalProperties": false,
+      "description": "This isn't true"
+    },
+    "condition.allOf": {
+      "type": "object",
+      "properties": {
+        "allOf": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "allOf"
+      ],
+      "additionalProperties": false,
+      "description": "All of these are true"
+    },
+    "condition.paid": {
+      "type": "object",
+      "properties": {
+        "paid": {
+          "type": "string"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paid"
+      ],
+      "additionalProperties": false,
+      "description": "The extra cost of this keyword was paid as the card was played"
+    },
     "ability": {
       "anyOf": [
         {
@@ -1137,10 +1323,19 @@
           ]
         },
         "do": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/effect"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
           "description": "The effects, in order"
         },
         "limit": {
@@ -1149,6 +1344,10 @@
           "enum": [
             "firstEachTurn"
           ]
+        },
+        "if": {
+          "description": "Only if this is true: as it is set off, and still as its effects happen",
+          "$ref": "#/$defs/condition"
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -1196,6 +1395,21 @@
         },
         {
           "$ref": "#/$defs/effect.tap"
+        },
+        {
+          "$ref": "#/$defs/effect.may"
+        },
+        {
+          "$ref": "#/$defs/effect.pay"
+        },
+        {
+          "$ref": "#/$defs/effect.if"
+        },
+        {
+          "$ref": "#/$defs/effect.cancel"
+        },
+        {
+          "$ref": "#/$defs/effect.copy"
         },
         {
           "$ref": "#/$defs/effect.own"
@@ -1283,6 +1497,11 @@
           "items": {
             "$ref": "#/$defs/pick"
           }
+        },
+        {
+          "type": "string",
+          "const": "$player",
+          "description": "What the word takes: \"takes\": \"player\""
         }
       ]
     },
@@ -1395,13 +1614,8 @@
       "additionalProperties": false,
       "description": "This many cards from the top of your deck; if it holds fewer, all of them"
     },
-    "amount": {
+    "worked out": {
       "anyOf": [
-        {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000
-        },
         {
           "type": "object",
           "properties": {
@@ -1418,6 +1632,96 @@
             "count"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "if": {
+              "$ref": "#/$defs/condition",
+              "description": "What decides"
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "$ref": "#/$defs/filter",
+                      "description": "One for each of these cards"
+                    },
+                    "note": {
+                      "description": "Anything you want to remember; the game ignores it",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "The number if it is true"
+            },
+            "else": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "$ref": "#/$defs/filter",
+                      "description": "One for each of these cards"
+                    },
+                    "note": {
+                      "description": "Anything you want to remember; the game ignores it",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "The number if it isn't"
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "required": [
+            "if",
+            "then",
+            "else"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "amount": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        {
+          "$ref": "#/$defs/worked out"
+        },
+        {
+          "type": "string",
+          "const": "$number",
+          "description": "What the word takes: \"takes\": \"number\""
         }
       ]
     },
@@ -1672,6 +1976,20 @@
       "additionalProperties": false,
       "description": "Change something: its numbers or its keywords"
     },
+    "costChange": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -1000,
+        "maximum": 1000
+      }
+    },
     "changes": {
       "type": "object",
       "properties": {
@@ -1681,6 +1999,24 @@
           "items": {
             "type": "string"
           }
+        },
+        "can": {
+          "description": "You can do this with it, though the rules don't allow it: play a card of yours from where it is, for its cost and when you could play it from your hand. Only an effect gives this",
+          "type": "string",
+          "enum": [
+            "be played"
+          ]
+        },
+        "cost": {
+          "description": "It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from",
+          "$ref": "#/$defs/costChange"
+        },
+        "timing": {
+          "description": "When it can be played, instead of what its type says. Only a card's own ability gives this, to the card itself: it works where the card can be played from",
+          "type": "string",
+          "enum": [
+            "anytime"
+          ]
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -1736,11 +2072,195 @@
       "additionalProperties": false,
       "description": "Tap something, so that it can't attack or be tapped for a cost until it is ready again"
     },
+    "effect.may": {
+      "type": "object",
+      "properties": {
+        "may": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ]
+        },
+        "who": {
+          "description": "Who may, if it isn't you: `{ \"controllerOf\": … }` with a card or a player is that card's player, or that player. Then `it` is that card, and inside `may` and `then`, \"you\" is that player",
+          "type": "object",
+          "properties": {
+            "controllerOf": {
+              "$ref": "#/$defs/picks"
+            }
+          },
+          "required": [
+            "controllerOf"
+          ],
+          "additionalProperties": false
+        },
+        "then": {
+          "description": "What happens next if they do it",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ]
+        },
+        "else": {
+          "description": "What happens instead if they don't",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "may"
+      ],
+      "additionalProperties": false,
+      "description": "The player may do this: they are asked `yes` or `no`, or if the first effect chooses a card, for a card or `no`. If it can't be done or paid, nobody is asked, and it counts as `no`. What happens inside doesn't change what `it` means afterwards"
+    },
+    "effect.pay": {
+      "type": "object",
+      "properties": {
+        "pay": {
+          "$ref": "#/$defs/cost"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pay"
+      ],
+      "additionalProperties": false,
+      "description": "Pay this. It stands first in a `may`, so that the player can refuse"
+    },
+    "effect.if": {
+      "type": "object",
+      "properties": {
+        "if": {
+          "$ref": "#/$defs/condition"
+        },
+        "then": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
+          "description": "What happens then"
+        },
+        "else": {
+          "description": "What happens otherwise",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "if",
+        "then"
+      ],
+      "additionalProperties": false,
+      "description": "If this is true as the effect happens, do that"
+    },
+    "effect.cancel": {
+      "type": "object",
+      "properties": {
+        "cancel": {
+          "$ref": "#/$defs/picks"
+        },
+        "count": {
+          "description": "How many cards to `choose`; if left out, one. `{ \"upTo\": 2 }` lets the player stop earlier",
+          "$ref": "#/$defs/count"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cancel"
+      ],
+      "additionalProperties": false,
+      "description": "Put a card that is being played into its owner's discard pile before it happens. The ability of a card can't be cancelled"
+    },
+    "effect.copy": {
+      "type": "object",
+      "properties": {
+        "copy": {
+          "type": "string",
+          "const": "this"
+        },
+        "newTargets": {
+          "description": "true: you choose new targets for the copy; if left out, it has the same",
+          "type": "boolean"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "copy"
+      ],
+      "additionalProperties": false,
+      "description": "Make a second one of this card while it happens. The copy happens next, unless somebody answers. It is yours, costs nothing and is gone afterwards: it never goes to a hand, a pile or the table"
+    },
     "effect.own": {
       "type": "object",
       "minProperties": 1,
       "propertyNames": {
-        "pattern": "^(?!(damage|gainLife|draw|create|destroy|move|discard|look|give|ready|tap)$).+$"
+        "pattern": "^(?!(damage|gainLife|draw|create|destroy|move|discard|look|give|ready|tap|may|pay|if|cancel|copy)$).+$"
       },
       "description": "A verb that the game defines"
     },
@@ -1751,11 +2271,35 @@
           "$ref": "#/$defs/cost"
         },
         "do": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/effect"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
           "description": "The effects, in order"
+        },
+        "timing": {
+          "description": "When you can: on your own turn with nothing waiting, or at any time, as if left out",
+          "type": "string",
+          "enum": [
+            "main",
+            "anytime"
+          ]
+        },
+        "from": {
+          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it",
+          "type": "string",
+          "enum": [
+            "hand"
+          ]
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -1841,10 +2385,19 @@
           "additionalProperties": false
         },
         "do": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/effect"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
           "description": "The effects, in order; `it` is the card"
         },
         "note": {
@@ -1858,6 +2411,361 @@
       ],
       "additionalProperties": false,
       "description": "As soon as this is true of a card, do that to it"
+    },
+    "verb": {
+      "type": "object",
+      "properties": {
+        "takes": {
+          "description": "What stands after it: `{ \"foresee\": 2 }`. In the definition, `$number` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "alsoTakes": {
+          "description": "What stands in a `do` beside it, `$effects` in the definition",
+          "type": "string",
+          "enum": [
+            "effects"
+          ]
+        },
+        "do": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
+          "description": "The effects that it stands for"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "do"
+      ],
+      "additionalProperties": false
+    },
+    "keyword": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/keyword.when"
+        },
+        {
+          "$ref": "#/$defs/keyword.pay"
+        },
+        {
+          "$ref": "#/$defs/keyword.while"
+        },
+        {
+          "$ref": "#/$defs/keyword.always"
+        },
+        {
+          "$ref": "#/$defs/keyword.asSoonAs"
+        },
+        {
+          "$ref": "#/$defs/keyword.alsoPay"
+        }
+      ]
+    },
+    "keyword.when": {
+      "type": "object",
+      "properties": {
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/event"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/event"
+              }
+            }
+          ]
+        },
+        "do": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
+          "description": "The effects, in order"
+        },
+        "limit": {
+          "description": "Only the first time in each turn",
+          "type": "string",
+          "enum": [
+            "firstEachTurn"
+          ]
+        },
+        "if": {
+          "description": "Only if this is true: as it is set off, and still as its effects happen",
+          "$ref": "#/$defs/condition"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "When this happens, do that. A list means any of these events"
+    },
+    "keyword.pay": {
+      "type": "object",
+      "properties": {
+        "pay": {
+          "$ref": "#/$defs/cost"
+        },
+        "do": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
+          "description": "The effects, in order"
+        },
+        "timing": {
+          "description": "When you can: on your own turn with nothing waiting, or at any time, as if left out",
+          "type": "string",
+          "enum": [
+            "main",
+            "anytime"
+          ]
+        },
+        "from": {
+          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it",
+          "type": "string",
+          "enum": [
+            "hand"
+          ]
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pay",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "Pay this to do that"
+    },
+    "keyword.while": {
+      "type": "object",
+      "properties": {
+        "while": {
+          "$ref": "#/$defs/condition"
+        },
+        "give": {
+          "$ref": "#/$defs/changes",
+          "description": "The change: numbers to add, keywords, or both"
+        },
+        "to": {
+          "description": "Which cards it changes",
+          "$ref": "#/$defs/picks"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "while",
+        "give"
+      ],
+      "additionalProperties": false,
+      "description": "As long as this is true, the cards in `to` are changed, or this card if `to` is left out"
+    },
+    "keyword.always": {
+      "type": "object",
+      "properties": {
+        "always": {
+          "type": "boolean",
+          "const": true
+        },
+        "give": {
+          "$ref": "#/$defs/changes",
+          "description": "The change: numbers to add, keywords, or both"
+        },
+        "to": {
+          "description": "Which cards it changes",
+          "$ref": "#/$defs/picks"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "always",
+        "give"
+      ],
+      "additionalProperties": false,
+      "description": "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out"
+    },
+    "keyword.asSoonAs": {
+      "type": "object",
+      "properties": {
+        "asSoonAs": {
+          "type": "object",
+          "properties": {
+            "each": {
+              "$ref": "#/$defs/filter"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "each"
+          ],
+          "additionalProperties": false
+        },
+        "do": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
+          "description": "The effects, in order; `it` is the card"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asSoonAs",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "As soon as this is true of a card, do that to it"
+    },
+    "keyword.alsoPay": {
+      "type": "object",
+      "properties": {
+        "alsoPay": {
+          "$ref": "#/$defs/cost"
+        },
+        "optional": {
+          "type": "boolean",
+          "const": true,
+          "description": "The player needn't pay it"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alsoPay",
+        "optional"
+      ],
+      "additionalProperties": false,
+      "description": "An extra cost of the card. If it is `optional`, playing the card with it is a move of its own, and `paid` tells later whether it was paid"
     }
   }
 }

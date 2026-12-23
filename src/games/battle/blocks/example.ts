@@ -44,7 +44,10 @@ export const EXAMPLE_RULES: object = {
     defence: { style: "add up", stat: "defence", from: ["hand"] },
     damage: { style: "difference", power: "power" },
   },
-  keywords: { tireless: { when: "attacks", limit: "firstEachTurn", do: [{ ready: "this" }] } },
+  keywords: {
+    tireless: { when: "attacks", limit: "firstEachTurn", do: [{ ready: "this" }] },
+    extra: { takes: "cost", alsoPay: "$cost", optional: true },
+  },
   gameRules: [{ asSoonAs: { each: { type: "figure", damage: { atLeast: "health" } } }, do: [{ destroy: "it" }] }],
   loses: [{ you: { life: { atMost: 0 } } }, { happened: "emptyDraw", who: "you" }],
   maxTurns: 50,

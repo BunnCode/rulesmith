@@ -8,8 +8,8 @@ export const numeral = (n: number): string => (n < 0 ? `−${-n}` : String(n));
 
 export const article = (noun: string): string => (noun.startsWith("other ") ? `an${noun}` : `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`);
 
-/** "the top card of your deck", "the top 2 cards of your deck". `each`: what one card each is for, if that is how they are counted. */
-export const topCards = (n: any, each: string): string => `the top ${typeof n !== "number" || n === 1 ? "card" : `${numeral(n)} cards`} of your deck${each}`;
+/** With one space between those that there are. */
+export const spaced = (...parts: string[]): string => parts.filter(Boolean).join(" ");
 
 /** "a", "a and b", "a, b and c". */
 export function joined(list: string[], last = "and"): string {

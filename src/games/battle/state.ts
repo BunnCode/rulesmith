@@ -1,5 +1,5 @@
 import type { Outcome } from "../../core/game.js";
-import type { Battle, Filter } from "./compile.js";
+import type { Battle, Cost, Filter, Offer } from "./compile.js";
 import { inPlay } from "./zones.js";
 
 /**
@@ -32,7 +32,7 @@ export interface Frame {
   targets: Ref[][];
   /** The cards settled so far for each of the `asks` of the effect that comes next, or of the cost being paid. */
   got: Ref[][];
-  /** The extra costs that were paid. */
+  /** The extra costs that were paid for its card, for an ability that something set off: the card may have left play since. */
   paid: string[];
   /** Whether the last effect happened. */
   did: boolean;
@@ -59,12 +59,16 @@ export interface BCard {
   arrived: number;
   /** When it last came into play: higher than for all cards that came before. */
   order: number;
-  /** What effects have changed about it, until it leaves play. */
+  /** What effects have changed about it, until it goes to another zone. */
   given: Given[];
+  /** The extra costs that were paid as it was played, by their keywords. */
+  paid: string[];
+  /** It is a copy on the stack. There is no such card, so it never goes to another zone. */
+  copy: boolean;
 }
 
-/** A change that an effect gave to a card: its place in `Battle.changes`, and when it ends if not with the card. */
-export interface Given { change: number; until?: "endOfTurn" }
+/** A change that an effect gave to a card: its place in `Battle.changes`, and the turn with whose end it ends if not with the card. */
+export interface Given { change: number; until?: number }
 
 export const UNKNOWN = -1;
 export const EVERYONE = 3;
@@ -104,8 +108,9 @@ export type Step =
   /**
    * The player of `f` chooses cards for an ask (its place in `Battle.asks`), from left to right: `most` at
    * most, and `least` at least. They go to the effect or the cost behind this step, to its frame number `to`.
+   * If that is `offered`, they can refuse before the first card.
    */
-  | { t: "choose"; ask: number; f: Frame; to: number; least: number; most: number; chosen: Ref[] }
+  | { t: "choose"; ask: number; f: Frame; to: number; least: number; most: number; chosen: Ref[]; offered?: Offered }
   /** Chance shows the `n` cards on top of p's deck to those in `known`, one at a time; `at` of them are found. If `to` is there, they are for that frame, as above. */
   | { t: "find"; p: Player; n: number; at: number; known: number; to?: number }
   /**
@@ -113,8 +118,10 @@ export type Step =
    * the bottom: none before number `from`; `down` went there. Then `placed` counts the cards whose order on top is settled.
    */
   | { t: "look"; p: Player; n: number; from: number; down: number; placed?: number }
-  /** What was played or used goes on the stack once its cost (the place in `Battle.costs`) is paid. */
-  | { t: "pay"; item: StackItem; cost: number }
+  /** What was played or used goes on the stack once its cost is paid. */
+  | { t: "pay"; item: StackItem; cost: Cost }
+  /** The player of `f` may do this. */
+  | { t: "offer"; f: Frame } & Offered
   /**
    * Effects (their places in `Battle.effects`) in order, from number `at` on. What a standing rule does
    * for several cards has a frame for each: every effect happens for all of them, from number `turn` on,
@@ -122,12 +129,15 @@ export type Step =
    */
   | { t: "do"; effects: number[]; at: number; frames: Frame[]; turn: number };
 
+/** What a player may do or refuse, and whose effect says so. */
+export interface Offered { offer: Offer; by: Player }
+
 /** A card that was played, or an ability that was used or set off, before it happens. */
 export interface StackItem {
   /** Its place in `Battle.scripts`. */
   script: number;
   f: Frame;
-  /** It is the card `f.self` itself, not one of its abilities. */
+  /** It is the card `f.self` itself (or a copy, which has a `BCard` of its own as long as it is here), not one of its abilities. */
   card: boolean;
 }
 
@@ -197,8 +207,8 @@ export type BMove =
   | { k: "redraw" }
   /** Leave the phase, or end the turn. */
   | { k: "leave" }
-  /** Play this card from the hand. */
-  | { k: "play"; ref: Ref; targets: Ref[] }
+  /** Play this card, with these extra costs (their keywords). */
+  | { k: "play"; ref: Ref; targets: Ref[]; paid?: string[] }
   /** Use this card's ability number `at` (its place in `CardDef.uses`). */
   | { k: "use"; ref: Ref; at: number; targets: Ref[] }
   /** Attack this player or card. */
@@ -209,6 +219,9 @@ export type BMove =
   | { k: "done" }
   /** Don't answer. */
   | { k: "pass" }
+  /** Do what an effect offers, or don't. */
+  | { k: "yes" }
+  | { k: "no" }
   /** The next target of a trigger, or the next card that the queue's head asks for. */
   | { k: "choose"; ref: Ref }
   /** Chance: this card (its place in `Battle.cards`) is drawn. */
@@ -251,9 +264,12 @@ export function counted(deck: number[], def: number, by: number): number[] {
   return out;
 }
 
+/** Shared by all cards that have none. */
+const NONE: never[] = [];
+
 /** A card that wasn't there before; it still has to be put somewhere. */
 export function newCard(s: BState, owner: Player, def: number, known: number): Ref {
-  return s.cards.push({ def, owner, nr: 0, known, ready: true, damage: 0, arrived: 0, order: 0, given: [] }) - 1;
+  return s.cards.push({ def, owner, nr: 0, known, ready: true, damage: 0, arrived: 0, order: 0, given: NONE, paid: NONE, copy: false }) - 1;
 }
 
 export function putInHand(s: BState, p: Player, ref: Ref): void {
@@ -343,7 +359,7 @@ export function putOnStack(s: BState, item: StackItem): void {
 const without = (refs: Ref[], ref: Ref): Ref[] => refs.filter((r) => r !== ref);
 
 /** Takes a card out of whatever zone it is in, except a hand. */
-function takeOut(s: BState, ref: Ref): void {
+export function takeOut(s: BState, ref: Ref): void {
   const side = s.sides[s.cards[ref]!.owner];
   if (side.table.includes(ref)) side.table = without(side.table, ref);
   else if (s.attack?.defenders.includes(ref)) s.attack = { ...s.attack, defenders: without(s.attack.defenders, ref) };
@@ -355,16 +371,16 @@ function takeOut(s: BState, ref: Ref): void {
 
 /**
  * Moves a card to its owner's hand, their discard pile or a zone of the game, and gives its id from now
- * on; null for a token, which is gone. Nothing that happened to it in play stays on it.
+ * on; null for a token or a copy, which is gone. Nothing that happened to it in play stays on it.
  */
 export function moveTo(b: Battle, s: BState, ref: Ref, to: string): Ref | null {
-  const { def, owner, known } = s.cards[ref]!, side = s.sides[owner], toHand = to === "hand";
+  const { def, owner, known, copy: isCopy } = s.cards[ref]!, side = s.sides[owner], toHand = to === "hand";
   const fromHand = side.hand.includes(ref), fromDeck = side.top.includes(ref);
   if (fromHand && toHand) return ref;
   if (fromHand) ref = takeFromHand(s, ref);
   else takeOut(s, ref);
-  change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0, given: [], known: toHand ? known : EVERYONE });
-  if (b.cards[def].token) return null;
+  change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0, given: NONE, paid: NONE, known: toHand ? known : EVERYONE });
+  if (b.cards[def].token || isCopy) return null;
   if (toHand) {
     if (!fromDeck) ref = newCard(s, owner, def, known);
     putInHand(s, owner, ref);
@@ -409,6 +425,11 @@ export function takeTop(s: BState, p: Player, def: number): Ref {
   else side.bottom = side.bottom.slice(1);
   if (!(s.cards[ref]!.known & knows)) change(s, ref, { known: s.cards[ref]!.known | knows });
   return ref;
+}
+
+/** Does these effects (places in `Battle.effects`) next, before all that waits. */
+export function doNext(s: BState, effects: number[], f: Frame): void {
+  if (effects.length) s.queue.unshift({ t: "do", effects, at: 0, frames: [{ ...f, got: [] }], turn: 0 });
 }
 
 /** p draws n cards after everything else that waits, or `first`. */

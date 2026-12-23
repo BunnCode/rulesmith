@@ -19,7 +19,8 @@ it.each(BLOCKS)("$group $word", (b) => {
   expect(b.examples.length).toBeGreaterThan(0);
   for (const e of b.examples) {
     const game = exampleGame(e);
-    expect(JSON.stringify(e.card)).toContain(b.own ? words[b.own][0] : b.word);
+    // A card says some words through a keyword of the game.
+    expect(JSON.stringify([e.card, ...Object.entries(words.keywords).filter(([k]) => JSON.stringify(e.card).includes(`"${k}"`))])).toContain(b.own ? words[b.own][0] : b.word);
     expect(readCard(game.rules, "Example")).toContain(e.reads);
     for (const s of e.scenarios) expect(runScenario(game, s), s.name).toEqual([]);
   }

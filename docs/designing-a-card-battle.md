@@ -138,7 +138,7 @@ The second part is what the tool reads from the card. The app shows this sentenc
 npm run check "--" --rules my-game --cards 1
 ```
 
-`type` is one of the types in `rules.json`. `cost` says what you pay (`{}` if it is free). A fighter has `power`, the damage of its attack, and `health`, the damage it can take. The sentence shortens these two to 2/2.
+`type` is one of the types in `rules.json`; a list, `["fighter", "relic"]`, makes the card both, and it is played like the first. `cost` says what you pay (`{}` if it is free). A fighter has `power`, the damage of its attack, and `health`, the damage it can take. The sentence shortens these two to 2/2.
 
 (Two scenarios fail until the card is finished: they are about the real Spark Runner.) Next, a **keyword**, a word that stands for an ability. `swift` is defined in this game's `rules.json`, and the sentence explains it. Mind the new comma after `"health": 2`:
 
@@ -240,7 +240,7 @@ What stands in `may` can be refused. The player isn't asked at all if they can't
 | pay something to do something | `"pay":` a cost, `"do":`. A cost is energy, `"tap": "this"`, `"discard": 1`, `"sacrifice": "this"` or a card that you choose, or `"return":` a card that you choose, which goes back to your hand |
 | as long as something is true | `"while":` a condition, `"give":` a change |
 | as long as the card is in play | `"always": true, "give":` a change, `"to":` which cards |
-| only until the turn ends | `"until": "endOfTurn"`, beside a `give` that stands in a `do` |
+| only until the turn ends | `"until": "endOfTurn"` (or `"endOfYourNextTurn"`), beside a `give` that stands in a `do` |
 | what can't defend against a card | `"always": true, "give": { "cannot": { "be defended": { "by":` a filter `} } }`, for games in which cards block |
 | how this card is played | `"always": true` or `"while":` with `"give": { "cost": { "energy": -1 } }` (it costs 1 less) or `"give": { "timing": "anytime" }`. After a `move` to another zone, `"give": { "can": "be played" }, "to": "it"` lets you play the card from there |
 

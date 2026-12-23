@@ -69,7 +69,12 @@ export function applyMove(b: Battle, before: BState, m: BMove): BState {
     case "use": use(b, s, m.ref, m.at, m.targets); break;
     case "attack": declareAttack(new Doing(b, s, frame(s.active, m.ref)), m.target); break;
     case "defend": defendWith(s, m.ref); break;
-    case "done": chooseNoMore(s); break;
+    case "done": {
+      const head = s.queue[0];
+      if (head.t === "choose" && !head.chosen.length) s.steps--;                 // as for "pass": they might have had nothing to choose
+      chooseNoMore(s);
+      break;
+    }
     case "pass":
       // As if nobody had been asked: otherwise `steps` would tell the other player who could have answered.
       s.steps--;

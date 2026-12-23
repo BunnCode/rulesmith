@@ -285,6 +285,32 @@ describe("a card that leaves the hand", () => {
   });
 });
 
+it("doesn't tell the other player whether somebody who chose no card had one to choose", () => {
+  const card = trick({ do: [{ move: { choose: { of: "you", zone: "hand", type: "fighter" } }, to: "exile", count: { upTo: 1 } }, { gainLife: 1 }] });
+  const g = createBattle(withRules({ responses: false, zones: EXILE, cards: { Mine: card } }));
+  const seen = (other: string, ...moves: string[]) => plain(g.observe!(playTexts(g, ["play Mine", ...moves], 1, startPosition(g, {
+    // The other card is in the deck, so P2 can't tell which of them is in the hand.
+    you: { hand: ["Mine", other], deck: ["Cinder Pup", "Fire Dart"].filter((name) => name !== other) },
+  })).state, 1));
+  expect(seen("Cinder Pup", "done")).toBe(seen("Fire Dart"));
+});
+it("ends a turn in which somebody chooses no card again and again", () => {
+  const idle = fighter({ abilities: [{ pay: {}, do: [{ tap: { choose: {} }, count: { upTo: 1 } }] }] });
+  const g = createBattle(withRules({ responses: false, cards: { Mine: idle } }));
+  let s: BState = startPosition(g, { you: { table: ["Mine"] } });
+  for (let i = 0; i < 3000 && !s.outcome; i++) s = g.applyMove(s, move(g, s, s.queue.length ? "done" : "use Mine"));
+  expect(s.outcome?.reason).toBe("step-limit");
+});
+it('knows as well as the player what "it" is, if that is a card of the other player that went to their hand', () => {
+  const card = trick({ do: [{ move: { target: { of: "opponent" } }, to: "hand" }, { move: ["it", { choose: { of: "you", zone: "hand" } }], to: "exile" }] });
+  const g = createBattle(withRules({ responses: false, zones: EXILE, cards: { Mine: card } }));
+  const s = playTexts(g, ["play Mine > P2 Ash Guard"], 1, startPosition(g, { you: { hand: ["Mine", "Fire Dart"] }, opponent: { hand: ["Flare Up"], table: ["Ash Guard"] } })).state;
+  for (const at of [s, g.determinize!(g.observe!(s, 0), 0, makeRng(1))]) {
+    const next = g.applyMove(at, move(g, at, "choose Fire Dart"));
+    expect([cardsIn(g, next, 0, "exile"), cardsIn(g, next, 1, "exile"), next.sides[1].hand.length]).toEqual([["Fire Dart"], ["Ash Guard"], 1]);
+  }
+});
+
 it("tells the other player nothing by a move that they would also see in a hand that they imagine", () => {
   const g = only(BUSY_DECK, { ...BUSY, responses: false });
   let compared = 0;

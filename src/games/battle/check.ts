@@ -2,6 +2,7 @@ import { BattleSchema, scenarioMistakes, type BattleRules } from "./format.js";
 import { damageRules, fits } from "./fits.js";
 import { inPlaces, type Mistake, type Path } from "./mistakes.js";
 import { neverHappens } from "./never.js";
+import { changesNothing } from "./unused.js";
 
 export { nearest } from "./mistakes.js";
 
@@ -97,32 +98,32 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
 
   // Rules such as "as soon as the damage on a card reaches this number, destroy it".
   const deadly = { ...rules, gameRules: rules.gameRules?.filter((r) => r.do.some((e: any) => e.destroy === "it")) };
-  const { tapToAttack, who, damage: { power }, defence } = rules.combat;
+  const { combat } = rules;
   for (const [name, card] of Object.entries(rules.cards)) {
-    const { goesTo, stats = [] } = rules.types[card.type], path = ["cards", name];
-    if (!card.token && card.cost === undefined) warn(path, 'no "cost", so it is free to play; if you mean that, write "cost": {}');
+    const { goesTo, stats = [], perTurn } = rules.types[card.type], path = ["cards", name];
+    if (!card.token && card.cost === undefined && perTurn === undefined) warn(path, 'no "cost", so it is free to play; if you mean that, write "cost": {}');
     if (goesTo !== "table") continue;                                            // it can't attack, and no damage stays on it
     const bounds = damageRules(deadly, name), vital = new Set(bounds.some((n) => typeof n !== "string" || card[n] !== undefined) ? [] : bounds);
     for (const number of vital) warn(path, `no "${number}", so damage never destroys it`);
-    if (!fits(rules.cards, name, who)) continue;                                 // it can't attack
+    if (!combat || !fits(rules.cards, name, combat.who)) continue;               // it can't attack
     for (const number of stats) {
       if (card[number] !== undefined || vital.has(number)) continue;
-      if (number === power) warn(path, `no "${number}", so its attacks do no damage`);
+      if (number === combat.damage.power) warn(path, `no "${number}", so its attacks do no damage`);
       // A card without the number that defends is one that can't defend: that is how a game says so.
-      else if (number !== defence.stat) warn(path, `no "${number}": it counts as 0, and no filter that asks for it finds this card`);
+      else if (number !== combat.defence.stat) warn(path, `no "${number}": it counts as 0, and no filter that asks for it finds this card`);
     }
   }
-  for (const { path, message } of neverHappens(rules)) warn(path, message);
-  if (!tapToAttack || who.ready !== true) {
+  for (const { path, message } of [...changesNothing(rules), ...neverHappens(rules)]) warn(path, message);
+  if (combat && (!combat.tapToAttack || combat.who.ready !== true)) {
     warn(["combat"], 'a card can attack again and again in one turn; "tapToAttack": true and "ready": true in "who" prevent that');
   }
-  const { size, copies } = rules.deckRules ?? {};
+  const { size, copies, anyNumberOf } = rules.deckRules ?? {}, least = typeof size === "object" ? size.min : undefined;
   for (const [name, deck] of Object.entries(rules.decks)) {
     const total = Object.values(deck.cards).reduce((a, b) => a + b, 0);
-    if (size !== undefined && total !== size) warn(["decks", name], `${total} cards; your deck rules say ${size}`);
+    if (least === undefined ? size !== undefined && total !== size : total < least) warn(["decks", name], `${total} cards; your deck rules say ${least === undefined ? size : `${least} or more`}`);
     for (const [card, n] of Object.entries(deck.cards)) {
       if (rules.cards[card].token) warn(["decks", name], `"${card}" is a token; tokens don't belong in a deck`);
-      if (copies !== undefined && n > copies) warn(["decks", name], `${n} copies of "${card}"; your deck rules allow ${copies}`);
+      if (copies !== undefined && n > copies && !(anyNumberOf && rules.cards[card].tag?.includes(anyNumberOf.tag))) warn(["decks", name], `${n} copies of "${card}"; your deck rules allow ${copies}`);
     }
   }
   return out;

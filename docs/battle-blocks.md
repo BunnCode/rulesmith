@@ -68,6 +68,7 @@ Beside it:
 - `do`: The effects, in order
 - `timing` (can be left out; `"main"` or `"anytime"`): When you can: on your own turn with nothing waiting, or at any time, as if left out
 - `from` (can be left out; `"hand"`): Where the card must be; if left out, in play. Whoever uses a card in their hand shows it
+- `whilePaying` (can be left out): Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ "tap": "this" }` and `gain`, in a game whose `resources` say `"paying": "automatic"`
 
 ```json
 {
@@ -104,6 +105,25 @@ Beside it:
 ```
 
 > Example. Figure, cost 5, 5/5. From your hand, on your own turn with nothing waiting, pay 1: put this into its owner's discard pile, then draw a card.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 1, "health": 1,
+    "abilities": [{ "pay": { "tap": "this" }, "whilePaying": true, "do": [{ "gain": { "coin": 1 } }] }]
+  }
+}
+```
+
+This example changes the rules, so that cards can pay for others:
+
+```json
+{
+  "resources": { "paying": "automatic" }
+}
+```
+
+> Example. Figure, cost 2, 1/1. Tap this: gain 1 coin.
 
 ### `while`
 
@@ -251,6 +271,21 @@ Gain this much life.
 ```
 
 > Example. Order, cost 1, defence 1. Gain 1 life for each figure you have.
+
+### `gain`
+
+Gain this much of a resource, or of several.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "gain": { "coin": 3 } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Gain 3 coin.
 
 ### `draw`
 
@@ -455,6 +490,26 @@ Beside it:
 ```
 
 > Example. Order, cost 1, defence 1. Tap target figure.
+
+### `removeCounters`
+
+Take what has gathered on cards off them. The damage on a card counts like that.
+
+Beside it:
+
+- `count` (`"all"`): How much of it
+- `from`: Which cards
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "removeCounters": "damage", "count": "all", "from": { "each": { "type": "figure" } } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Remove all damage from each figure.
 
 ### `may`
 
@@ -772,7 +827,7 @@ This example changes the rules, so that there is a second resource:
 
 ```json
 {
-  "resources": { "kinds": ["coin", "gem"] }
+  "resources": { "kinds": ["coin", "gem"], "income": { "gem": { "first": 1 } } }
 }
 ```
 
@@ -924,7 +979,7 @@ What has to be paid: in the `cost` of a card, and after `pay`. All parts that st
 
 ### a resource of the game
 
-Pay this many of the resource.
+Pay this many of the resource. In a game with several, `any` stands for whichever you have, and a choice such as `"coin/gem"` for either of them. The tool picks what pays: first what you have already, and for `any` last.
 
 ```json
 {
@@ -935,6 +990,24 @@ Pay this many of the resource.
 ```
 
 > Example. Figure, cost 2, 3/1.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "any": 1, "coin/gem": 1, "gem": 1 }, "power": 3, "health": 1
+  }
+}
+```
+
+This example changes the rules, so that there is a second resource:
+
+```json
+{
+  "resources": { "kinds": ["coin", "gem"], "income": { "gem": { "first": 1 } } }
+}
+```
+
+> Example. Figure, cost 1 any + 1 coin/gem + 1 gem, 3/1.
 
 ### `tap`, as a cost
 

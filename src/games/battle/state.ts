@@ -84,6 +84,8 @@ export const EVERYONE = 3;
 export interface BSide {
   life: number;
   resources: Record<string, number>;
+  /** How many cards they have played this turn of each type that has a limit (`CardDef.perTurn`). */
+  played: Record<string, number>;
   /**
    * How many of each card (by its place in `Battle.cards`) the deck holds, besides those in `top` and
    * `bottom`: they have no order. In an observation, the other player's unknown cards are counted here too.
@@ -105,8 +107,10 @@ export interface BSide {
 export type Step =
   /** Chance draws `n` cards for p, one at a time. */
   | { t: "draw"; p: Player; n: number }
-  /** p may redraw their opening hand. */
-  | { t: "mulligan"; p: Player }
+  /** p may redraw their opening hand, which they have done `n` times. */
+  | { t: "mulligan"; p: Player; n: number }
+  /** p puts `n` more cards of their hand at the bottom of their deck: none before number `from`. */
+  | { t: "putBack"; p: Player; n: number; from: number }
   /** The player of this trigger chooses its next target; with the last one it goes on the stack. */
   | { t: "target"; item: StackItem }
   /** p chooses the next card that defends. */
@@ -126,8 +130,8 @@ export type Step =
    * the bottom: none before number `from`; `down` went there. Then `placed` counts the cards whose order on top is settled.
    */
   | { t: "look"; p: Player; n: number; from: number; down: number; placed?: number }
-  /** What was played or used goes on the stack once its cost is paid. */
-  | { t: "pay"; item: StackItem; cost: Cost }
+  /** What was played or used goes on the stack once its cost is paid; `payment`: the resources of it, settled when nothing had changed yet. */
+  | { t: "pay"; item: StackItem; cost: Cost; payment: Payment }
   /** The player of `f` may do this. */
   | { t: "offer"; f: Frame } & Offered
   /**
@@ -171,7 +175,15 @@ export interface Now {
   keywords: (number[] | undefined)[];
   /** What anybody has asked for so far. */
   like: Like[];
+  /** Each player's ready cards that can pay for something, once somebody has asked. */
+  payers: [Payer[]?, Payer[]?];
 }
+
+/** A card that can be tapped to pay, and what it gives then, one or the other: how much of each kind. `single`: counting is enough to know what it can pay for (`isPayable`). */
+export interface Payer { ref: Ref; gives: number[][]; single: boolean }
+
+/** How resources are paid: what is left of each kind, and the cards that are tapped for it. */
+export interface Payment { left: Record<string, number>; tapped: Ref[] }
 
 /** The cards that a filter fits for a player as "you", in order, and by card whether it is one of them. */
 export interface Like { filter: Filter; you: Player; refs: Ref[]; has: boolean[] }
@@ -190,14 +202,14 @@ export interface BState {
   cards: (BCard | null)[];
   /**
    * If it is empty and the game isn't over, somebody can answer what is on the stack or the attack; if
-   * there is neither, the active player acts in their phase.
+   * there is neither, the active player acts in their phase, or somebody answers there (`Battle.phases`).
    */
   queue: Step[];
   /** What waits to happen, the latest last. Without `responses` the first happens first. */
   stack: StackItem[];
   triggers: Trigger[];
   attack: Attack | null;
-  /** How many players have passed, or had no answer, since the stack or the attack last changed: the active player is asked first. */
+  /** How many players have passed, or had no answer, since the stack, the attack or the phase last changed: the active player is asked first. */
   passes: number;
   happened: Happening[];
   /** Nothing has happened since the last phase in which the player could act. */
@@ -237,10 +249,13 @@ export type BMove =
   /** Chance: this card is the next that is found on top of a deck. */
   | { k: "find"; def: number };
 
+/** Shared by all sides that have played nothing. */
+export const NONE_PLAYED: Record<string, number> = {};
+
 /** Before anything has been dealt. */
 export function emptyState(b: Battle): BState {
   const side = (p: Player): BSide => ({
-    life: b.life, resources: { ...b.noResources }, deck: b.decks[p], top: [], bottom: [], hand: [], table: [], discard: [],
+    life: b.life, resources: { ...b.noResources }, played: NONE_PLAYED, deck: b.decks[p], top: [], bottom: [], hand: [], table: [], discard: [],
     piles: Object.fromEntries(b.zones.map((zone) => [zone, []])),
   });
   return {
@@ -433,6 +448,20 @@ export function takeTop(s: BState, p: Player, def: number): Ref {
   else side.bottom = side.bottom.slice(1);
   if (!(s.cards[ref]!.known & knows)) change(s, ref, { known: s.cards[ref]!.known | knows });
   return ref;
+}
+
+/**
+ * The queue's head puts this card of the hand at the bottom of the deck, under those before. The next one is none further
+ * left. Ids say when a card was drawn, and the other player mustn't learn which draw went there: so the highest one goes.
+ */
+export function putBack(s: BState, ref: Ref): void {
+  const head = s.queue.shift() as Extract<Step, { t: "putBack" }>, { p, n } = head, side = s.sides[p], from = side.hand.indexOf(ref), id = Math.max(...side.hand);
+  const card = s.cards[ref]!;
+  s.cards[ref] = s.cards[id];
+  s.cards[id] = card;
+  side.hand = inFileOrder(s, side.hand.filter((r) => r !== id));
+  side.bottom = [...side.bottom, id];
+  if (n > 1) s.queue.unshift({ ...head, n: n - 1, from });
 }
 
 /** Does these effects (places in `Battle.effects`) next, before all that waits. */

@@ -1,4 +1,4 @@
-import type { Battle, Cost, PlayingDef, Way } from "./compile.js";
+import { paying, type Battle, type Cost, type PlayingDef, type Way } from "./compile.js";
 import { canPay } from "./pay.js";
 import { frame, type BState, type Frame, type Player, type Ref } from "./state.js";
 import { holds } from "./values.js";
@@ -31,6 +31,7 @@ export const isFirst = (s: BState, hand: Ref[], i: number): boolean => i === 0 |
 
 function addWays(b: Battle, s: BState, p: Player, ref: Ref, answering: boolean, out: Playable[]): void {
   const card = b.cards[s.cards[ref]!.def], f = frame(p, ref);
+  if (card.perTurn !== undefined && (s.sides[p].played[card.type] ?? 0) >= card.perTurn) return;
   if (answering && !card.anytime && !card.playing.some((change) => change.anytime && applies(b, s, change, f))) return;
   for (const way of card.ways) if (canPay(b, s, p, costNow(b, s, way.cost, f), f)) out.push({ ref, way });
 }
@@ -50,9 +51,7 @@ export function costNow(b: Battle, s: BState, printed: Cost, f: Frame): Cost {
   const { playing } = b.cards[s.cards[f.self]!.def];
   if (!playing.length) return printed;
   const more = playing.filter((change) => applies(b, s, change, f)).flatMap((change) => change.cost);
-  const kinds = new Set([...printed.resources, ...more].map(({ kind }) => kind));
-  const sum = (list: { kind: string; n: number }[], kind: string) => list.reduce((n, x) => (x.kind === kind ? n + x.n : n), 0);
-  return { ...printed, resources: [...kinds].map((kind) => ({ kind, n: Math.max(0, sum(printed.resources, kind) + sum(more, kind)) })) };
+  return more.length ? { ...printed, ...paying([...printed.resources, ...more]) } : printed;
 }
 
 const applies = (b: Battle, s: BState, { when }: PlayingDef, f: Frame): boolean => !when || holds(when, f, s, b);

@@ -25,7 +25,8 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
   s.phase = b.phases.findIndex((phase) => (start.phase === undefined ? phase.act : phase.name === start.phase));
   if (s.phase < 0) throw new Error(`unknown phase "${start.phase}"`);
   // The game would move on at once, and what the phase does as it starts would be left out.
-  if (!b.phases[s.phase].act && !b.phases[s.phase].combat) throw new Error(`a scenario can't start in phase "${start.phase}", because nobody can act or attack there`);
+  const { act, combat, respond } = b.phases[s.phase];
+  if (!act && !combat && !respond) throw new Error(`a scenario can't start in phase "${start.phase}", because nobody can act or attack there`);
   for (const [seat, p] of SEATS) {
     const side = s.sides[p];
     for (const [key, value] of Object.entries<any>(start[seat] ?? {})) {
@@ -85,8 +86,8 @@ export function runScenario(game: BattleGame, scenario: Scenario): string[] {
     for (const text of scenario.legal ?? []) if (!legal.includes(text)) wrong.push(`legal: "${text}" isn't legal; ${choices(legal)}`);
     for (const text of scenario.notLegal ?? []) if (legal.includes(text)) wrong.push(`notLegal: "${text}" is legal`);
 
-    // What is under way comes to its end before the result is looked at.
-    for (;;) {
+    // What is under way comes to its end before the result is looked at. If nothing is, passing would only lead to the next phase.
+    while (s.queue.length || s.stack.length || s.attack) {
       if (game.actor(s) === "chance") roll();
       else {
         const at = giveWay(texts());

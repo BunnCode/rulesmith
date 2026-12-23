@@ -100,18 +100,21 @@ The rest of `rules.json`, for later:
 
 | Field | Decides |
 |---|---|
-| `resources` | what cards are paid with (`kinds`), and when what is left over vanishes (`emptyAt`) |
-| `types` | the kinds of cards. `play`: `main` means on your own turn, `anytime` also as an answer to the opponent. `goesTo`: where the card goes when it has been played. `stats`: which numbers it has |
-| `turn` | the phases of a turn. `do`: what happens as the phase starts. `act`: you can play cards. `combat`: you can attack |
+| `resources` | what cards are paid with (`kinds`), and when what is left over vanishes (`emptyAt`): as your next turn starts (`yourTurnStarts`), or everybody's as each phase ends (`phaseEnds`). `paying`: see "Cards that pay for others" below |
+| `setup` | also: `"mulligan": "redraw, then put one card back per redraw"` lets players redraw as often as they like, and `"firstPlayerSkipsDraw": true` leaves out the draw in the first turn |
+| `types` | the kinds of cards. `play`: `main` means on your own turn, `anytime` also as an answer to the opponent. `goesTo`: where the card goes when it has been played. `stats`: which numbers it has. `perTurn`: how many of them you can play in one turn. `"respond": false`: nobody can answer such a card, it happens at once |
+| `turn` | the phases of a turn. `do`: what happens as the phase starts. `act`: you can play cards. `combat`: you can attack, `"any time"` among your other moves or `true` in a phase of its own. `"respond": true`: players can also play answers when nothing waits, as you leave the phase or, if nobody plays cards in it, after its `do` |
 | `responses` | whether players can answer each other's cards and attacks |
-| `combat` | how attacks work. `tapToAttack`: an attacker is *tapped* (used) until it is made ready again. `defence`: the `defence` of the cards you throw in the way is added up. `damage`: the attacker's `power` minus that defence is dealt |
-| `keywords` | your own words for abilities (step 5) |
+| `combat` | how attacks work; a game without it has no attacks. `tapToAttack`: an attacker is *tapped* (used) until it is made ready again. `defence`: the `defence` of the cards you throw in the way is added up. `damage`: the attacker's `power` minus that defence is dealt |
+| `keywords` | your own words for abilities (step 5). `{}` is a word that does nothing itself, for filters to ask for |
 | `zones` | more places for cards, beside deck, hand, table and discard pile: `"zones": { "exile": { "label": "Exile", "seenBy": "everyone" } }`. The example has none |
 | `gameRules` | rules that always apply. Here: a fighter is destroyed as soon as its damage reaches its health |
 | `loses` | when a player has lost. `emptyDraw`: they should draw, but their deck is empty |
 | `maxTurns` | after this many turns, both players' counted, the game is a draw |
-| `deckRules` | how big a deck should be, and how many copies of a card it may have |
+| `deckRules` | how big a deck should be (`"size": 30`, or `{ "min": 40 }` for that many or more), and how many `copies` of a card it may have, except for cards with the tag in `anyNumberOf` |
 | `seats` | which deck the first and the second player use |
+
+**Cards that pay for others.** In some games you play lands, which stay on the table and give what other cards cost. Write `"paying": "automatic"` in `resources`, leave out `income`, and give each land the ability `{ "pay": { "tap": "this" }, "whilePaying": true, "do": [{ "gain": { "energy": 1 } }] }`. It is never a move of its own: when you play a card, the tool taps what is needed. With several `kinds`, say `sun` and `moon`, a cost can ask for `"sun": 1`, for `"sun/moon": 1` (either of them) and for `"any": 1` (whichever you have). What you have already is used first. Then come the cards on the table, those that came first before the others, but what another part of the cost needs is left for it.
 
 ## 4. Write a card
 
@@ -227,7 +230,7 @@ What stands in `may` can be refused. The player isn't asked at all if they can't
 | You want to say | Words |
 |---|---|
 | when something happens | `"when":` and `"enters"`, `"dies"`, `"leaves"` (the table, wherever it goes), `"attacks"`, `"hits"` (its attack does damage) or `"emptyDraw"` |
-| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone), `look` (at the top of your deck), `cancel` (a card that is being played), `copy` (this card, while it happens) |
+| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone), `look` (at the top of your deck), `cancel` (a card that is being played), `copy` (this card, while it happens), `gain` (energy), `removeCounters` (takes the damage off cards) |
 | you may do something | `"may": [ … ]`, and beside it `"then": [ … ]` for what follows if you do, `"else": [ … ]` if you don't. `{ "pay": … }` as the first effect in `may` asks for a cost |
 | only if something is true | `"if":` a condition, `"then": [ … ]`, `"else": [ … ]`, as an effect; or an `"if"` beside `"when"` |
 | pay something to do something | `"pay":` a cost, `"do":`. A cost is energy, `"tap": "this"`, `"discard": 1`, `"sacrifice": "this"` or a card that you choose |
@@ -260,7 +263,7 @@ A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `
 | `"name": "Ember"`, `"keyword": "swift"`, `"tag": "Canine"` | its name, a keyword that it has now, or a tag: any word that you give to cards with `"tag": ["Canine"]`. Lists work here, too |
 | `"zone": "discard"` | where it is, if not in play |
 | `"other": true` | not this card itself |
-| `"ready": true`, `"attacking": true` | how it is now; `false` for the opposite |
+| `"ready": true`, `"attacking": true`, `"defending": true` | how it is now; `false` for the opposite |
 | `"power": 3`, `"health": { "atMost": 2 }`, `"damage": { "atLeast": 1 }` | its numbers: exactly 3, 2 or less, 1 or more. `"cost"` is what it costs in all |
 | `"not": { … }`, `"anyOf": [{ … }, { … }]` | not a card like this; like at least one of these |
 

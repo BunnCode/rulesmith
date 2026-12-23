@@ -1,10 +1,11 @@
+import { blocksOf } from "./blocks/block.js";
 import { isMany } from "./blocks/changes.js";
 import { isCardEvent } from "./blocks/events.js";
-import { filled, SAMPLE, verbUse } from "./defined.js";
+import { filled, plainEffects, SAMPLE, verbUse } from "./defined.js";
 import { misplacedFilters } from "./filters.js";
 import type { Words } from "./format.js";
 import type { Mistake, Path } from "./mistakes.js";
-import { keysOf, list, obj } from "./raw.js";
+import { isReserved, keysOf, list, obj, texts } from "./raw.js";
 import { IN_PLAY } from "./zones.js";
 
 /** Checks of a whole ruleset, after each part of it was checked on its own (`format.ts`): words that clash, and what can't stand where it stands. */
@@ -32,12 +33,17 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
     }
   }
   // "__proto__" is no ordinary name in JavaScript: what goes by it is skipped unchecked, or not found.
-  const reserved = (path: (string | number)[], what: string) => out.push({ path, message: `a ${what}'s name can't be "__proto__"` });
+  const reserved = (path: (string | number)[], what: string, name = "__proto__") => out.push({ path, message: `a ${what}'s name can't be "${name}"` });
+  for (const name of texts(obj(r.resources).kinds)) if (isReserved(name)) reserved(["resources"], "resource", name);
+  for (const type of w.types) for (const name of texts(obj(r.types[type]).stats)) if (isReserved(name)) reserved(["types", type], "number", name);
   for (const name of w.cards) if (name === "__proto__") reserved(["cards", name], "card");
   for (const name of w.decks) if (name === "__proto__") reserved(["decks", name], "deck");
   for (const name of w.zones) {
     if (name === "__proto__") reserved(["zones", name], "zone");
     if (w.kinds.includes(name)) out.push({ path: ["zones", name], message: `"${name}" is a resource already, so it can't name a zone` });
+  }
+  if (w.kinds.some((name) => name.includes("/"))) {
+    out.push({ path: ["resources"], message: 'a resource\'s name can\'t contain "/": that is how a cost writes a choice, such as "sun/moon"' });
   }
   for (const name of w.cards) {
     const card = obj(r.cards[name]);
@@ -55,7 +61,7 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
   if (!found.some((m) => m.path[0] === "turn" || m.meant === "turn")) {
     const phases = list(r.turn).map(obj);
     if (!phases.some((p) => p.act)) out.push({ path: ["turn"], message: 'no phase has "act": true, so nobody could ever do anything' });
-    if (!phases.some((p) => p.combat)) out.push({ path: ["combat"], message: 'no phase has "combat": "any time", so nobody could ever attack' });
+    if (r.combat !== undefined && !phases.some((p) => p.combat)) out.push({ path: ["combat"], message: 'no phase has "combat": "any time", so nobody could ever attack' });
   }
   for (const name of w.phases) {
     const n = list(r.turn).filter((p) => obj(p).phase === name).length;
@@ -123,7 +129,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     else if (where.others && picks.some((pick) => Object.hasOwn(obj(pick), "target"))) {
       out.push({ path: at, message: '"target" is chosen beforehand, by the player whose card this is; "choose" asks the player who may do this' });
     }
-    if (count !== undefined && !picks.some((pick) => Object.hasOwn(obj(pick), "choose")) && !Object.hasOwn(node, "create")) {
+    if (count !== undefined && !Object.hasOwn(node, "removeCounters") && !picks.some((pick) => Object.hasOwn(obj(pick), "choose")) && !Object.hasOwn(node, "create")) {
       out.push({ path: at, message: '"count" says how many cards to "choose", and this effect lets nobody choose' });
     }
     forCards(at, node);
@@ -140,7 +146,24 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     effects(own("then"), node.then, Object.hasOwn(node, "may") ? asks : where, false, verb);
     effects(own("else"), node.else, where, false, verb);
   });
+  /** Whether these are effects that the format or the game knows, and all of them come to nothing but `gain`. */
+  const onlyGains = (written: unknown[]): boolean | undefined => {
+    const blocks = blocksOf("effect").map((b) => b.word), words = [...blocks, ...Object.keys(w.verbs)], used = written.map((effect) => keysOf(effect).filter((k) => words.includes(k)));
+    if (used.some((found) => found.length !== 1 || (Object.hasOwn(w.verbs, found[0]) && (blocks.includes(found[0]) || endless(found[0]))))) return undefined;
+    return written.length > 0 && plainEffects(w.verbs, written).every(({ node }) => Object.hasOwn(obj(node), "gain"));
+  };
+  let pays = false;
+  const whilePaying = (path: Path, { pay, do: does, timing, from }: any) => {
+    pays = true;
+    const cost = [pay].flat().map(obj);
+    if (!cost.some((part) => part.tap === "this") || cost.some((part) => keysOf(part).some((k) => k !== "tap" && k !== "note"))) {
+      out.push({ path, message: '"whilePaying" is for an ability that costs just "tap": "this"' });
+    }
+    if (Array.isArray(does) && onlyGains(does) === false) out.push({ path, message: 'an ability "whilePaying" does nothing but "gain"' });
+    if (timing !== undefined || from !== undefined) out.push({ path, message: 'a card pays whenever something is paid, so an ability "whilePaying" takes no "timing" and no "from"' });
+  };
   const ability = (path: Path, node: any, on: { noCard?: true } = {}) => {
+    if (obj(node).whilePaying === true && Object.hasOwn(node, "pay") && !on.noCard) whilePaying(path, node);
     effects([...path, "do"], obj(node).do, { asked: !Object.hasOwn(obj(node), "asSoonAs"), copies: false, ...on });
     const { to, give, pay, from } = obj(node);                                     // "to" and "give": of "while" and "always"
     const { can, cost, timing } = obj(give), changed = cost !== undefined ? "cost" : timing !== undefined ? "timing" : undefined;
@@ -187,6 +210,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     }
     ability(path, rule, { noCard: true });
   });
+  if (pays && w.kinds.length && obj(r.resources).paying === undefined) {
+    out.push({ path: ["resources"], message: 'cards pay by an ability "whilePaying", so this needs "paying": "automatic"' });
+  }
   return out;
 }
 

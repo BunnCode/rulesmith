@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Block, Teller } from "./block.js";
+import { ANY } from "../kinds.js";
 import { joined, numeral, said } from "./words.js";
 
 /** Whether a sentence speaks of several cards. `count`: how many the player chooses. */
@@ -91,15 +92,15 @@ export const changes: Block[] = [
     }, {
       card: { type: "figure", cost: { coin: 1, gem: 1 }, power: 2, health: 2, abilities: [{ while: { you: { life: { atMost: 5 } } }, give: { cost: { coin: -2 } } }] },
       reads: "While you have 5 or less life, this costs 2 coin less.",
-      rules: { resources: { kinds: ["coin", "gem"] } }, soThat: "there is a second resource",
+      rules: { resources: { kinds: ["coin", "gem"], income: { gem: { first: 1 } } } }, soThat: "there is a second resource",
       scenarios: [
         { name: "Never below 0", start: { you: { life: 5, coin: 2, gem: 1, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { coin: 2, gem: 0 } } },
         { name: "The other resource is still needed", start: { you: { life: 5, coin: 2, hand: ["Example"] } }, moves: [], notLegal: ["play Example"] },
       ],
     }],
-    say: (node, t) => joined(said(node.cost).map((kind) => {
+    say: (node, t) => joined(said(node.cost).map((kind, _, all) => {
       const n = node.cost[kind];
-      return `${Math.abs(n)}${t.rules.resources.kinds.length > 1 ? ` ${kind}` : ""} ${n < 0 ? "less" : "more"}`;
+      return `${Math.abs(n)}${t.rules.resources.kinds.length > 1 && (kind !== ANY || all.length > 1) ? ` ${kind}` : ""} ${n < 0 ? "less" : "more"}`;
     })) || "the same",
   },
   {

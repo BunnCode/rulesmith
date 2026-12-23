@@ -70,6 +70,7 @@ export const abilities: Block[] = [
       do: w.schema.effects.describe("The effects, in order"),
       timing: z.enum(["main", "anytime"]).optional().describe("When you can: on your own turn with nothing waiting, or at any time, as if left out"),
       from: z.enum(["hand"]).optional().describe("Where the card must be; if left out, in play. Whoever uses a card in their hand shows it"),
+      whilePaying: z.literal(true).optional().describe("Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`"),
     }),
     examples: [{
       card: { type: "figure", cost: { coin: 2 }, power: 1, health: 2, abilities: [{ pay: { coin: 1, tap: "this" }, do: [{ draw: 1 }] }] },
@@ -101,6 +102,19 @@ export const abilities: Block[] = [
           moves: ["use Example [from hand]", "pass"], notLegal: ["use Example [from hand]"], expect: { you: { coin: 1, discard: ["Example"] } },
         },
         { name: "Not in play", start: { you: { coin: 1, table: ["Example"] } }, moves: [], legal: ["attack with Example"], notLegal: ["use Example", "use Example [from hand]"] },
+      ],
+    }, {
+      card: { type: "figure", cost: { coin: 2 }, power: 1, health: 1, abilities: [{ pay: { tap: "this" }, whilePaying: true, do: [{ gain: { coin: 1 } }] }] },
+      reads: "Tap this: gain 1 coin.",
+      rules: { resources: { paying: "automatic" } }, soThat: "cards can pay for others",
+      scenarios: [
+        {
+          name: "It pays by itself what is missing", start: { you: { coin: 1, hand: ["Boulder"], table: ["Example"] } }, moves: ["play Boulder"], notLegal: ["attack with Example"],
+          expect: { you: { coin: 0, table: ["Example", "Boulder"] }, cards: { Example: { ready: false } } },
+        },
+        { name: "It isn't tapped if it isn't needed", start: { you: { coin: 2, hand: ["Boulder"], table: ["Example"] } }, moves: ["play Boulder"], expect: { cards: { Example: { ready: true } } } },
+        { name: "It is no move", start: { you: { table: ["Example"] } }, moves: [], legal: ["attack with Example"], notLegal: ["use Example"] },
+        { name: "Tapped, it can't pay", start: { you: { coin: 1, hand: ["Boulder"], table: [{ card: "Example", ready: false }] } }, moves: [], notLegal: ["play Boulder"] },
       ],
     }],
     say: (node, t) => `${node.from ? "from your hand, " : ""}${node.timing === "main" ? "on your own turn with nothing waiting, " : ""}${pays(node.pay, t)}: ${t.effects(node.do)}`,

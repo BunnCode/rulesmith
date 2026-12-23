@@ -1,16 +1,18 @@
 import { z } from "zod";
+import { isPart } from "../kinds.js";
 import type { Block, Teller } from "./block.js";
 import { said } from "./words.js";
 
 /** "pay 2 and tap this", "sacrifice a figure". */
 export function pays(cost: any, t: Teller): string {
-  const paid = [cost].flat().some((part) => said(part).some((k) => t.rules.resources.kinds.includes(k)));
+  const paid = [cost].flat().some((part) => said(part).some((k) => isPart(k, t.rules.resources.kinds)));
   return `${paid ? "pay " : ""}${t.cost(cost) || "pay nothing"}`;
 }
 
 export const costs: Block[] = [
   {
-    group: "cost", word: "a resource of the game", own: "kinds", text: "Pay this many of the resource", value: (w) => w.schema.whole,
+    group: "cost", word: "a resource of the game", own: "kinds", value: (w) => w.schema.whole,
+    text: "Pay this many of the resource. In a game with several, `any` stands for whichever you have, and a choice such as `\"coin/gem\"` for either of them. The tool picks what pays: first what you have already, and for `any` last",
     examples: [{
       card: { type: "figure", cost: { coin: 2 }, power: 3, health: 1 },
       reads: "Figure, cost 2, 3/1.",
@@ -20,6 +22,15 @@ export const costs: Block[] = [
           moves: ["play Example"], expect: { you: { coin: 1, table: ["Example"] } },
         },
         { name: "Not enough", start: { you: { coin: 1, hand: ["Example"] } }, moves: [], notLegal: ["play Example"] },
+      ],
+    }, {
+      card: { type: "figure", cost: { any: 1, "coin/gem": 1, gem: 1 }, power: 3, health: 1 },
+      reads: "Figure, cost 1 any + 1 coin/gem + 1 gem, 3/1.",
+      rules: { resources: { kinds: ["coin", "gem"], income: { gem: { first: 1 } } } }, soThat: "there is a second resource",
+      scenarios: [
+        { name: "A gem, then either, then anything", start: { you: { coin: 2, gem: 1, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { coin: 0, gem: 0 } } },
+        { name: "Only gems", start: { you: { gem: 3, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { gem: 0 } } },
+        { name: "Not without a gem", start: { you: { coin: 5, hand: ["Example"] } }, moves: [], notLegal: ["play Example"] },
       ],
     }],
     // A game with one kind doesn't need to name it.

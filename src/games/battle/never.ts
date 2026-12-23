@@ -45,7 +45,7 @@ const quoted = (words: string[]): string => joined(words.map((w) => `"${w}"`));
 const reaching = (): string => `only ${quoted(blocksOf("effect").flatMap(({ word, deals }) => (typeof deals === "object" && deals.anywhere ? [word] : [])))} can deal with`;
 
 export function neverHappens(rules: BattleRules): Fault[] {
-  const { cards, types, combat, responses, verbs } = rules, { who } = combat, power = combat.damage.power;
+  const { cards, types, combat, responses, verbs } = rules, power = combat?.damage.power;
   const names = Object.keys(cards), gameRules = rules.gameRules ?? [], keywords = rules.keywords ?? {};
   const has = (name: string, number: string) => cards[name][number] !== undefined && !!types[cards[name].type].stats?.includes(number);
   /** What a card's keywords stand for on it. */
@@ -56,7 +56,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
   // ---- where cards can be -------------------------------------------------------------------
 
   const onTable = new Set(names.filter((n) => types[cards[n].type].goesTo === "table"));
-  const defenders = new Set(names.filter((n) => has(n, combat.defence.stat)));
+  const defenders = new Set(names.filter((n) => combat && has(n, combat.defence.stat)));
   const inPlay = new Set(names.filter((n) => onTable.has(n) || defenders.has(n)));
 
   const isNumber = (word: string) => Object.values(types).some(({ stats }) => stats?.includes(word));
@@ -78,7 +78,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     const why = zones.some((zone) => PLACES[zone]) ? undefined : `"zone" looks where cards aren't in play, and ${reaching()} those`;
     return { cards: some, player: false, elsewhere: true, stack: zones.some((zone) => zone === "stack" || zone === "any"), why };
   }
-  const attackers = who.of === "opponent" || who.attacking === true ? NONE : new Set([...found(who)].filter((n) => onTable.has(n)));
+  const attackers = !combat || combat.who.of === "opponent" || combat.who.attacking === true ? NONE : new Set([...found(combat.who)].filter((n) => onTable.has(n)));
   /** Those that damage can destroy, which `"target": "any"` offers. */
   const hurt = new Set([...inPlay].filter((n) => damageRules(rules, n).length));
 
@@ -189,7 +189,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   /** Those that leave play, and among them those that die. */
   const leaving = new Set<string>(), destroyed = new Set<string>(), whileDefending = { destroyed: new Set<string>(), draws: false };
-  let draws = false;
+  let draws = false, damages = !!combat;
   const abilities = [...names.flatMap((n) => cards[n].abilities ?? []), ...Object.values(keywords), ...gameRules];
   /** Whether anything at all can happen between the choice of defending cards and the damage: an answer, or a rule that finds something. */
   const eventful = responses || abilities.some((a) => a.asSoonAs);
@@ -203,6 +203,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     for (const { node, block, cards: reached } of steps) {
       if (block.word === "pay") notePaid(node.pay, self, defending);
       const gone = typeof block.deals === "object" && block.deals.gone;
+      if (block.word === "damage" && reached.size) damages = true;
       if (block.word === "draw") { draws = true; whileDefending.draws ||= defending; }
       if (gone && gone !== "cancelled") for (const name of reached) goes(gone, name, defending);
     }
@@ -233,8 +234,11 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   // ---- why something never happens to a card -------------------------------------------------
 
-  const cantAttack = (name: string) =>
-    `${who.type !== undefined && ![who.type].flat().includes(cards[name].type) ? aType(name) : "this card"} can't attack ("who" in "combat" says which cards can)`;
+  function cantAttack(name: string): string {
+    if (!combat) return 'the game has no "combat", so nothing attacks';
+    const { type } = combat.who, card = type !== undefined && ![type].flat().includes(cards[name].type) ? aType(name) : "this card";
+    return `${card} can't attack ("who" in "combat" says which cards can)`;
+  }
 
   /** Why this event never sets off an ability of this card; null if it can. `given`: the card got the ability from an effect. */
   function never(event: string, name: string, given: boolean): string | null {
@@ -242,7 +246,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     switch (event) {
       case "enters": return !table ? out : given ? "a card that is given this is in play already" : null;
       case "attacks": return !table ? out : attackers.has(name) ? null : cantAttack(name);
-      case "hits": return !table ? out : !attackers.has(name) ? cantAttack(name) : has(name, power) ? null : `${lacks(new Set([name]), power)}, and its attacks do no damage`;
+      case "hits": return !table ? out : !attackers.has(name) ? cantAttack(name) : has(name, power!) ? null : `${lacks(new Set([name]), power!)}, and its attacks do no damage`;
       case "dies":
         if (table) return destroyed.has(name) ? null : "nothing in this game destroys this card";
         return !defenders.has(name) ? out : whileDefending.destroyed.has(name) ? null : `${out}, and nothing destroys one that defends`;
@@ -325,7 +329,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
       const { whys, all } = neverSetOff(node, name, given);
       return all ? whys[0] : node.if ? neverTrue(node.if, new Set([name]), false) : null;
     }
-    if (node.from === "hand") return null;
+    if (node.from === "hand" || !said(node).length) return null;                  // filters may ask for a keyword that is nothing but a word
     if (node.give?.timing && said(node.give).length === 1 && !responses) return 'nobody can answer in this game ("responses" is false), so "timing" changes nothing';
     if (node.give?.cost || node.give?.timing) return null;                         // it works before the card comes into play
     if (!inPlay.has(name)) return `${aType(name)} never comes into play, so this ${node.pay ? "can never be used" : node.asSoonAs ? "never happens" : "never works"}`;
@@ -341,7 +345,8 @@ export function neverHappens(rules: BattleRules): Fault[] {
   const out: Fault[] = [];
   const say = (path: Path, message: string) => out.push({ path, message });
   const faultsIn = (steps: Step[]): Fault[] => steps.flatMap(({ path, node, cards: reached, whys }) => {
-    const why = !whys.length && node.give ? useless(node.give, reached, true, []) : null;
+    const why = whys.length ? null : node.give ? useless(node.give, reached, true, [])
+      : node.removeCounters && !damages ? "nothing in this game does damage to cards, so there is nothing to remove" : null;
     return [...whys, ...(why === null ? [] : [why])].map((message) => ({ path, message }));
   });
   /** What to say of an ability that costs nothing. A card in the hand can't be tapped. */

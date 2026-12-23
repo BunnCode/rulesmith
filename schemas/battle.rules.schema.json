@@ -94,9 +94,17 @@
         "emptyAt": {
           "type": "string",
           "enum": [
-            "yourTurnStarts"
+            "yourTurnStarts",
+            "phaseEnds"
           ],
-          "description": "When unspent resources vanish"
+          "description": "When unspent resources vanish: your own as your next turn starts, or everybody's as each phase ends"
+        },
+        "paying": {
+          "description": "automatic: cards with an ability `whilePaying` pay for others by themselves, and the tool picks which",
+          "type": "string",
+          "enum": [
+            "automatic"
+          ]
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -135,6 +143,17 @@
               "discard"
             ],
             "description": "Where it goes when it has been played"
+          },
+          "perTurn": {
+            "description": "The most cards of this type that a player can play in one turn; left out: as many as they like",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "respond": {
+            "description": "false: nobody can answer such a card, it happens at once",
+            "type": "boolean",
+            "const": false
           },
           "stats": {
             "description": "The numbers that these cards have",
@@ -311,11 +330,16 @@
           "description": "Cards each player starts with"
         },
         "mulligan": {
-          "description": "Whether players may replace their opening hand; left out: no",
+          "description": "Whether players may replace their opening hand: once, or as often as they like, but then they put as many of their cards at the bottom of their deck. Left out: no",
           "type": "string",
           "enum": [
-            "redraw once"
+            "redraw once",
+            "redraw, then put one card back per redraw"
           ]
+        },
+        "firstPlayerSkipsDraw": {
+          "description": "true: the phases of the first turn draw no cards",
+          "type": "boolean"
         },
         "secondPlayerExtraCards": {
           "description": "Extra cards for the player who goes second",
@@ -364,11 +388,23 @@
             "type": "boolean"
           },
           "combat": {
-            "description": "The player can attack",
-            "type": "string",
-            "enum": [
-              "any time"
+            "description": "The player can attack: `true` for a phase of attacks, \"any time\" for attacks among their other moves",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "any time"
+                ]
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
             ]
+          },
+          "respond": {
+            "description": "true: players can also answer when nothing waits: as the player leaves the phase, or after its `do` if nobody plays cards in it",
+            "type": "boolean"
           },
           "note": {
             "description": "Anything you want to remember; the game ignores it",
@@ -387,6 +423,7 @@
       "description": "Whether players can answer each other"
     },
     "combat": {
+      "description": "How cards attack; left out: nothing attacks",
       "type": "object",
       "properties": {
         "attackers": {
@@ -497,7 +534,7 @@
       "additionalProperties": false
     },
     "keywords": {
-      "description": "The game's own words for cards: each stands for an ability or an extra cost",
+      "description": "The game's own words for cards: each stands for an ability or an extra cost, or for nothing but itself (`{}`) if only filters ask for it",
       "type": "object",
       "properties": {
         "note": {
@@ -547,16 +584,57 @@
       "type": "object",
       "properties": {
         "size": {
-          "description": "Cards in a deck",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000
+          "description": "Cards in a deck: exactly this many, or at least `min`",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "The fewest cards in a deck"
+                },
+                "note": {
+                  "description": "Anything you want to remember; the game ignores it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "min"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "copies": {
           "description": "The most copies of one card",
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "anyNumberOf": {
+          "description": "Cards for which `copies` doesn't count",
+          "type": "object",
+          "properties": {
+            "tag": {
+              "type": "string",
+              "description": "A tag that these cards have"
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "required": [
+            "tag"
+          ],
+          "additionalProperties": false
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -714,7 +792,6 @@
     "setup",
     "turn",
     "responses",
-    "combat",
     "loses",
     "maxTurns",
     "seats"
@@ -781,7 +858,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000,
-            "description": "Pay this many of the resource"
+            "description": "Pay this many of the resource. In a game with several, `any` stands for whichever you have, and a choice such as `\"coin/gem\"` for either of them. The tool picks what pays: first what you have already, and for `any` last"
           }
         },
         {
@@ -833,7 +910,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 1000,
-                  "description": "Pay this many of the resource"
+                  "description": "Pay this many of the resource. In a game with several, `any` stands for whichever you have, and a choice such as `\"coin/gem\"` for either of them. The tool picks what pays: first what you have already, and for `any` last"
                 }
               },
               {
@@ -945,6 +1022,9 @@
           "type": "boolean"
         },
         "attacking": {
+          "type": "boolean"
+        },
+        "defending": {
           "type": "boolean"
         },
         "here": {
@@ -1370,6 +1450,9 @@
           "$ref": "#/$defs/effect.gainLife"
         },
         {
+          "$ref": "#/$defs/effect.gain"
+        },
+        {
           "$ref": "#/$defs/effect.draw"
         },
         {
@@ -1395,6 +1478,9 @@
         },
         {
           "$ref": "#/$defs/effect.tap"
+        },
+        {
+          "$ref": "#/$defs/effect.removeCounters"
         },
         {
           "$ref": "#/$defs/effect.may"
@@ -1742,6 +1828,34 @@
       "additionalProperties": false,
       "description": "Gain this much life"
     },
+    "effect.gain": {
+      "type": "object",
+      "properties": {
+        "gain": {
+          "type": "object",
+          "properties": {
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gain"
+      ],
+      "additionalProperties": false,
+      "description": "Gain this much of a resource, or of several"
+    },
     "effect.draw": {
       "type": "object",
       "properties": {
@@ -2072,6 +2186,39 @@
       "additionalProperties": false,
       "description": "Tap something, so that it can't attack or be tapped for a cost until it is ready again"
     },
+    "effect.removeCounters": {
+      "type": "object",
+      "properties": {
+        "removeCounters": {
+          "type": "string",
+          "enum": [
+            "damage"
+          ]
+        },
+        "count": {
+          "type": "string",
+          "enum": [
+            "all"
+          ],
+          "description": "How much of it"
+        },
+        "from": {
+          "$ref": "#/$defs/picks",
+          "description": "Which cards"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "removeCounters",
+        "count",
+        "from"
+      ],
+      "additionalProperties": false,
+      "description": "Take what has gathered on cards off them. The damage on a card counts like that"
+    },
     "effect.may": {
       "type": "object",
       "properties": {
@@ -2269,7 +2416,7 @@
       "type": "object",
       "minProperties": 1,
       "propertyNames": {
-        "pattern": "^(?!(damage|gainLife|draw|create|destroy|move|discard|look|give|ready|tap|may|pay|if|cancel|copy)$).+$"
+        "pattern": "^(?!(damage|gainLife|gain|draw|create|destroy|move|discard|look|give|ready|tap|removeCounters|may|pay|if|cancel|copy)$).+$"
       },
       "description": "A verb that the game defines"
     },
@@ -2309,6 +2456,11 @@
           "enum": [
             "hand"
           ]
+        },
+        "whilePaying": {
+          "description": "Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`",
+          "type": "boolean",
+          "const": true
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -2486,6 +2638,9 @@
         },
         {
           "$ref": "#/$defs/keyword.alsoPay"
+        },
+        {
+          "$ref": "#/$defs/keyword.nothing"
         }
       ]
     },
@@ -2591,6 +2746,11 @@
           "enum": [
             "hand"
           ]
+        },
+        "whilePaying": {
+          "description": "Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`",
+          "type": "boolean",
+          "const": true
         },
         "takes": {
           "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
@@ -2775,6 +2935,17 @@
       ],
       "additionalProperties": false,
       "description": "An extra cost of the card. If it is `optional`, playing the card with it is a move of its own, and `paid` tells later whether it was paid"
+    },
+    "keyword.nothing": {
+      "type": "object",
+      "properties": {
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Nothing by itself: a word that filters ask for"
     }
   }
 }

@@ -5,6 +5,7 @@ import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
 import { keywordUse, verbUse } from "./defined.js";
 import { layOut } from "./files.js";
+import { ANY } from "./kinds.js";
 import { wordsOf, type BattleRules, type CardRules, type Words } from "./format.js";
 import { BUILT_IN } from "./zones.js";
 
@@ -61,6 +62,7 @@ function saysOf(rules: BattleRules, f: any, many: boolean, voice: Voice): string
     if (keys[0] === "zone") return `${is} ${placeWords(rules, value)}`;
     if (keys[0] === "of") return `${is} ${value === "you" ? voice.yours : `${voice.opponent}'s`}`;
     if (keys[0] === "ready") return `${is} ${value ? "ready" : "tapped"}`;
+    if (keys[0] === "attacking" || keys[0] === "defending") return `${is} ${value ? "" : "not "}${keys[0]}`;
   }
   const cards = filterWords(rules, f, many && "some", voice);
   return `${is} ${many ? cards : article(cards)}`;
@@ -78,7 +80,8 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some", voice: 
     else if (key === "other") { if (value) before[0] = "other"; }
     else if (key === "ready") before[1] = value ? "ready" : "tapped";
     else if (key === "attacking") before[2] = value ? "attacking" : "non-attacking";
-    else if (key === "tag") before[3] = oneOf(value);
+    else if (key === "defending") before[3] = value ? "defending" : "non-defending";
+    else if (key === "tag") before[4] = oneOf(value);
     else if (key === "name") named = `named ${oneOf(value)}`;
     else if (key === "here") last.unshift(`that ${many ? "have" : "has"} been in play ${value}`);
     else if (key === "keyword") after.push(oneOf(value));
@@ -129,7 +132,8 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
     },
     filter: (f, many = false) => filterWords(rules, f, many, voice),
     cost: (c) => {
-      const { own, fixed } = partsOf("cost", c, t);
+      const { own, fixed } = partsOf("cost", c, t), any = [c].flat().find((part) => Object.hasOwn(part, ANY));
+      if (any && own.length === 1 && rules.resources.kinds.length > 1) own[0] = own[0].slice(0, -ANY.length - 1);     // "2" says as much as "2 any"
       return joined([own.join(" + "), ...fixed].filter(Boolean));
     },
     changes: (c) => {
@@ -166,7 +170,7 @@ export const costText = (rules: BattleRules, cost: NonNullable<CardRules["cost"]
 /** "2/1" for the usual pair with the attack first; otherwise each number by its name. */
 export function numbersText(rules: BattleRules, card: CardRules): string {
   const stats = rules.types[card.type].stats ?? [], has = stats.filter((n) => card[n] !== undefined);
-  if (stats.length === 2 && has.length === 2 && stats[0] === rules.combat.damage.power) return `${card[stats[0]]}/${card[stats[1]]}`;
+  if (stats.length === 2 && has.length === 2 && stats[0] === rules.combat?.damage.power) return `${card[stats[0]]}/${card[stats[1]]}`;
   return has.map((n) => `${n} ${card[n]}`).join(", ");
 }
 
@@ -176,7 +180,8 @@ export function cardText(rules: BattleRules, name: string): string {
   return [
     ...(card.keywords ?? []).map((k) => {
       const { name: word, value, node } = keywordUse(rules.keywords, k);
-      return sentence(`${capital(word)}${givenText(rules.keywords![word].takes, value, t)} (${t.ability(node)})`);
+      const text = `${capital(word)}${givenText(rules.keywords![word].takes, value, t)}`;
+      return sentence(said(node).length ? `${text} (${t.ability(node)})` : text);        // some are nothing but a word
     }),
     ...(card.abilities ?? []).map((a) => sentence(t.ability(a))),
     ...(card.do?.length ? [sentence(t.effects(card.do))] : []),

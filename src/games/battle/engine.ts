@@ -8,10 +8,10 @@ import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
 import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logText, moveText, targetsFor } from "./moves.js";
 import { accept, refuse } from "./offers.js";
-import { pay } from "./pay.js";
+import { pay, paymentOf } from "./pay.js";
 import {
-  change, copy, counted, doNext, emptyState, frame, hiddenFrom, holdsCards, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeOut, takeTop,
-  type BMove, type BState, type Frame, type Given, type Player, type Ref, type StackItem, type Step, type Trigger,
+  change, copy, counted, doNext, emptyState, frame, hiddenFrom, holdsCards, moveTo, NONE_PLAYED, playerOf, playerRef, putBack, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeOut, takeTop,
+  type BMove, type BState, type Frame, type Given, type Payment, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
 import { abilitiesOf, amountOf, holds, isOwn, matches, optionsOf, refsOf, searchedBy } from "./values.js";
 import { viewsOf } from "./view.js";
@@ -57,16 +57,20 @@ export function createBattle(rules: BattleRules): BattleGame {
 function setup(b: Battle): BState {
   const s = emptyState(b);
   for (const p of [0, 1] as const) queueDraws(s, p, b.openingHands[p]);
-  if (b.redraw) s.queue.push({ t: "mulligan", p: 0 }, { t: "mulligan", p: 1 });
+  if (b.redraw) s.queue.push({ t: "mulligan", p: 0, n: 0 }, { t: "mulligan", p: 1, n: 0 });
   settle(b, s);
   return s;
 }
 
 export function applyMove(b: Battle, before: BState, m: BMove): BState {
   const s = copy(before);
-  s.quiet = m.k === "leave" && (s.quiet || b.phases[s.phase].act);
+  // Who passes does nothing. Otherwise something happens, unless a player leaves a phase in which they could act.
+  if (m.k !== "pass") s.quiet = m.k === "leave" && (s.quiet || b.phases[s.phase].act);
   switch (m.k) {
-    case "leave": nextPhase(b, s); break;
+    case "leave":
+      if (b.phases[s.phase].respond) s.passes = 1;                               // the other player can answer that
+      else nextPhase(b, s);
+      break;
     case "play": play(b, s, m.ref, m.targets, m.paid); break;
     case "use": use(b, s, m.ref, m.at, m.targets); break;
     case "attack": declareAttack(new Doing(b, s, frame(s.active, m.ref)), m.target); break;
@@ -86,11 +90,12 @@ export function applyMove(b: Battle, before: BState, m: BMove): BState {
     case "no": refuse(b, s); break;
     case "choose":
       if (s.queue[0].t === "target") chooseTarget(b, s, m.ref);
+      else if (s.queue[0].t === "putBack") putBack(s, m.ref);
       else choose(s, m.ref);
       break;
     case "find": find(s, m.def); break;
-    case "keep": s.queue.shift(); break;
-    case "redraw": redraw(s); break;
+    case "keep": keep(s); break;
+    case "redraw": redraw(b, s); break;
     case "draw": {
       const p = takeDraw(s);
       putInHand(s, p, takeTop(s, p, m.def));
@@ -126,10 +131,10 @@ export function settle(b: Battle, s: BState, changed = true): void {
       if (s.triggers.length) lineUp(b, s);
       else if (s.stack.length || s.attack) {
         if (asksForAnswer(b, s)) return;
-        if (s.stack.length) resolve(b, s);
+        if (s.stack.length) resolve(b, s, nextUp(b, s));
         else nextCombatStep(new Doing(b, s, frame(s.active, s.attack!.attacker)));
         changed = true;
-      } else if (s.phase >= 0 && canAct(b.phases[s.phase], s)) return;
+      } else if (staysInPhase(b, s)) return;
       else {
         nextPhase(b, s);
         changed = true;
@@ -140,11 +145,23 @@ export function settle(b: Battle, s: BState, changed = true): void {
 }
 
 const needsSomebody = (b: Battle, s: BState, head: Step): boolean =>
-  head.t === "mulligan" || head.t === "target" || head.t === "offer" || isOpenChoice(b, s, head)
+  (head.t === "mulligan" && mayRedraw(b, s, head)) || head.t === "putBack" || head.t === "target" || head.t === "offer" || isOpenChoice(b, s, head)
     || (head.t === "defend" && defenceMoves(b, s).length > 0) || (head.t === "draw" && holdsCards(s.sides[head.p]));
 
-/** A second phase for playing cards offers nothing new if nothing has happened since the first. As the turn ends there is no phase. */
-const canAct = (phase: PhaseDef | undefined, s: BState): boolean => !!phase && (phase.combat || (phase.act && !s.quiet));
+/**
+ * Finds the next player who can do something in this phase, though nothing waits; false if there is none (any more). First
+ * the active player: in a phase for playing cards or attacking they act until they leave it. A second one for playing cards
+ * offers nothing new if nothing has happened since the first, so it goes by. Then, if players can respond, the other.
+ */
+function staysInPhase(b: Battle, s: BState): boolean {
+  const phase: PhaseDef | undefined = b.phases[s.phase];                          // none while the game is set up or the turn ends
+  if (!phase) return false;
+  if (s.passes === 0) {
+    if (phase.combat) return true;
+    if (phase.act) return !s.quiet;
+  }
+  return phase.respond && canAnswer(b, s);
+}
 
 /** Takes the queue's head and does it. Says whether that changed anything. */
 function takeStep(b: Battle, s: BState): boolean {
@@ -158,9 +175,10 @@ function takeStep(b: Battle, s: BState): boolean {
     if (got.length < asks.length) ask(b, s, asks[got.length], item.f, 0);
     else {
       s.queue.shift();
-      payAndPutOnStack(b, s, item, cost);
+      payAndPutOnStack(b, s, item, cost, head.payment);
     }
-  } else if (head.t === "putAway") {
+  } else if (head.t === "mulligan") keep(s);                                      // they would have to put back all cards
+  else if (head.t === "putAway") {
     s.queue.shift();
     if (s.stack.some(({ card, f }) => card && f.self === head.ref)) moveTo(b, s, head.ref, "discard");       // it may have moved itself
   } else chooseNoMore(s);                                                        // nothing is left to choose
@@ -305,30 +323,34 @@ class DoingTogether extends Doing {
 // Playing cards, using abilities, and the stack
 
 function play(b: Battle, s: BState, where: Ref, targets: Ref[], paid: string[] = []): void {
-  const { def, owner } = s.cards[where]!, { ways, script } = b.cards[def];
-  const cost = costNow(b, s, ways.find((way) => way.paid.join() === paid.join())!.cost, frame(owner, where));
+  const { def, owner } = s.cards[where]!, { ways, script, type, perTurn } = b.cards[def];
+  const f = frame(owner, where), cost = costNow(b, s, ways.find((way) => way.paid.join() === paid.join())!.cost, f), payment = paymentOf(b, s, owner, cost, f);
   let ref = where;
   if (playedFrom(s, owner, where) === undefined) ref = takeFromHand(s, where);
   else takeOut(s, ref);
   change(s, ref, { given: [], paid });                                           // being allowed to play it is over
-  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: true }, cost);
+  if (perTurn !== undefined) s.sides[owner].played = { ...s.sides[owner].played, [type]: (s.sides[owner].played[type] ?? 0) + 1 };
+  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: true }, cost, payment);
 }
 
 function use(b: Battle, s: BState, card: Ref, at: number, targets: Ref[]): void {
   const { cost, script, inHand } = abilitiesOf(b, s, card).flatMap((a) => a.uses)[at], [ref] = inHand ? show(s, [card]) : [card];
   const { owner, paid } = s.cards[ref]!;
-  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false }, cost);
+  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false }, cost, paymentOf(b, s, owner, cost, frame(owner, ref)));
 }
 
 /** At once, unless there is something to choose for it. */
-function payFor(b: Battle, s: BState, item: StackItem, cost: Cost): void {
-  if (cost.asks.length) s.queue.push({ t: "pay", item, cost });
-  else payAndPutOnStack(b, s, item, cost);
+function payFor(b: Battle, s: BState, item: StackItem, cost: Cost, payment: Payment): void {
+  if (cost.asks.length) s.queue.push({ t: "pay", item, cost, payment });
+  else payAndPutOnStack(b, s, item, cost, payment);
 }
 
-function payAndPutOnStack(b: Battle, s: BState, item: StackItem, cost: Cost): void {
-  pay(new Doing(b, s, item.f), cost);
-  putOnStack(s, item.f.got.length ? { ...item, f: { ...item.f, got: [] } } : item);
+/** What nobody can answer never waits there: it happens before all that does. */
+function payAndPutOnStack(b: Battle, s: BState, item: StackItem, cost: Cost, payment: Payment): void {
+  pay(new Doing(b, s, item.f), cost, payment);
+  const next = item.f.got.length ? { ...item, f: { ...item.f, got: [] } } : item;
+  putOnStack(s, next);
+  if (item.card && b.cards[s.cards[item.f.self]!.def].atOnce) resolve(b, s, next);
 }
 
 function takeOffStack(s: BState, item: StackItem): void {
@@ -364,20 +386,26 @@ function chooseTarget(b: Battle, s: BState, ref: Ref): void {
 /** Finds the next player who can answer what is on the stack, or the attack; false if there is none (any more). */
 function asksForAnswer(b: Battle, s: BState): boolean {
   const phase: PhaseDef | undefined = b.phases[s.phase];                          // none while the game is set up or the turn ends
-  for (; b.responses && (phase?.act || phase?.combat) && s.passes < 2; s.passes++) {
+  if (b.responses && (phase?.act || phase?.combat || phase?.respond) && canAnswer(b, s)) return true;
+  s.passes = 0;
+  return false;
+}
+
+/** Finds the next player who can answer: the active player first, then the other, unless they have passed. */
+function canAnswer(b: Battle, s: BState): boolean {
+  for (; s.passes < 2; s.passes++) {
     const moves = actions(b, s, answerer(s), true);
     if (moves.length) {
       s._legal = [...moves, { k: "pass" }];
       return true;
     }
   }
-  s.passes = 0;
   return false;
 }
 
-/** The next on the stack happens, unless it had targets and all of them are gone, or what it needs isn't true any more. */
-function resolve(b: Battle, s: BState): void {
-  const item = nextUp(b, s), { self } = item.f, { targets, when } = b.scripts[item.script];
+/** This happens, which is on the stack, unless it had targets and all of them are gone, or what it needs isn't true any more. */
+function resolve(b: Battle, s: BState, item: StackItem): void {
+  const { self } = item.f, { targets, when } = b.scripts[item.script];
   const left = targets.map((pick, slot) => {
     const options = optionsOf(pick, item.f, s, b);
     return item.f.targets[slot].filter((ref) => options.includes(ref));
@@ -409,9 +437,19 @@ function takeDraw(s: BState): Player {
   return p;
 }
 
+/** Who has redrawn more often than they have cards couldn't put one back for each time. */
+const mayRedraw = (b: Battle, s: BState, { p, n }: Extract<Step, { t: "mulligan" }>): boolean => b.redraw === "once" || n < s.sides[p].hand.length;
+
+/** The queue's head is done redrawing. */
+function keep(s: BState): void {
+  const { p, n } = s.queue.shift() as Extract<Step, { t: "mulligan" }>;
+  if (n) s.queue.unshift({ t: "putBack", p, n: Math.min(n, s.sides[p].hand.length), from: 0 });
+}
+
 /** The hand of the queue's head goes back into the deck, and as many cards are drawn. */
-function redraw(s: BState): void {
-  const { p } = s.queue.shift() as Extract<Step, { t: "mulligan" }>, side = s.sides[p], { hand } = side;
+function redraw(b: Battle, s: BState): void {
+  const { p, n } = s.queue.shift() as Extract<Step, { t: "mulligan" }>, side = s.sides[p], { hand } = side;
+  if (b.redraw === "putBack") s.queue.unshift({ t: "mulligan", p, n: n + 1 });
   for (const ref of hand) {
     side.deck = counted(side.deck, s.cards[ref]!.def, 1);
     s.cards[ref] = null;
@@ -424,6 +462,8 @@ function redraw(s: BState): void {
 // The turn, and the rules that always apply
 
 function nextPhase(b: Battle, s: BState): void {
+  s.passes = 0;
+  if (b.emptiesWithPhase && s.turn > 0) for (const side of s.sides) side.resources = b.noResources;
   // The rules see what has ended before the next turn begins. What they set off may give such changes again: these end, too.
   if (s.phase >= b.phases.length - 1 && (endOfTurn(s) || s.phase < b.phases.length)) {
     s.phase = b.phases.length;
@@ -436,7 +476,8 @@ function nextPhase(b: Battle, s: BState): void {
     }
     startTurn(b, s);
   } else s.phase++;
-  s.queue.push(...stepsOf(b, b.phases[s.phase].script, frame(s.active, playerRef(s.active))));
+  const { script, first = script } = b.phases[s.phase];
+  s.queue.push(...stepsOf(b, s.turn === 1 ? first : script, frame(s.active, playerRef(s.active))));
 }
 
 /** What was given until the end of the turn is over. Says whether there was anything. */
@@ -462,6 +503,7 @@ function startTurn(b: Battle, s: BState): void {
   const resources = { ...b.noResources };
   for (const { kind, first, growsBy, max } of b.income) resources[kind] = Math.min(max, first + growsBy * before);
   s.sides[s.active].resources = resources;
+  for (const side of s.sides) side.played = NONE_PLAYED;
 }
 
 /** Ends the game if somebody has lost; otherwise queues what must happen as soon as something is true. */

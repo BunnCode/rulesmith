@@ -4,6 +4,7 @@ import { mayStop } from "./choices.js";
 import { applyMove } from "./engine.js";
 import { mayRefuse } from "./offers.js";
 import type { BMove, BState, Player, Ref } from "./state.js";
+import { payersOf } from "./pay.js";
 import { num } from "./values.js";
 import { inPlayOf } from "./zones.js";
 
@@ -48,13 +49,15 @@ function pointsOf(b: Battle, s: BState, p: Player): number {
   let points = life + CARD * hand.length;
   for (const kind in resources) points += RESOURCE * resources[kind];
   for (const ref of inPlayOf(s, p)) points += worth(b, s, ref);
+  for (const { gives } of payersOf(b, s, p)) points += RESOURCE * Math.max(...gives.map((gain) => gain.reduce((sum, n) => sum + n, 0)));
   return points;
 }
 
-/** What a card in play is worth: its attack and the damage that it can still take. */
+/** What a card in play is worth: its attack, if anything attacks, and the damage that it can still take. */
 function worth(b: Battle, s: BState, ref: Ref): number {
-  const { def, damage } = s.cards[ref]!, { numbers, damageLimit } = b.cards[def], { power } = b.combat;
-  if (damageLimit === undefined && !numbers.has(power)) return CARD;
+  const { def, damage } = s.cards[ref]!, { numbers, damageLimit } = b.cards[def], power = b.combat?.power;
+  const attack = power !== undefined && numbers.has(power) ? num(b, s, ref, power) : undefined;
+  if (damageLimit === undefined && attack === undefined) return CARD;
   const most = typeof damageLimit === "string" ? num(b, s, ref, damageLimit) : damageLimit ?? 0;
-  return num(b, s, ref, power) + Math.max(0, most - damage);
+  return (attack ?? 0) + Math.max(0, most - damage);
 }

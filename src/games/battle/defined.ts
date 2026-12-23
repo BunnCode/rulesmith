@@ -58,3 +58,9 @@ export function plainEffects(verbs: Record<string, WordDef> | undefined, list: a
     return verb ? plainEffects(verbs, verb.does).map((e) => ({ node: e.node, at })) : [{ node, at }];
   });
 }
+
+/** These effects without those that draw; the same list if none does. A verb of the game that draws among other things becomes what else it stands for. */
+export function withoutDraws(verbs: Record<string, WordDef> | undefined, list: any[]): any[] {
+  const isDraw = (node: any) => Object.hasOwn(node, "draw"), does = list.map((node) => plainEffects(verbs, [node]).map((e) => e.node));
+  return does.some((nodes) => nodes.some(isDraw)) ? does.flatMap((nodes, i) => (nodes.some(isDraw) ? nodes.filter((node) => !isDraw(node)) : [list[i]])) : list;
+}

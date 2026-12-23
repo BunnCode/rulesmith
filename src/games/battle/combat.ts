@@ -6,12 +6,12 @@ import { isInPlay } from "./zones.js";
 
 /**
  * Attacks, one at a time: declare, defend, damage. After each of these the engine sets off what waits
- * for it and lets the players answer; then it takes the next step.
+ * for it and lets the players answer; then it takes the next step. Without rules for combat nothing here is reached.
  */
 
 /** Every attack that the active player can declare. Cards that are alike are offered once. */
 export function attackMoves(b: Battle, s: BState): BMove[] {
-  const { who, opponent, cards } = b.combat, you = s.active, other = 1 - you as Player, f = frame(you, playerRef(you));
+  const { who, opponent, cards } = b.combat!, you = s.active, other = 1 - you as Player, f = frame(you, playerRef(you));
   const attackers = s.sides[you].table.filter((ref) => matches(b, s, ref, who, f));
   if (!attackers.length) return [];
   const attacked = s.sides[other].table.filter((ref) => cards.some((filter) => matches(b, s, ref, filter, f)));
@@ -23,7 +23,7 @@ export function attackMoves(b: Battle, s: BState): BMove[] {
 export function defenceMoves(b: Battle, s: BState): BMove[] {
   const last = s.attack!.defenders.at(-1), from = last === undefined ? 0 : s.cards[last]!.def;
   const { hand } = s.sides[1 - s.active], defOf = (ref: Ref) => s.cards[ref]!.def;                 // in file order
-  return hand.filter((ref, i) => defOf(ref) >= from && (i === 0 || defOf(hand[i - 1]) !== defOf(ref)) && b.cards[defOf(ref)].numbers.has(b.combat.defence))
+  return hand.filter((ref, i) => defOf(ref) >= from && (i === 0 || defOf(hand[i - 1]) !== defOf(ref)) && b.cards[defOf(ref)].numbers.has(b.combat!.defence))
     .map((ref) => ({ k: "defend", ref }));
 }
 
@@ -31,7 +31,7 @@ export function defenceMoves(b: Battle, s: BState): BMove[] {
 export function declareAttack(r: Run, target: Ref): void {
   const attacker = r.f.self;
   r.s.attack = { attacker, target, defenders: [], step: "declared" };
-  if (r.b.combat.tap) change(r.s, attacker, { ready: false });
+  if (r.b.combat!.tap) change(r.s, attacker, { ready: false });
   r.emit("attacks", attacker);
 }
 
@@ -58,8 +58,8 @@ export function nextCombatStep(r: Run): void {
 /** The attack does its power minus all defence. Only then do the defending cards leave. */
 function dealDamage(r: Run, attack: Attack): void {
   const { b, s } = r, { attacker, target, defenders } = attack;
-  const defence = defenders.reduce((sum, ref) => sum + num(b, s, ref, b.combat.defence), 0);
-  const damage = num(b, s, attacker, b.combat.power) - defence;
+  const defence = defenders.reduce((sum, ref) => sum + num(b, s, ref, b.combat!.defence), 0);
+  const damage = num(b, s, attacker, b.combat!.power) - defence;
   s.attack = { ...attack, step: "dealt" };
   if (damage > 0) {
     hurt(s, target, damage);

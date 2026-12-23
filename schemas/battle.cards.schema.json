@@ -80,6 +80,9 @@
           "$ref": "#/$defs/effect.gainLife"
         },
         {
+          "$ref": "#/$defs/effect.gain"
+        },
+        {
           "$ref": "#/$defs/effect.draw"
         },
         {
@@ -105,6 +108,9 @@
         },
         {
           "$ref": "#/$defs/effect.tap"
+        },
+        {
+          "$ref": "#/$defs/effect.removeCounters"
         },
         {
           "$ref": "#/$defs/effect.may"
@@ -290,6 +296,9 @@
           "type": "boolean"
         },
         "attacking": {
+          "type": "boolean"
+        },
+        "defending": {
           "type": "boolean"
         },
         "here": {
@@ -877,6 +886,34 @@
       "additionalProperties": false,
       "description": "Gain this much life"
     },
+    "effect.gain": {
+      "type": "object",
+      "properties": {
+        "gain": {
+          "type": "object",
+          "properties": {
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gain"
+      ],
+      "additionalProperties": false,
+      "description": "Gain this much of a resource, or of several"
+    },
     "effect.draw": {
       "type": "object",
       "properties": {
@@ -1207,6 +1244,39 @@
       "additionalProperties": false,
       "description": "Tap something, so that it can't attack or be tapped for a cost until it is ready again"
     },
+    "effect.removeCounters": {
+      "type": "object",
+      "properties": {
+        "removeCounters": {
+          "type": "string",
+          "enum": [
+            "damage"
+          ]
+        },
+        "count": {
+          "type": "string",
+          "enum": [
+            "all"
+          ],
+          "description": "How much of it"
+        },
+        "from": {
+          "$ref": "#/$defs/picks",
+          "description": "Which cards"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "removeCounters",
+        "count",
+        "from"
+      ],
+      "additionalProperties": false,
+      "description": "Take what has gathered on cards off them. The damage on a card counts like that"
+    },
     "effect.may": {
       "type": "object",
       "properties": {
@@ -1317,7 +1387,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000,
-            "description": "Pay this many of the resource"
+            "description": "Pay this many of the resource. In a game with several, `any` stands for whichever you have, and a choice such as `\"coin/gem\"` for either of them. The tool picks what pays: first what you have already, and for `any` last"
           }
         },
         {
@@ -1367,7 +1437,7 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 1000,
-              "description": "Pay this many of the resource"
+              "description": "Pay this many of the resource. In a game with several, `any` stands for whichever you have, and a choice such as `\"coin/gem\"` for either of them. The tool picks what pays: first what you have already, and for `any` last"
             }
           }
         }
@@ -1452,7 +1522,7 @@
       "type": "object",
       "minProperties": 1,
       "propertyNames": {
-        "pattern": "^(?!(damage|gainLife|draw|create|destroy|move|discard|look|give|ready|tap|may|pay|if|cancel|copy)$).+$"
+        "pattern": "^(?!(damage|gainLife|gain|draw|create|destroy|move|discard|look|give|ready|tap|removeCounters|may|pay|if|cancel|copy)$).+$"
       },
       "description": "A verb that the game defines"
     },
@@ -1549,6 +1619,11 @@
           "enum": [
             "hand"
           ]
+        },
+        "whilePaying": {
+          "description": "Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`",
+          "type": "boolean",
+          "const": true
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",

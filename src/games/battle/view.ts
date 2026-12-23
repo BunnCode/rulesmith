@@ -133,6 +133,9 @@ export function viewsOf(b: Battle, rules: BattleRules) {
     const head = s.queue[0];
     // Only the player who defends is told: whether they are asked at all depends on their hand.
     if (head?.t === "defend" && (viewer === undefined || viewer === head.p)) return ["Choose from left to right."];
+    if (head?.t === "putBack") {
+      return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} puts cards at the bottom of their deck: ${head.n} more.` : `Choose the cards that go to the bottom of your deck, from left to right: ${head.n} more.`];
+    }
     if (head?.t === "look") {
       if (viewer !== undefined && viewer !== head.p) return [`P${head.p + 1} looks at the top of their deck.`];
       return [head.placed === undefined ? "Choose the cards that go to the bottom of your deck, from left to right." : "Choose the card that is next on top of your deck."];

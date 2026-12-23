@@ -12,7 +12,7 @@ import type { Block, Run, Teller, Voice } from "./block.js";
 import { gets, isMany } from "./changes.js";
 import { pays } from "./costs.js";
 import { topCards } from "./picks.js";
-import { spaced } from "./words.js";
+import { joined, said, spaced } from "./words.js";
 
 /** The cards in play among those that this field means: the others can't be dealt with. */
 const cardsAt = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => ref >= 0 && isInPlay(r.s, ref));
@@ -102,6 +102,24 @@ export const effects: Block[] = [
       const n = r.num("gainLife");
       r.s.sides[r.f.you].life += n;
       r.done([playerRef(r.f.you)], n > 0);
+    },
+  },
+  {
+    group: "effect", word: "gain", deals: "you", text: "Gain this much of a resource, or of several", value: (w) => w.schema.gain,
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ gain: { coin: 3 } }] },
+      reads: "Gain 3 coin.",
+      scenarios: [{
+        name: "To pay for other cards", start: { you: { coin: 1, hand: ["Example", "Boulder"] } },
+        moves: ["play Example", "play Boulder"], expect: { you: { coin: 1, table: ["Boulder"] } },
+      }],
+    }],
+    say: (node, t) => `${t.does("gain")} ${joined(said(node.gain).map((kind) => `${node.gain[kind]} ${kind}`)) || "nothing"}`,
+    run: (r) => {
+      const { s, f, node } = r, side = s.sides[f.you], got = Object.entries<number>(node.gain);
+      side.resources = { ...side.resources };
+      for (const [kind, n] of got) side.resources[kind] += n;
+      r.done([playerRef(f.you)], got.some(([, n]) => n > 0));
     },
   },
   {
@@ -379,6 +397,29 @@ export const effects: Block[] = [
     compile: (node, c) => ({ tap: c.pick(node.tap, { count: node.count }) }),
     run: (r) => turn(r, "tap", false),
     reaches: (_, ref, __, s) => isInPlay(s, ref) && s.cards[ref]!.ready,
+  },
+  {
+    group: "effect", word: "removeCounters", deals: { field: "from" }, text: "Take what has gathered on cards off them. The damage on a card counts like that", value: () => z.enum(["damage"]),
+    fields: (w) => ({
+      count: z.enum(["all"]).describe("How much of it"),
+      from: w.schema.pick.describe("Which cards"),
+    }),
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ removeCounters: "damage", count: "all", from: { each: { type: "figure" } } }] },
+      reads: "Remove all damage from each figure.",
+      scenarios: [{
+        name: "On both sides", start: { you: { coin: 1, hand: ["Example"], table: [{ card: "Boulder", damage: 3 }] }, opponent: { table: [{ card: "Boulder", damage: 1 }] } },
+        moves: ["play Example"], expect: { cards: { Boulder: { damage: 0 }, "P2 Boulder": { damage: 0 } } },
+      }],
+    }],
+    say: (node, t) => `${t.does("remove")} all damage from ${joined([node.from].flat().map((pick) => (pick.each ? `each ${t.filter(pick.each)}` : t.pick(pick))))}`,
+    compile: (node, c) => ({ from: c.pick(node.from) }),
+    run: (r) => {
+      const cards = cardsAt(r, "from"), hurtOnes = cards.filter((ref) => r.s.cards[ref]!.damage > 0);
+      for (const ref of hurtOnes) change(r.s, ref, { damage: 0 });
+      r.done(cards, hurtOnes.length > 0);
+    },
+    reaches: (_, ref, __, s) => isInPlay(s, ref) && s.cards[ref]!.damage > 0,
   },
   {
     group: "effect", word: "may", deals: "inside",

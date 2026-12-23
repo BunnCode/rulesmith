@@ -13,16 +13,16 @@ import { inPlayOf, isInPlay } from "./zones.js";
 export function actorOf(s: BState): Player | "chance" | null {
   if (s.outcome) return null;
   const head = s.queue[0];
-  if (!head) return s.stack.length || s.attack ? answerer(s) : s.active;
+  if (!head) return answerer(s);
   switch (head.t) {
-    case "mulligan": case "defend": case "look": return head.p;
+    case "mulligan": case "putBack": case "defend": case "look": return head.p;
     case "target": return head.item.f.you;
     case "choose": case "offer": return head.f.you;
     default: return "chance";
   }
 }
 
-/** Whose turn it is to answer what is on the stack, or the attack. */
+/** Who acts while nothing has to be settled: the active player, or the other once that one has passed or left the phase. */
 export const answerer = (s: BState): Player => (s.passes === 0 ? s.active : 1 - s.active) as Player;
 
 export function legalMoves(b: Battle, s: BState): BMove[] {
@@ -33,10 +33,11 @@ export function legalMoves(b: Battle, s: BState): BMove[] {
 function listMoves(b: Battle, s: BState): BMove[] {
   const head = s.queue[0];
   if (!head) {
-    if (s.stack.length || s.attack) return [...actions(b, s, answerer(s), true), { k: "pass" }];
-    const { act, combat } = b.phases[s.phase];
-    return [...(act ? actions(b, s, s.active, false) : []), ...(combat ? attackMoves(b, s) : []), { k: "leave" }];
+    const { act, combat, respond } = b.phases[s.phase];
+    if (s.stack.length || s.attack || s.passes || !(act || combat)) return [...actions(b, s, answerer(s), true), { k: "pass" }];
+    return [...(act || respond ? actions(b, s, s.active, !act) : []), ...(combat ? attackMoves(b, s) : []), { k: "leave" }];
   }
+  if (head.t === "putBack") return puttable(s, head).map((ref) => ({ k: "choose", ref }));
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
   if (head.t === "defend") return [...defenceMoves(b, s), { k: "done" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
@@ -49,6 +50,12 @@ function listMoves(b: Battle, s: BState): BMove[] {
   const { t: k } = head, settled = settledCard(s, head);
   if (settled !== undefined) return [{ k, def: settled }];
   return s.sides[head.p].deck.flatMap((n, def): BMove[] => (n > 0 ? [{ k, def }] : []));
+}
+
+/** The cards that the queue's head can put back next, each name once, so that enough are left for the others. */
+function puttable(s: BState, { p, n, from }: Extract<Step, { t: "putBack" }>): Ref[] {
+  const { hand } = s.sides[p];
+  return hand.slice(from, hand.length - n + 1).filter((_, i) => i === 0 || isFirst(s, hand, from + i));
 }
 
 /** Which card comes next, if that is settled: chance has one outcome then. */
@@ -121,7 +128,7 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
     case "defend": return `defend with ${refText(b, s, m.ref, p)}`;
     case "choose": {
       const head = s.queue[0];
-      return `${head.t === "choose" ? b.asks[head.ask].how : "choose"} ${refText(b, s, m.ref, p)}`;
+      return `${head.t === "choose" ? b.asks[head.ask].how : head.t === "putBack" ? "put back" : "choose"} ${refText(b, s, m.ref, p)}`;
     }
     case "draw": return `P${drawer(s) + 1} draws ${b.cards[m.def].name}`;
     case "find": return `P${drawer(s) + 1} finds ${b.cards[m.def].name} on top`;
@@ -140,6 +147,7 @@ export function logText(b: Battle, s: BState, m: BMove, viewer: number): string 
   if (mover === viewer) return moveText(b, s, m);
   // Players who could only pass aren't asked, so these would tell that there was something to answer or to defend with.
   if (m.k === "pass" || m.k === "done" || (m.k === "no" && isSecret(b, head))) return "";
+  if (m.k === "choose" && head.t === "putBack") return "put back a card";
   if (m.k === "choose" && head.t === "look") return "choose a card";              // which one, only the player who looks may know
   return m.k === "draw" ? `P${drawer(s) + 1} draws a card` : moveText(b, s, m);
 }

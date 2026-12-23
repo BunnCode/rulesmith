@@ -1,5 +1,5 @@
 import type { Battle, PhaseDef } from "./compile.js";
-import { joined } from "./blocks/words.js";
+import { article, joined } from "./blocks/words.js";
 import { cardsText, effectsText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import type { BState, Player } from "./state.js";
@@ -13,19 +13,19 @@ export interface PhaseText { name: string; text: string }
 
 export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseText {
   const types = Object.entries(rules.types), many = (list: typeof types) => list.map(([name]) => `${name}s`);
-  const played = many(types.filter(([name]) => b.cards.some((c) => c.type === name && !c.token)));
-  const defending = many(types.filter(([, type]) => type.stats?.includes(b.combat.defence)));
+  const inUse = types.filter(([name]) => b.cards.some((c) => c.type === name && !c.token)), { combat } = rules;
+  const played = inUse.map(([name, { perTurn }]) => `${name}s${perTurn === undefined ? "" : ` (${perTurn === 1 ? "one" : perTurn} a turn)`}`);
+  const defending = many(types.filter(([, type]) => b.combat && type.stats?.includes(b.combat.defence)));
   const uses = [...b.keywords, ...b.cards.flatMap((c) => c.abilities)].flatMap((a) => a.uses), abilities = uses.length > 0;
-  const answers = !b.responses ? [] : [
-    ...many(types.filter(([, type]) => type.play === "anytime")), ...(b.cards.some((c) => !c.anytime && c.playing.some((p) => p.anytime)) ? ["cards that say so"] : []),
-    ...(uses.some((use) => !use.main) ? ["abilities"] : []),
-  ];
+  const quick = [...many(types.filter(([, type]) => type.play === "anytime")), ...(b.cards.some((c) => !c.anytime && c.playing.some((p) => p.anytime)) ? ["cards that say so"] : [])];
+  const quickAbilities = uses.some((use) => !use.main), answers = !b.responses ? [] : [...quick, ...(quickAbilities ? ["abilities"] : [])];
+  const atOnce = inUse.filter(([, { respond }]) => respond === false).map(([name]) => article(name));
 
   /** "attack P2 or P2's fighters with ready fighters that didn't come into play this turn". */
-  function attacks(other: string): string {
+  function attacks(other: string, { who: attackers, canAttack }: NonNullable<BattleRules["combat"]>): string {
     // The attackers are the player's own and the attacked the opponent's, whatever the filters say about it.
-    const { here, of: _, ...who } = rules.combat.who;
-    const targets = rules.combat.canAttack.map((c) => {
+    const { here, of: _, ...who } = attackers;
+    const targets = canAttack.map((c) => {
       if (c === "opponent") return other;
       const { of: _, ...filter } = c;
       return `${other}'s ${cardsText(rules, filter)}`;
@@ -33,33 +33,37 @@ export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseTex
     return `attack ${joined(targets, "or")} with ${cardsText(rules, who)}${here ? " that didn't come into play this turn" : ""}`;
   }
 
-  function textOf(phase: PhaseDef | undefined, active: Player): string {
+  function textOf(phase: PhaseDef | undefined, active: Player, turn: number): string {
     const you = `P${active + 1}`, other = `P${2 - active}`, out: string[] = [];
-    const starts = phase ? b.scripts[phase.script].written : [];
+    const starts = phase ? b.scripts[turn === 1 ? phase.first ?? phase.script : phase.script].written : [];
     if (starts.length) {
       const text = effectsText(rules, starts);
       out.push(`As it starts${/\byour?\b/.test(text) ? ` ("you" is ${you})` : ""}: ${text}.`);
     }
-    if (!phase?.act && !phase?.combat) return [...out, "Nobody can play cards or attack."].join(" ");
+    // When nothing waits, both can do what they could answer with.
+    const both = `Both players can ${joined([...(quick.length ? [`play ${joined(quick)}`] : []), ...(quickAbilities ? ["use abilities"] : [])])}, ${you} first.`;
+    if (!phase?.act && !phase?.combat) return [...out, phase?.respond && answers.length ? both : "Nobody can play cards or attack."].join(" ");
     const can = [
       ...(phase.act && played.length ? [`play ${joined(played)}`] : []),
       ...(phase.act && abilities ? ["use abilities"] : []),
-      ...(phase.combat ? [attacks(other)] : []),
+      ...(phase.combat && combat ? [attacks(other, combat)] : []),
     ];
     if (can.length) out.push(`${you} can ${can.length > 1 ? `${can.slice(0, -1).join(", ")}, and ` : ""}${can.at(-1)}.`);
     if (phase.combat && defending.length) out.push(`${other} can defend with ${joined(defending)} from their hand.`);
-    if (answers.length) out.push(`Both players can answer with ${joined(answers)}.`);
-    return [...out, `When ${you} is done: "${phase.leave}".`].join(" ");
+    if (answers.length) out.push(phase.respond && !phase.act ? both : `Both players can answer with ${joined(answers)}${phase.act && atOnce.length ? `, but not ${joined(atOnce, "or")}` : ""}.`);
+    return [...out, `When ${you} is done: "${phase.leave}"${phase.respond && answers.length ? `; ${other} can answer that, too` : ""}.`].join(" ");
   }
 
-  const before = { name: "Before turn 1", text: `Both players draw their opening hand.${b.redraw ? " Each may redraw it once." : ""}` };
-  const texts = ([0, 1] as const).map((p) => [...b.phases, undefined].map((phase) => textOf(phase, p)));
+  const redraws = { once: " Each may redraw it once.", putBack: " Each may redraw it as often as they like, and then puts one card back for each time." };
+  const before = { name: "Before turn 1", text: `Both players draw their opening hand.${b.redraw ? redraws[b.redraw] : ""}` };
+  const inTurn = (turn: number) => [...b.phases, undefined].map((phase) => textOf(phase, (turn + 1) % 2 as Player, turn));
+  const first = inTurn(1), texts = [inTurn(3), inTurn(2)];
   return (s) => {
     if (s.turn === 0) return before;
     const phase = b.phases[s.phase];
     return {
       name: `Turn ${s.turn} · P${s.active + 1} · ${phase ? `phase: ${phase.name}` : "end of turn"}`,
-      text: texts[s.active][phase ? s.phase : b.phases.length],
+      text: (s.turn === 1 ? first : texts[s.active])[phase ? s.phase : b.phases.length],
     };
   };
 }

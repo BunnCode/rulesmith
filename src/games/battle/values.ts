@@ -43,6 +43,7 @@ const hasKeyword = (b: Battle, s: BState, ref: Ref, k: number): boolean =>
 export function matches(b: Battle, s: BState, ref: Ref, filter: Filter, f: Frame): boolean {
   const card = s.cards[ref]!;
   if (filter.attacking !== undefined && (s.attack?.attacker === ref) !== filter.attacking) return false;
+  if (filter.defending !== undefined && !!s.attack?.defenders.includes(ref) !== filter.defending) return false;
   if (filter.of && (card.owner === f.you) !== (filter.of === "you")) return false;
   if (filter.types && !filter.types.includes(b.cards[card.def].type)) return false;
   if (filter.other && ref === f.self) return false;
@@ -119,7 +120,7 @@ interface Source { self: Ref; you: Player; def: OngoingDef }
  */
 export function current(b: Battle, s: BState): Now {
   if (s._now) return s._now;
-  const now: Now = s._now = { added: [], keywords: [], like: [] };
+  const now: Now = s._now = { added: [], keywords: [], like: [], payers: [] };
   const first: Source[] = [], last: Source[] = [], given: Ref[] = [];
   for (const ref of inPlay(s)) {
     const card = s.cards[ref]!;
@@ -268,7 +269,7 @@ interface Rows { last: number | string; row: number }
 
 /**
  * For each of p's cards in play a key, the same for cards between which nothing makes a difference.
- * Triggers, and rules that act as soon as something is true, go by order of arrival. So
+ * Triggers, rules that act as soon as something is true, and cards that pay go by order of arrival. So
  * two like cards that have some differ if a different card with some of the same sort stands between them.
  * Ongoing changes need no look: cards that are alike without them stay alike.
  */
@@ -283,11 +284,11 @@ function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, numbe
     if (s.attack.step !== "dealt") single.add(s.attack.target);
   }
   for (const { event, who } of s.happened) past.set(who, `${past.get(who) ?? ""} ${event}`);
-  const waiting: Rows = { last: "", row: 0 }, standing: Rows = { last: "", row: 0 };
+  const waiting: Rows = { last: "", row: 0 }, standing: Rows = { last: "", row: 0 }, paying: Rows = { last: "", row: 0 };
   const { table } = s.sides[p], cards = inPlayOf(s, p);
   for (let i = 0; i < cards.length; i++) {
     const ref = cards[i], card = s.cards[ref]!, abilities = abilitiesOf(b, s, ref), events = past.get(ref) ?? "";
-    const waits = abilities.some((a) => a.waits), stands = abilities.some((a) => a.asSoonAs.length);
+    const waits = abilities.some((a) => a.waits), stands = abilities.some((a) => a.asSoonAs.length), pays = b.cardsPay && abilities.some((a) => a.pays.length);
     let like: number | string = -1 - ref;
     if (!single.has(ref)) {
       like = (card.damage * 4 + (card.ready ? 2 : 0) + (isNew(s, card) ? 1 : 0)) * b.cards.length + card.def;
@@ -295,7 +296,7 @@ function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, numbe
       const paid = card.paid.join();
       if (events || given || paid || i >= table.length) like = `${like}${events}+${given}+${paid}${i < table.length ? "" : " defends"}`;
     }
-    out.set(ref, waits || stands ? `${like}/${waits ? rowOf(waiting, like) : ""}/${stands ? rowOf(standing, like) : ""}` : like);
+    out.set(ref, waits || stands || pays ? `${like}/${waits ? rowOf(waiting, like) : ""}/${stands ? rowOf(standing, like) : ""}/${pays ? rowOf(paying, like) : ""}` : like);
   }
   return out;
 }

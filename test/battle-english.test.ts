@@ -52,7 +52,7 @@ describe("battle: cards as sentences", () => {
   });
 
   it("names the kinds of a game with several, in the order written", () => {
-    const resources = { kinds: ["energy", "any", "sun"] };
+    const resources = { kinds: ["energy", "sun"] };
     expect(owl({ cost: { any: 1, sun: 1 } }, { resources })).toBe("cost 1 any + 1 sun.");
     expect(owl({ abilities: [{ pay: { sun: 2, energy: 1, tap: "this" }, do: [{ ready: "this" }] }] }, { resources }))
       .toBe("Pay 2 sun + 1 energy and tap this: ready this.");
@@ -125,6 +125,7 @@ describe("battle: cards as sentences", () => {
     other: [true, "all other cards"],
     ready: [false, "all tapped cards"],
     attacking: [false, "all non-attacking cards"],
+    defending: [true, "all defending cards"],
     here: ["since your turn began", "all cards that have been in play since your turn began"],
     damage: [{ atLeast: 1, atMost: 3 }, "all cards with 1 or more damage and 3 or less damage"],
     power: [2, "all cards with exactly 2 power"],

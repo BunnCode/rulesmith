@@ -161,7 +161,7 @@ describe("sentences", () => {
     ["Sunstrike", "Sunstrike. Charm, cost 1 any + 1 sun. Deal 3 damage to target card that is attacking or is defending."],
     ["Undo the Knot", "Undo the Knot. Charm, cost 1 any + 1 moon. The player of target card being played may pay 2. If they don't, cancel it."],
     ["Both", "Both. Charm, cost 2 sun/moon + 1 any. Gain 1 sun, then remove all damage from target creature."],
-    ["Clean", "Clean. Charm, cost 2. Remove all damage from each card you have, then remove all damage from it and each card."],
+    ["Clean", "Clean. Charm, cost 2. Remove all damage from each card you have, then remove all damage from them and each card."],
     ["Less", "Less. Charm, cost 3. This costs 1 less. This costs 1 any less and 1 sun more."],
   ])("%s", (name, text) => expect(readCard(rules, name)).toBe(text));
 });

@@ -10,7 +10,7 @@ import { holds } from "../values.js";
 import { playedFrom } from "../ways.js";
 import { isAnywhere, isInPlay, zoneOf } from "../zones.js";
 import type { Block, Run, Teller, Voice } from "./block.js";
-import { gets, isMany } from "./changes.js";
+import { gets, isMany, THEM } from "./changes.js";
 import { pays } from "./costs.js";
 import { topCards } from "./picks.js";
 import { joined, said, spaced } from "./words.js";
@@ -30,7 +30,7 @@ const cardsAnywhere = (r: Run, field: string): Ref[] => r.at(field).filter((ref)
 function moves({ move: pick, to, count: n, tapped, attacking }: any, t: Teller): string {
   const { top, target, each, choose } = pick, returns = to === "hand" && top === undefined;
   const { your } = t.voice, yours = top !== undefined || [target, each, choose].some((filter) => filter?.of === "you");
-  const whose = to !== "hand" && to !== "discard" ? "" : yours ? `${your} ` : isMany(pick, n) ? "their owners' " : "its owner's ";
+  const whose = to !== "hand" && to !== "discard" ? "" : yours ? `${your} ` : isMany(pick, n) || t.pick(pick, n) === THEM ? "their owners' " : "its owner's ";
   if (to === "table") return `${t.does("put")} ${t.pick(pick, n)} onto the ${t.zone(to)}${tapped || attacking ? `, ${joined([...(tapped ? ["tapped"] : []), ...(attacking ? ["attacking"] : [])])}` : ""}`;
   return `${t.does(returns ? "return" : "put")} ${t.pick(pick, n)} ${returns ? "to" : "into"} ${whose}${t.zone(to)}`;
 }

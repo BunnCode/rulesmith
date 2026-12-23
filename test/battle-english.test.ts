@@ -76,6 +76,15 @@ describe("battle: cards as sentences", () => {
       .toBe("Eager (when this enters, ready it). Armoured (this gets +2 health).");
   });
 
+  it("says \"them\" of several cards that were last dealt with", () => {
+    const all = { each: { of: "you", type: "fighter" } }, exile = { zones: { exile: { label: "Exile", seenBy: "everyone" } } };
+    expect(does({ destroy: all }, { move: "it", to: "hand" })).toBe("When this dies, destroy your fighters, then return them to their owners' hand.");
+    expect(does({ create: "Ember", count: 2 }, { give: { power: 1 }, to: "it" }, { ready: "it" })).toBe("When this dies, create 2 Embers, then they get +1 power, then ready them.");
+    expect(does({ create: "Ember" }, { give: { power: 1 }, to: "it" }, { ready: "it" })).toBe("When this dies, create an Ember, then it gets +1 power, then ready it.");
+    expect(owl({ do: [{ move: { top: 2, of: "deck" }, to: "exile" }, { give: { can: "be played" }, to: "it", until: "endOfTurn" }] }, exile))
+      .toBe("Put the top 2 cards of your deck into exile. You can play them until end of turn.");
+  });
+
   it("calls this card \"it\" only just after naming it, and never confuses the two", () => {
     expect(does({ ready: "this" }, { destroy: "this" })).toBe("When this dies, ready it, then destroy this.");
     expect(does({ ready: "it" })).toBe("When this dies, ready what was last dealt with.");

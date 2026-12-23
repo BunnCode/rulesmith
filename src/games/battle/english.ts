@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BLOCKS, blockOf, blocksOf, type Block, type Group, type Teller, type Telling, type Voice } from "./blocks/block.js";
+import { isMany, THEM } from "./blocks/changes.js";
 import { YOU } from "./blocks/effects.js";
 import { EXAMPLE_RULES, exampleGame, type Example } from "./blocks/example.js";
 import { article, compared, joined, numeral, said } from "./blocks/words.js";
@@ -108,6 +109,17 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some", voice: 
 const givenText = (takes: string | undefined, value: any, t: Teller): string =>
   (takes === "cost" ? ` ${t.cost(value) || "nothing"}` : takes === "number" ? ` ${value}` : takes === "player" ? ` ${t.pick(value)}` : "");
 
+/** Whether "it" may mean several cards after this effect. `before`: whether it did for the effect itself. */
+function dealsWithMany(node: any, before: boolean): boolean {
+  const deals = BLOCKS.find((b) => b.group === "effect" && Object.hasOwn(node, b.word))?.deals;
+  if (deals === "same") return before;
+  if (deals === "new") return (node.count ?? 1) !== 1;
+  if (deals === "hand") return node.discard !== 1;
+  if (typeof deals !== "object") return false;
+  const pick = node[deals.field];
+  return pick === "it" ? before : isMany(pick, node.count) || (pick?.top ?? 1) !== 1;
+}
+
 /** `names`: what the picks "this" and "it" are called here. */
 function teller(rules: BattleRules, names: Record<string, string> = {}, voice = YOU, may = false): Teller {
   /** One effect, and whether it is a sentence of its own. */
@@ -119,11 +131,12 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
   };
   const t: Teller = {
     rules, voice, may,
-    effects: (list, { afterThis, inHand, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone], node, i) => {
+    effects: (list, { afterThis, inHand, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone, several], node, i) => {
       // Straight after "this" it is "it". "it" itself would then mean something else, so it is spelt out.
-      const [next, alone] = effect(node, teller(rules, i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : i === 0 && inHand ? { this: "this from your hand" } : {}, other, asked));
-      return [i === 0 ? next : alone || wasAlone ? `${text}. ${capital(next)}` : `${text}, then ${next}`, alone];
-    }, ["", false] as [string, boolean])[0] || "nothing happens",
+      const called: Record<string, string> = i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : i === 0 && inHand ? { this: "this from your hand" } : several ? { it: THEM } : {};
+      const [next, alone] = effect(node, teller(rules, called, other, asked));
+      return [i === 0 ? next : alone || wasAlone ? `${text}. ${capital(next)}` : `${text}, then ${next}`, alone, dealsWithMany(node, several)];
+    }, ["", false, false] as [string, boolean, boolean])[0] || "nothing happens",
     inner: (list, how) => {
       const text = t.effects(list, how);
       return text.includes(". ") ? `(${text})` : text;

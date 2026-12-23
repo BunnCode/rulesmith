@@ -8,13 +8,16 @@ export const isMany = (pick: any, count: any = 1): boolean => (Array.isArray(pic
   ? pick.length > 1 || isMany(pick[0], count)
   : typeof pick === "object" && pick !== null && (Object.hasOwn(pick, "each") || (Object.hasOwn(pick, "choose") && count !== 1)));
 
+/** What sentences call "it" if that is several cards. */
+export const THEM = "them";
+
 /** Who is changed, and how: "your other fighters get +1 power", "this costs 2 less". Left out, `to` is this card. */
 export function gets(node: { give: any; to?: any; count?: any }, t: Teller): string {
-  const { can, cannot, cost, timing, ...others } = node.give, to = node.to ?? "this", cards = t.pick(to, node.count), many = isMany(to, node.count), s = many ? "" : "s";
+  const { can, cannot, cost, timing, ...others } = node.give, to = node.to ?? "this", cards = t.pick(to, node.count), many = isMany(to, node.count) || cards === THEM, s = many ? "" : "s";
   if (can) return `${t.voice.you} can ${t.changes({ can })} ${cards}`;
   const got = t.changes(others) || (cannot || cost || timing ? "" : "nothing"), not = cannot && `can't ${t.changes({ cannot })}`;
   if (t.may) return joined([got && `give ${cards} ${got}`, not && `make it so that ${got ? (many ? "they" : "it") : cards} ${not}`].filter(Boolean));
-  return `${cards} ${joined([got && `get${s} ${got}`, cost && `cost${s} ${t.changes({ cost })}`, timing && `can be played ${t.changes({ timing })}`, not].filter(Boolean))}`;
+  return `${cards === THEM ? "they" : cards} ${joined([got && `get${s} ${got}`, cost && `cost${s} ${t.changes({ cost })}`, timing && `can be played ${t.changes({ timing })}`, not].filter(Boolean))}`;
 }
 
 /** The example game with figures that attack together, and defend on the table. */

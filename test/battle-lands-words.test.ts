@@ -13,8 +13,8 @@ import { ember, playTexts, raw } from "./battle-helpers.js";
 
 /** Lands, payment, phases and hand limits as texts: what the check says of them, and how cards and phases read. What they do is in battle-lands. */
 
-const DRAFT = "docs/superpowers/plans/2026-12-22-battle-engine-stage-1/lands-and-creatures";
-const game = (patch: object = {}): any => mergePatch(mergePatch(raw(DRAFT), { combat: null, keywords: { soaring: { always: null, give: null } } }), patch);
+const LANDS = "rulesets/battle/lands-and-creatures";
+const game = (patch: object = {}): any => mergePatch(mergePatch(raw(LANDS), { combat: null, keywords: { soaring: { always: null, give: null } } }), patch);
 const check = (rules: unknown) => { const { problems, warnings } = checkBattle(rules); return { problems: problems.map(issueText), warnings: warnings.map(issueText) }; };
 const problems = (patch: object) => check(game(patch)).problems;
 /** What the check warns about beyond what that game without its combat is warned about anyway. */
@@ -203,13 +203,13 @@ it("counts a card that can pay as what it gives", () => {
   expect(lead(["Tide Giant"])).toBeCloseTo(5, 8);                                 // its power attacks nobody in a game without combat
 });
 
-it("gives editors schemas that accept the draft's files and offer its words", () => {
-  const read = (f: string) => JSON.parse(readFileSync(`${DRAFT}/${f}`, "utf8")), rules = game();
+it("gives editors schemas that accept the game's files and offer its words", () => {
+  const read = (f: string) => JSON.parse(readFileSync(`${LANDS}/${f}`, "utf8")), rules = game();
   for (const known of [undefined, rules]) {
     const schemas = battleJsonSchemas(known), fits = (kind: keyof typeof schemas, file: unknown) => z.fromJSONSchema(schemas[kind] as any).safeParse(file).success;
     const { cards: _, decks: __, ...own } = rules;
     expect(fits("rules", own)).toBe(true);
-    for (const f of readdirSync(`${DRAFT}/cards`)) expect(fits("cards", read(`cards/${f}`)), f).toBe(true);
+    for (const f of readdirSync(`${LANDS}/cards`)) expect(fits("cards", read(`cards/${f}`)), f).toBe(true);
     expect(fits("cards", { X: { type: "charm", cost: { "sun/moon": 1, any: 2 } } })).toBe(true);
   }
   const cost = (battleJsonSchemas(rules).cards as any).$defs;

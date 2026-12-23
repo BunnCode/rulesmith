@@ -61,8 +61,11 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
   if (!found.some((m) => m.path[0] === "turn" || m.meant === "turn")) {
     const phases = list(r.turn).map(obj);
     if (!phases.some((p) => p.act)) out.push({ path: ["turn"], message: 'no phase has "act": true, so nobody could ever do anything' });
-    if (r.combat !== undefined && !phases.some((p) => p.combat)) out.push({ path: ["combat"], message: 'no phase has "combat": "any time", so nobody could ever attack' });
+    if (obj(r.combat).attackers === "together") {
+      if (!phases.some((p) => p.combat === true)) out.push({ path: ["combat"], message: 'attackers "together" needs a phase with "combat": true' });
+    } else if (r.combat !== undefined && !phases.some((p) => p.combat)) out.push({ path: ["combat"], message: 'no phase has "combat": "any time", so nobody could ever attack' });
   }
+  if (!found.some((m) => m.path[0] === "combat")) out.push(...clashingStyles(obj(r.combat)));
   for (const name of w.phases) {
     const n = list(r.turn).filter((p) => obj(p).phase === name).length;
     if (n > 1) out.push({ path: ["turn"], message: `${n} phases are called "${name}"; moves and scenarios go by the name, so each needs its own` });
@@ -80,6 +83,13 @@ export function crossChecks(raw: unknown, w: Words, found: Mistake[], fixed: str
   list(r.loses).forEach((condition, i) => onNoCard(condition, ["loses", i]));
   out.push(...neverPlayable(r, w), ...neverPaid(r, w), ...misplacedFilters(r));
   return out;
+}
+
+/** Ways to attack and to defend that don't go together. */
+function clashingStyles({ attackers, defence, damage }: Record<string, any>): Mistake[] {
+  const { style } = obj(defence), needs = ({ block: ["together", "fight"], "add up": ["one at a time", "difference"] } as Record<string, string[]>)[style];
+  if (!needs || (attackers === needs[0] && obj(damage).style === needs[1])) return [];
+  return [{ path: ["combat"], message: `defence "${style}" needs attackers "${needs[0]}" and damage "${needs[1]}"` }];
 }
 
 /** What each part of the format allows, but what could never happen, or never be paid, where it stands. */
@@ -112,7 +122,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   const endless = (verb: string) => circular.has(verb) || [...madeOf(verb, w)].some((v) => circular.has(v));
 
   /** Where effects stand. `asked`: there is a moment at which the player chooses targets; `copies`: they are what a card does that is on the stack until they are done. */
-  interface Place { asked: boolean; copies: boolean; /** In a verb's definition: what depends on the place is looked at where the verb is used. */ anywhere?: true; /** Another player does them. */ others?: true; /** They stand on no card, so nothing is "this". */ noCard?: true }
+  interface Place { asked: boolean; copies: boolean; /** In a verb's definition: what depends on the place is looked at where the verb is used. */ anywhere?: true; /** Another player does them. */ others?: true; /** They stand on no card, so nothing is "this". */ noCard?: true; /** An attacking card was returned to pay for them. */ joins?: boolean }
 
   /** `may`: this list is what a player may do. `verb`: the effects stand for one that is written here. */
   const effects = (path: Path, written: unknown, where: Place, may = false, verb = false): void => list(written).forEach((effect, i) => {
@@ -136,12 +146,17 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     const { can, cost, timing, ...others } = obj(node.give);
     if (can !== undefined && Object.keys({ ...others, cost, timing }).some((k) => k !== "note" && obj(node.give)[k] !== undefined)) out.push({ path: at, message: '"can" stands alone in a "give"; another effect can give the rest' });
     if (cost !== undefined || timing !== undefined) out.push({ path: at, message: `"${cost === undefined ? "timing" : "cost"}" can't be given by an effect, only by an ability of the card itself, with "while" or "always"` });
+    if (Object.hasOwn(node, "move")) {
+      if (node.to !== "table" && (node.tapped !== undefined || node.attacking !== undefined)) out.push({ path: at, message: '"tapped" and "attacking" say how a card comes onto the table, so "to" is "table"' });
+      else if (node.attacking !== undefined && !where.anywhere && !where.joins) out.push({ path: at, message: '"attacking": "same" is what a card attacked that was returned to pay for this, so the cost needs "return" with "attacking": true' });
+    }
     if (Object.hasOwn(node, "pay") && !where.anywhere && !(may && i === 0)) out.push({ path: at, message: '"pay" stands first in a "may", so that the player can refuse' });
     if (where.noCard && ["tap", "sacrifice"].some((word) => ofCost(node.pay, word) === "this")) out.push({ path: at, message: '"tap" and "sacrifice" mean the card with the ability by "this", and here is none' });
     if (Object.hasOwn(node, "copy") && !where.anywhere && !where.copies) out.push({ path: at, message: '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile' });
     const { controllerOf = "this" } = obj(node.who);
     if (!Array.isArray(controllerOf) && isMany(controllerOf)) out.push({ path: at, message: '"controllerOf" asks one player, so one card or player stands there' });
-    const asks: Place = node.who === undefined ? where : { ...where, others: true };
+    const joins = where.joins || list(node.may).some((e) => returnsAttacker(obj(e).pay));
+    const asks: Place = { ...where, joins, ...(node.who !== undefined && { others: true }) };
     if (Object.hasOwn(node, "may")) effects(own("may"), node.may, asks, true, verb);
     effects(own("then"), node.then, Object.hasOwn(node, "may") ? asks : where, false, verb);
     effects(own("else"), node.else, where, false, verb);
@@ -164,7 +179,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   };
   const ability = (path: Path, node: any, on: { noCard?: true } = {}) => {
     if (obj(node).whilePaying === true && Object.hasOwn(node, "pay") && !on.noCard) whilePaying(path, node);
-    effects([...path, "do"], obj(node).do, { asked: !Object.hasOwn(obj(node), "asSoonAs"), copies: false, ...on });
+    effects([...path, "do"], obj(node).do, { asked: !Object.hasOwn(obj(node), "asSoonAs"), copies: false, joins: returnsAttacker(obj(node).pay), ...on });
     const { to, give, pay, from } = obj(node);                                     // "to" and "give": of "while" and "always"
     const { can, cost, timing } = obj(give), changed = cost !== undefined ? "cost" : timing !== undefined ? "timing" : undefined;
     if (can !== undefined) out.push({ path, message: '"can" is given by an effect, to a card that isn\'t in play' });
@@ -195,7 +210,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       if (ofCost(cost, "sacrifice") === "this") out.push({ path: at, message: 'a card is played from the hand, where it can\'t be sacrificed; "discard" is for cards in the hand' });
     }
     for (const k of new Set(keywords.filter((k, i) => k !== undefined && keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
-    effects([...path, "do"], card.do, { asked: true, copies: obj(obj(r.types)[card.type]).goesTo === "discard" });
+    effects([...path, "do"], card.do, { asked: true, copies: obj(obj(r.types)[card.type]).goesTo === "discard", joins: [card.cost, ...extra].some(returnsAttacker) });
     list(card.abilities).forEach((a, i) => ability([...path, "abilities", i], a));
   }
   for (const [name, keyword] of Object.entries(w.keywords)) ability(["keywords", name], filled(keyword, SAMPLE));
@@ -215,6 +230,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   }
   return out;
 }
+
+/** Whether a card is returned for a cost that attacks. */
+const returnsAttacker = (cost: unknown): boolean => obj(obj(ofCost(cost, "return")).choose).attacking === true;
 
 /** What a cost, or one of its parts, has at this word. */
 const ofCost = (cost: unknown, word: string): unknown => [cost].flat().map((part) => obj(part)[word]).find((v) => v !== undefined);

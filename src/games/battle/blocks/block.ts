@@ -60,6 +60,8 @@ export interface Block {
    */
   deals?: { field: string; players?: true; anywhere?: true; on?: "stack"; gone?: "destroyed" | "moved" | "cancelled" }
     | "you" | "new" | "stack" | "hand" | "nothing" | "same" | "inside";
+  /** Effects: whether these cards aren't `gone`, but in play afterwards. */
+  arrives?(node: any): boolean;
   /** Effects: what a rule does for several cards happens for all of them at the same moment, not for one after another. */
   together?: true;
   /** Effects: whether it can do anything to this card now, if that takes more than `deals` says (for a `may`). */
@@ -133,6 +135,8 @@ export interface Telling {
   afterThis?: boolean;
   /** Another player does them from here on. */
   voice?: Voice;
+  /** "This" is in the player's hand, and that has not been said. */
+  inHand?: boolean;
   /** "You may" has just been said. */
   may?: boolean;
 }

@@ -48,6 +48,7 @@ export function matches(b: Battle, s: BState, ref: Ref, filter: Filter, f: Frame
   const card = s.cards[ref]!;
   if (filter.attacking !== undefined && attacks(s, ref) !== filter.attacking) return false;
   if (filter.defending !== undefined && defends(s, ref) !== filter.defending) return false;
+  if (filter.defended !== undefined && (!s.combat || s.combat.step === "declared" || s.combat.attacks.find(({ attacker }) => attacker === ref)?.defended !== filter.defended)) return false;
   if (filter.of && (card.owner === f.you) !== (filter.of === "you")) return false;
   if (filter.types && !filter.types.includes(b.cards[card.def].type)) return false;
   if (filter.other && ref === f.self) return false;
@@ -124,7 +125,7 @@ interface Source { self: Ref; you: Player; def: OngoingDef }
  */
 export function current(b: Battle, s: BState): Now {
   if (s._now) return s._now;
-  const now: Now = s._now = { added: [], keywords: [], like: [], payers: [] };
+  const now: Now = s._now = { added: [], keywords: [], notBy: undefined, like: [], payers: [] };
   const first: Source[] = [], last: Source[] = [], given: Ref[] = [];
   for (const ref of inPlay(s)) {
     const card = s.cards[ref]!;
@@ -132,7 +133,7 @@ export function current(b: Battle, s: BState): Now {
     if (card.given.length) given.push(ref);
   }
   for (const ref of given) for (const { change } of s.cards[ref]!.given) {
-    add(now.added, ref, b.changes[change], 1);
+    add(now, now.added, ref, b.changes[change], 1);
     teach(b, s, ref, b.changes[change], first, last);
   }
   if (first.length) apply(b, s, first, last);
@@ -155,7 +156,8 @@ function teach(b: Battle, s: BState, ref: Ref, { keywords }: ChangeDef, sources:
   }
 }
 
-function add(added: Now["added"], ref: Ref, { numbers }: ChangeDef, times: number): void {
+function add(now: Now, added: Now["added"], ref: Ref, { numbers, notBy }: ChangeDef, times: number): void {
+  if (notBy) (now.notBy ??= [])[ref] = [...(now.notBy[ref] ?? []), notBy];
   const sum = { ...added[ref] };
   for (const [name, by] of numbers) sum[name] = (sum[name] ?? 0) + by * times;
   added[ref] = sum;
@@ -195,7 +197,7 @@ function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
   // Many cards may have the same ability: what it reaches is looked for once, not once for each of them.
   for (const source of sources) {
     const { self, you, def } = source;
-    if (!def.change.numbers.length || !isOn(b, s, source)) continue;
+    if (!(def.change.numbers.length || def.change.notBy) || !isOn(b, s, source)) continue;
     const group = groups.find((g) => g.def === def && g.you === you);
     if (group) group.selves.push(self);
     else groups.push({ you, def, selves: [self] });
@@ -212,7 +214,7 @@ function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
         if (!filter.other) itself = true;
       }
       const times = (others ? selves.length - (having[ref] ? 1 : 0) : 0) + (itself && having[ref] ? 1 : 0);
-      if (times) add(added, ref, def.change, times);
+      if (times) add(now, added, ref, def.change, times);
     }
   }
   now.added = added;
@@ -280,12 +282,14 @@ interface Rows { last: number | string; row: number }
 function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, number | string> {
   const single = new Set(marked), past = new Map<Ref, string>(), out = new Map<Ref, number | string>();
   for (const ref of chosenNow(s)) single.add(ref);
-  for (const { self, that, it, targets, got } of waitingFrames(s)) {
-    for (const ref of [self, that ?? self, ...it, ...targets.flat(), ...got.flat()]) single.add(ref);
+  for (const { self, that, it, targets, got, attacked } of waitingFrames(s)) {
+    for (const ref of [self, that ?? self, attacked ?? self, ...it, ...targets.flat(), ...got.flat()]) single.add(ref);
   }
-  if (s.combat) for (const { attacker, target } of s.combat.attacks) {
-    single.add(attacker);
+  if (s.combat) for (const { attacker, target, defenders, defended } of s.combat.attacks) {
     if (s.combat.step !== "dealt") single.add(target);
+    if (b.combat!.blockers) for (const ref of defenders) single.add(ref);         // those from the hand all do the same
+    if (defenders.length || !b.combat!.together) single.add(attacker);
+    else past.set(attacker, ` against ${target}${defended ? " defended" : ""}`);  // two that nothing defends against may be alike
   }
   for (const { event, who } of s.happened) past.set(who, `${past.get(who) ?? ""} ${event}`);
   const waiting: Rows = { last: "", row: 0 }, standing: Rows = { last: "", row: 0 }, paying: Rows = { last: "", row: 0 };

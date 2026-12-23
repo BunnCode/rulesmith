@@ -10,12 +10,18 @@ export const isMany = (pick: any, count: any = 1): boolean => (Array.isArray(pic
 
 /** Who is changed, and how: "your other fighters get +1 power", "this costs 2 less". Left out, `to` is this card. */
 export function gets(node: { give: any; to?: any; count?: any }, t: Teller): string {
-  const { can, cost, timing, ...others } = node.give, to = node.to ?? "this", cards = t.pick(to, node.count), s = isMany(to, node.count) ? "" : "s";
+  const { can, cannot, cost, timing, ...others } = node.give, to = node.to ?? "this", cards = t.pick(to, node.count), many = isMany(to, node.count), s = many ? "" : "s";
   if (can) return `${t.voice.you} can ${t.changes({ can })} ${cards}`;
-  const got = t.changes(others) || (cost || timing ? "" : "nothing");
-  if (t.may) return `give ${cards} ${got}`;
-  return `${cards} ${joined([got && `get${s} ${got}`, cost && `cost${s} ${t.changes({ cost })}`, timing && `can be played ${t.changes({ timing })}`].filter(Boolean))}`;
+  const got = t.changes(others) || (cannot || cost || timing ? "" : "nothing"), not = cannot && `can't ${t.changes({ cannot })}`;
+  if (t.may) return joined([got && `give ${cards} ${got}`, not && `make it so that ${got ? (many ? "they" : "it") : cards} ${not}`].filter(Boolean));
+  return `${cards} ${joined([got && `get${s} ${got}`, cost && `cost${s} ${t.changes({ cost })}`, timing && `can be played ${t.changes({ timing })}`, not].filter(Boolean))}`;
 }
+
+/** The example game with figures that attack together, and defend on the table. */
+const BLOCKERS = {
+  turn: [{ phase: "start", do: [{ ready: { each: { of: "you" } } }, { draw: 1 }] }, { phase: "main", act: true }, { phase: "fight", combat: true }, { phase: "end" }],
+  combat: { attackers: "together", defence: { style: "block", stat: null, from: null, who: { type: "figure", ready: true }, perAttacker: "any" }, damage: { style: "fight" } },
+};
 
 export const changes: Block[] = [
   {
@@ -75,6 +81,26 @@ export const changes: Block[] = [
       ],
     }],
     say: () => "play",
+  },
+  {
+    group: "change", word: "cannot", text: "What nothing can do to it: `\"be defended\"` by cards like those after `by`. It counts as the defending cards are chosen",
+    value: (w) => z.strictObject({ "be defended": z.strictObject({ by: w.schema.filter.describe("The cards that can't defend against it"), note: z.string().optional() }) }),
+    examples: [{
+      card: { type: "figure", cost: { coin: 2 }, power: 2, health: 2, abilities: [{ always: true, give: { cannot: { "be defended": { by: { power: { atMost: 1 } } } } } }] },
+      reads: "This can't be defended by cards with 1 or less power.",
+      rules: BLOCKERS, soThat: "figures attack together, and others on the table can defend",
+      scenarios: [
+        {
+          name: "Of two, only the stronger one", start: { phase: "fight", you: { table: ["Example"] }, opponent: { table: ["Scout", "Boulder"] } },
+          moves: ["attack with Example"], legal: ["block with Scout > P1 Example", "done"], notLegal: ["block with Boulder > P1 Example"], expect: { opponent: { life: 18 } },
+        },
+        {
+          name: "Others can be defended", start: { phase: "fight", you: { table: ["Example", "Scout"] }, opponent: { table: ["Boulder"] } },
+          moves: ["attack with Example", "attack with Scout"], legal: ["block with Boulder > P1 Scout", "done"], notLegal: ["block with Boulder > P1 Example"],
+        },
+      ],
+    }],
+    say: (node, t) => `be defended by ${t.filter(node.cannot["be defended"].by, true)}`,
   },
   {
     group: "change", word: "cost", text: "It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from",

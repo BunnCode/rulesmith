@@ -5,7 +5,7 @@ import { mergePatch } from "../src/experiments/experiment.js";
 import { BLOCKS } from "../src/games/battle/blocks/block.js";
 import { checkBattle, issueText, nearest, type Origin } from "../src/games/battle/check.js";
 import { BattleSchema, battleJsonSchemas, wordsOf } from "../src/games/battle/format.js";
-import { ember, withRules } from "./battle-helpers.js";
+import { ember, raw, withRules } from "./battle-helpers.js";
 
 const wrong: [message: string, patch: object][] = [
   ['cards › Spark Runner › ability 1: unknown event "hit". Did you mean "hits"?', { cards: { "Spark Runner": { abilities: [{ when: "hit", do: [{ draw: 1 }] }] } } }],
@@ -36,6 +36,18 @@ it("accepts Ember Arena and gives it back unchanged", () => {
 });
 it.each(wrong)("%s", (message, patch) => {
   expect(checkBattle(mergePatch(ember(), patch)).problems.map(issueText)).toEqual([message]);
+});
+it.each<[message: string, patch: object]>([
+  ['combat: attackers "together" needs a phase with "combat": true', { turn: [{ phase: "main", act: true }] }],
+  ['combat: attackers "together" needs a phase with "combat": true', { turn: [{ phase: "main", act: true, combat: "any time" }] }],
+  ['combat: defence "block" needs attackers "together" and damage "fight"', { combat: { damage: { style: "difference" } } }],
+  ['combat: defence "block" needs attackers "together" and damage "fight"', { combat: { attackers: "one at a time" } }],
+  ['combat: defence "add up" needs attackers "one at a time" and damage "difference"', { combat: { defence: { style: "add up", who: null, perAttacker: null, stat: "power", from: ["hand"] } } }],
+  ['combat › defence › style: needs "add up" or "block"', { combat: { defence: { style: "blok" } } }],
+  ['combat › defence: unknown field "stat"', { combat: { defence: { stat: "power" } } }],
+  ['combat › tapToAttack › unless: unknown keyword "watchfull". Did you mean "watchful"?', { combat: { tapToAttack: { unless: { keyword: "watchfull" } } } }],
+])("of a game with blockers: %s", (message, patch) => {
+  expect(checkBattle(mergePatch(raw("rulesets/battle/lands-and-creatures"), patch)).problems.map(issueText)).toEqual([message]);
 });
 it("warns about what can be played but looks wrong", () => {
   const c = checkBattle(mergePatch(ember(), { cards: { "Cinder Pup": { health: null } }, decks: { "Slow Burn": { cards: { "Fire Dart": 4 } } } }));

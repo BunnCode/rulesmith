@@ -1,5 +1,5 @@
 import type { Battle } from "./compile.js";
-import { attackMoves, defenceMoves } from "./combat.js";
+import { attackMoves, defenceMoves, mayAttack } from "./combat.js";
 import { choosable, lookable, mayStop, isSecret } from "./choices.js";
 import { mayRefuse } from "./offers.js";
 import { canPay } from "./pay.js";
@@ -15,7 +15,7 @@ export function actorOf(s: BState): Player | "chance" | null {
   const head = s.queue[0];
   if (!head) return answerer(s);
   switch (head.t) {
-    case "mulligan": case "putBack": case "defend": case "look": return head.p;
+    case "mulligan": case "putBack": case "attack": case "defend": case "look": return head.p;
     case "target": return head.item.f.you;
     case "choose": case "offer": return head.f.you;
     default: return "chance";
@@ -34,11 +34,12 @@ function listMoves(b: Battle, s: BState): BMove[] {
   const head = s.queue[0];
   if (!head) {
     const { act, combat, respond } = b.phases[s.phase];
-    if (s.stack.length || s.combat || s.passes || !(act || combat)) return [...actions(b, s, answerer(s), true), { k: "pass" }];
+    if (s.stack.length || s.combat || s.passes || !(act || mayAttack(b, s))) return [...actions(b, s, answerer(s), true), { k: "pass" }];
     return [...(act || respond ? actions(b, s, s.active, !act) : []), ...(combat ? attackMoves(b, s) : []), { k: "leave" }];
   }
   if (head.t === "putBack") return puttable(s, head).map((ref) => ({ k: "choose", ref }));
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
+  if (head.t === "attack") return [...attackMoves(b, s), { k: "done" }];
   if (head.t === "defend") return [...defenceMoves(b, s), { k: "done" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
   if (head.t === "offer") return [{ k: "yes" }, { k: "no" }];
@@ -125,7 +126,7 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
     case "play": return `play ${refText(b, s, m.ref, p)}${marks(from(playedFrom(s, p, m.ref)), ...(m.paid ?? []))}${targetTexts(b, s, m.targets, p)}`;
     case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${marks(from(s.sides[p].hand.includes(m.ref) ? "hand" : undefined))}${targetTexts(b, s, m.targets, p)}`;
     case "attack": return `attack with ${refText(b, s, m.ref, p)}${m.target < 0 ? "" : targetTexts(b, s, [m.target], p)}`;
-    case "defend": return `defend with ${refText(b, s, m.ref, p)}`;
+    case "defend": return `${m.target === undefined ? "defend" : "block"} with ${refText(b, s, m.ref, p)}${m.target === undefined ? "" : targetTexts(b, s, [m.target], p)}`;
     case "choose": {
       const head = s.queue[0];
       return `${head.t === "choose" ? b.asks[head.ask].how : head.t === "putBack" ? "put back" : "choose"} ${refText(b, s, m.ref, p)}`;

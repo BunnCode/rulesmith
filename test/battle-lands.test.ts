@@ -2,26 +2,25 @@ import { describe, expect, it } from "vitest";
 import type { ZonesView } from "../src/core/game.js";
 import { makeRng } from "../src/core/rng.js";
 import { mergePatch } from "../src/experiments/experiment.js";
+import { checkBattle } from "../src/games/battle/check.js";
 import { battleFamily } from "../src/games/battle/family.js";
 import { createBattle, type BattleGame } from "../src/games/battle/engine.js";
 import type { Scenario } from "../src/games/battle/format.js";
 import { runScenario, startPosition } from "../src/games/battle/scenario.js";
 import type { BState } from "../src/games/battle/state.js";
 import { viewOf } from "../src/sim/replay.js";
-import { cardsIn, expectScenarios, load, plain, playTexts, scenariosOf, statesOf, withRules } from "./battle-helpers.js";
+import { cardsIn, expectScenarios, load, plain, playTexts, raw, scenariosOf, statesOf, withRules } from "./battle-helpers.js";
 import { checkClicks, checkNoLeak, checkTexts } from "./conformance.js";
 
-const DRAFT = "docs/superpowers/plans/2026-12-22-battle-engine-stage-1/lands-and-creatures";
-/** The game of lands and creatures without its combat, which comes later. */
-const NO_COMBAT = { combat: null, keywords: { soaring: { always: null, give: null } } };
-const rules = load(DRAFT, NO_COMBAT);
+const LANDS = "rulesets/battle/lands-and-creatures";
+const rules = load(LANDS);
 
 const gives = (...kinds: object[]) => kinds.map((gain) => ({ pay: { tap: "this" }, whilePaying: true, do: [{ gain }] }));
 const land = (...kinds: object[]) => ({ type: "land", abilities: gives(...kinds) });
 const charm = (more: object) => ({ type: "charm", cost: {}, ...more });
 const creature = (more: object) => ({ type: "creature", cost: {}, power: 1, health: 1, ...more });
-/** That game with more in it. */
-const having = (patch: object) => load(DRAFT, mergePatch(NO_COMBAT, patch) as object);
+/** That game with more in it; without its combat if none of its phases is for attacks. */
+const having = (patch: any) => load(LANDS, patch.turn?.every((phase: any) => !phase.combat) ? mergePatch({ combat: null, keywords: { soaring: { always: null, give: null } } }, patch) as object : patch);
 const withCards = (cards: object, patch: object = {}) => having(mergePatch({ cards: { "Dusk Shore": land({ sun: 1 }, { moon: 1 }), "Old Quarry": land({ sun: 2 }), ...cards } }, patch) as object);
 
 interface Play { start: object; moves?: string[]; legal?: string[]; notLegal?: string[]; expect?: object }
@@ -30,8 +29,16 @@ const plays = (cards: object, list: Record<string, Play>, patch: object = {}) =>
 const ready = (...names: string[]) => Object.fromEntries(names.map((name) => [name, { ready: true }]));
 const tapped = (...names: string[]) => Object.fromEntries(names.map((name) => [name, { ready: false }]));
 
-describe("lands and creatures, without combat", () => {
-  it("pays with lands", () => expectScenarios(rules, scenariosOf(DRAFT, "lands.json")));
+describe("lands and creatures", () => {
+  it("has nothing that the check complains about", () => {
+    const { problems, warnings } = checkBattle(raw(LANDS));
+    expect([problems, warnings]).toEqual([[], []]);
+  });
+  it.each([["blocks.json", 8], ["lands.json", 5], ["spells.json", 11]])("plays its scenarios: %s", (file, n) => {
+    const list = scenariosOf(LANDS, file);
+    expect(list).toHaveLength(n);
+    expectScenarios(rules, list);
+  });
 
   it("deals 7, skips the first draw, and takes a card back for each redraw", () => {
     const hand = (texts: (string | RegExp)[], p: 0 | 1) => {
@@ -41,12 +48,6 @@ describe("lands and creatures, without combat", () => {
     expect(hand(["keep", "keep"], 0)).toBe(7);
     expect(hand(["keep", "keep", "go to combat"], 1)).toBe(8);
     expect(hand(["redraw", "redraw", "keep", /^put back/, /^put back/, "keep"], 0)).toBe(5);
-  });
-
-  it("plays the scenarios that need no attack", () => {
-    const fights = ["Sunstrike stops the charger", "Marsh Fisher swaps a card"], calm = scenariosOf(DRAFT, "spells.json").filter(({ name }) => !fights.includes(name));
-    expect(calm).toHaveLength(9);
-    expectScenarios(rules, calm);
   });
 
   it("says that the tool picks which cards pay", () => {
@@ -228,7 +229,7 @@ const passing = (g: BattleGame, s: BState, stop: (s: BState) => boolean): { s: B
 };
 
 describe("phases in which players can answer", () => {
-  const EBB = { table: ["Moonlit Pool"], hand: ["Ebb"] }, moth = { table: ["Night Moth"] };
+  const EBB = { table: ["Moonlit Pool"], hand: ["Ebb"] }, moth = { table: [{ card: "Night Moth", ready: false }] };                  // it can't attack
 
   it("ask the other player as the active one leaves, who can act again if they did something", () => plays({}, {
     "asked": { start: { you: moth, opponent: EBB }, moves: ["go to combat"], legal: ["pass", "play Ebb > P1 Night Moth"], notLegal: ["go to combat"] },
@@ -402,7 +403,7 @@ describe("a scenario", () => {
     "the opponent could still answer": { start: { you: { table: ["Night Moth"] }, opponent: { table: ["Moonlit Pool"], hand: ["Ebb"], sun: 1 } }, moves: ["go to combat"], legal: ["pass"], expect: { opponent: { sun: 1 } } },
   }));
   it("says what was legal where a move is wrong, not only after others have passed", () => {
-    const start = { you: { table: ["Moonlit Pool", "Night Moth"], hand: ["Ebb"] }, opponent: { deck: ["Ebb", "Ebb", "Ebb"] } }, run = (...moves: string[]) => runScenario(createBattle(rules), { name: "x", start, moves } as Scenario);
+    const start = { you: { table: ["Moonlit Pool", { card: "Night Moth", ready: false }], hand: ["Ebb"] }, opponent: { deck: ["Ebb", "Ebb", "Ebb"] } }, run = (...moves: string[]) => runScenario(createBattle(rules), { name: "x", start, moves } as Scenario);
     expect(run("go to combat", "play Ebb > P2 Night Moth")).toEqual(['move 2: "play Ebb > P2 Night Moth" isn\'t legal; legal: play Ebb > Night Moth, pass; after passing, legal: go to combat']);
     expect(run("go to second")).toEqual(['move 1: "go to second" isn\'t legal; legal: play Ebb > Night Moth, go to combat']);
   });

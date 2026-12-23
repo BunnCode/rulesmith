@@ -63,6 +63,8 @@ function saysOf(rules: BattleRules, f: any, many: boolean, voice: Voice): string
     if (keys[0] === "of") return `${is} ${value === "you" ? voice.yours : `${voice.opponent}'s`}`;
     if (keys[0] === "ready") return `${is} ${value ? "ready" : "tapped"}`;
     if (keys[0] === "attacking" || keys[0] === "defending") return `${is} ${value ? "" : "not "}${keys[0]}`;
+    if (keys[0] === "defended") return `${is} ${value ? "" : "un"}defended`;
+    if (keys[0] === "here") return `${many ? "have" : "has"} been in play ${value}`;
   }
   const cards = filterWords(rules, f, many && "some", voice);
   return `${is} ${many ? cards : article(cards)}`;
@@ -79,9 +81,10 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some", voice: 
     else if (key === "type") types = [value].flat();
     else if (key === "other") { if (value) before[0] = "other"; }
     else if (key === "ready") before[1] = value ? "ready" : "tapped";
-    else if (key === "attacking") before[2] = value ? "attacking" : "non-attacking";
-    else if (key === "defending") before[3] = value ? "defending" : "non-defending";
-    else if (key === "tag") before[4] = oneOf(value);
+    else if (key === "defended") before[2] = value ? "defended" : "undefended";
+    else if (key === "attacking") before[3] = value ? "attacking" : "non-attacking";
+    else if (key === "defending") before[4] = value ? "defending" : "non-defending";
+    else if (key === "tag") before[5] = oneOf(value);
     else if (key === "name") named = `named ${oneOf(value)}`;
     else if (key === "here") last.unshift(`that ${many ? "have" : "has"} been in play ${value}`);
     else if (key === "keyword") after.push(oneOf(value));
@@ -100,7 +103,7 @@ function filterWords(rules: BattleRules, f: any, many: boolean | "some", voice: 
   ].filter(Boolean).join(" ");
 }
 
-/** What stands after a word of the game that takes something: "foresee 2". Effects are said by what the word stands for. */
+/** What stands after a word of the game that takes something: "peek 2". Effects are said by what the word stands for. */
 const givenText = (takes: string | undefined, value: any, t: Teller): string =>
   (takes === "cost" ? ` ${t.cost(value) || "nothing"}` : takes === "number" ? ` ${value}` : takes === "player" ? ` ${t.pick(value)}` : "");
 
@@ -115,9 +118,9 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
   };
   const t: Teller = {
     rules, voice, may,
-    effects: (list, { afterThis, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone], node, i) => {
+    effects: (list, { afterThis, inHand, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone], node, i) => {
       // Straight after "this" it is "it". "it" itself would then mean something else, so it is spelt out.
-      const [next, alone] = effect(node, teller(rules, i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : {}, other, asked));
+      const [next, alone] = effect(node, teller(rules, i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : i === 0 && inHand ? { this: "this from your hand" } : {}, other, asked));
       return [i === 0 ? next : alone || wasAlone ? `${text}. ${capital(next)}` : `${text}, then ${next}`, alone];
     }, ["", false] as [string, boolean])[0] || "nothing happens",
     inner: (list, how) => {
@@ -237,12 +240,12 @@ A game can define words of its own: \`keywords\` for what cards have, and \`verb
     "extra": { "takes": "cost", "alsoPay": "$cost", "optional": true }
   },
   "verbs": {
-    "foresee": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
+    "peek": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
   }
 }
 \`\`\`
 
-A card uses them like this: \`"keywords": [{ "extra": { "coin": 1 } }]\`, \`"do": [{ "foresee": 2 }]\`. A verb that takes nothing is written \`{ "shine": true }\`.`;
+A card uses them like this: \`"keywords": [{ "extra": { "coin": 1 } }]\`, \`"do": [{ "peek": 2 }]\`. A verb that takes nothing is written \`{ "shine": true }\`.`;
 
 const json = (value: unknown, path = "") => `\`\`\`json\n${layOut(path, value)}\`\`\``;
 

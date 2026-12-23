@@ -11,6 +11,7 @@ import { FileView, FormGuard, FormOrText } from "../src/app/rulesets/battle/Form
 import { SchemaForm } from "../src/app/rulesets/SchemaForm.js";
 import { FAMILIES } from "../src/games/registry.js";
 import type { Goal } from "../src/app/rulesets/battle/TextFile.js";
+import { readFolder } from "../src/node/rulesets.js";
 import { decksTab, files, html, never, open, parsed, PARTS, rulesTab } from "./battle-form-helpers.js";
 
 describe("the forms of a battle game", () => {
@@ -42,6 +43,15 @@ describe("the forms of a battle game", () => {
     }
     expect(menuLine("colours", { description: "Resource colours (e.g. red, blue). Empty: everything is colourless" })).toBe("colours: Resource colours (e.g. red, blue)");
     expect(menuLine("move", { description: "Movement in Betza notation, e.g. N, R" })).toBe("move: Movement in Betza notation, e.g. N, R");
+  });
+
+  it("show blockers and who stays ready, in the other built-in game", () => {
+    const lands = readFolder("rulesets/battle/lands-and-creatures"), rules = JSON.parse(lands.find((f) => f.path === "rules.json")!.text);
+    const shown = (value: unknown) => rulesTab(setValue(openDraft(lands), "rules.json", value).files);
+    for (const word of ["watchful", "block: ", "This should be"]) expect([word, shown(rules).includes(word)]).toEqual([word, word !== "This should be"]);
+    for (const [field, at] of [["defence", []], ["defence", ["style"]], ["tapToAttack", []]] as [string, string[]][]) {
+      for (const wrong of ["wrong", null, { x: 1 }]) expect(shown(setAt(rules, ["combat", field, ...at], wrong))).toContain("combat");
+    }
   });
 
   it("say what is there and what is expected, and offer something in its place", () => {

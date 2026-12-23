@@ -31,16 +31,18 @@ function broken(): string {
 }
 
 describe("battle family", () => {
-  it("has the folder as its preset", () => {
-    expect(Object.keys(fam.presets)).toEqual(["ember-arena"]);
-    expect(fam.presets["ember-arena"]).toEqual(parseRules("battle", mergeFiles(readFolder("rulesets/battle/ember-arena")).rules));
+  it("has the folders as its presets", () => {
+    expect(Object.keys(fam.presets)).toEqual(["ember-arena", "lands-and-creatures"]);
+    for (const [name, preset] of Object.entries(fam.presets)) expect(preset).toEqual(parseRules("battle", mergeFiles(readFolder(`rulesets/battle/${name}`)).rules));
   });
 
   it("keeps the folder's order of cards and decks, and leaves the files' $schema out", () => {
-    const folder = mergeFiles(readFolder(EMBER)).rules, preset = fam.presets["ember-arena"];
-    expect(Object.keys(preset.cards)).toEqual(Object.keys(folder.cards));
-    expect(Object.keys(preset.decks)).toEqual(Object.keys(folder.decks));
-    expect(JSON.stringify([preset, folder])).not.toContain("$schema");
+    for (const [name, preset] of Object.entries(fam.presets)) {
+      const folder = mergeFiles(readFolder(`rulesets/battle/${name}`)).rules;
+      expect(Object.keys(preset.cards)).toEqual(Object.keys(folder.cards));
+      expect(Object.keys(preset.decks)).toEqual(Object.keys(folder.decks));
+      expect(JSON.stringify([preset, folder])).not.toContain("$schema");
+    }
   });
 
   it("loads a preset, a folder or a file", () => {
@@ -55,7 +57,7 @@ describe("battle family", () => {
     cpSync(EMBER, join(saved, "my-folder"), { recursive: true });
     writeFileSync(join(saved, "my-file.json"), JSON.stringify(fam.presets["ember-arena"]));
     for (const name of ["my-folder", "my-file"]) expect(loadRules("battle", name, root)).toEqual(fam.presets["ember-arena"]);
-    expect(() => loadRules("battle", "my-fil", root)).toThrow('No battle ruleset "my-fil"; did you mean "my-file"? Known: ember-arena, my-file, my-folder');
+    expect(() => loadRules("battle", "my-fil", root)).toThrow('No battle ruleset "my-fil"; did you mean "my-file"? Known: ember-arena, lands-and-creatures, my-file, my-folder');
   });
 
   it("takes a name without a slash for a saved game first, and anything else for a path", () => {

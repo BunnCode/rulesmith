@@ -36,11 +36,13 @@ export interface Frame {
   got: Ref[][];
   /** The extra costs that were paid for its card: it may have left the stack or play since. */
   paid: string[];
+  /** What the card attacked that was returned to pay for it. */
+  attacked: Ref | null;
   /** Whether the last effect happened. */
   did: boolean;
 }
 
-export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, hidden: 0, targets: [], got: [], paid: [], did: false });
+export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, hidden: 0, targets: [], got: [], paid: [], attacked: null, did: false });
 
 /** Who mustn't know what "it" is if it becomes this, besides those from whom it was `hidden` before. */
 export function hiddenFrom(s: BState, it: Ref[], hidden: number): number {
@@ -113,6 +115,8 @@ export type Step =
   | { t: "putBack"; p: Player; n: number; from: number }
   /** The player of this trigger chooses its next target; with the last one it goes on the stack. */
   | { t: "target"; item: StackItem }
+  /** p chooses the next card that attacks with the others. */
+  | { t: "attack"; p: Player }
   /** p chooses the next card that defends. */
   | { t: "defend"; p: Player }
   /** This card, whose effects have just happened, leaves the stack. */
@@ -151,6 +155,8 @@ export interface StackItem {
   f: Frame;
   /** It is the card `f.self` itself (or a copy, which has a `BCard` of its own as long as it is here), not one of its abilities. */
   card: boolean;
+  /** An ability that was used in the hand: nothing of it happens once the card has left it. */
+  inHand?: true;
 }
 
 /** An ability that was set off and isn't on the stack yet. */
@@ -163,11 +169,13 @@ export interface Attack {
   target: Ref;
   /** The cards that defend against it, in the order they were chosen. */
   defenders: Ref[];
+  /** Something was chosen to defend against it: it stays so if that leaves. */
+  defended: boolean;
 }
 
-/** The attacks that are under way. It is over once there is none left. */
+/** The attacks that are under way. It is over once there is none left, and nothing that could still join them. */
 export interface Combat {
-  /** What was done last. The players can answer that, then the next step comes. */
+  /** What was done last. The players can answer that, then the next step comes. While attackers or defenders are being chosen, it is what was done before. */
   step: "declared" | "defended" | "dealt";
   /** In the order they were chosen. One is over when its attacker leaves play, or when what it attacks does before the damage. */
   attacks: Attack[];
@@ -181,6 +189,8 @@ export interface Now {
   added: (Record<string, number> | undefined)[];
   /** By card: the keywords that it was given, besides those it has itself (places in `Battle.keywords`). */
   keywords: (number[] | undefined)[];
+  /** By card: cards like these can't defend against it. Undefined if there is no such card. */
+  notBy: (Filter[] | undefined)[] | undefined;
   /** What anybody has asked for so far. */
   like: Like[];
   /** Each player's ready cards that can pay for something, once somebody has asked. */
@@ -217,6 +227,8 @@ export interface BState {
   stack: StackItem[];
   triggers: Trigger[];
   combat: Combat | null;
+  /** The active player has attacked in this phase. Where cards attack together, that was their one chance. */
+  attacked: boolean;
   /** How many players have passed, or had no answer, since the stack, the attacks or the phase last changed: the active player is asked first. */
   passes: number;
   happened: Happening[];
@@ -241,8 +253,8 @@ export type BMove =
   | { k: "use"; ref: Ref; at: number; targets: Ref[] }
   /** Attack this player or card. */
   | { k: "attack"; ref: Ref; target: Ref }
-  /** Defend with this card from the hand. */
-  | { k: "defend"; ref: Ref }
+  /** Defend with this card: from the hand, or on the table against this attacker. */
+  | { k: "defend"; ref: Ref; target?: Ref }
   /** Choose no more cards. */
   | { k: "done" }
   /** Don't answer. */
@@ -267,7 +279,7 @@ export function emptyState(b: Battle): BState {
     piles: Object.fromEntries(b.zones.map((zone) => [zone, []])),
   });
   return {
-    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], combat: null, passes: 0,
+    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], combat: null, attacked: false, passes: 0,
     happened: [], quiet: false, steps: 0, outcome: null,
   };
 }
@@ -410,7 +422,7 @@ export function takeOut(s: BState, ref: Ref): void {
 }
 
 /**
- * Moves a card to its owner's hand, their discard pile or a zone of the game, and gives its id from now
+ * Moves a card to its owner's hand, the table, their discard pile or a zone of the game, and gives its id from now
  * on; null for a token or a copy, which is gone. Nothing that happened to it in play stays on it.
  */
 export function moveTo(b: Battle, s: BState, ref: Ref, to: string): Ref | null {
@@ -424,7 +436,8 @@ export function moveTo(b: Battle, s: BState, ref: Ref, to: string): Ref | null {
   if (toHand) {
     if (!fromDeck) ref = newCard(s, owner, def, known);
     putInHand(s, owner, ref);
-  } else if (to === "discard") side.discard = [...side.discard, ref];
+  } else if (to === "table") putOnTable(s, ref);
+  else if (to === "discard") side.discard = [...side.discard, ref];
   else side.piles = { ...side.piles, [to]: [...side.piles[to], ref] };
   return ref;
 }

@@ -27,9 +27,14 @@ export function pay(r: Run, cost: Cost, payment = paymentOf(r.b, r.s, r.f.you, c
   if (cost.asks.length) r.move(chosenFor(r, cost, "discard"), "discard");
   const sacrificed = [...(cost.sacrifice ? [f.self] : []), ...(cost.asks.length ? chosenFor(r, cost, "sacrifice") : [])];
   if (sacrificed.length) r.move(sacrificed, "discard", true);                    // all die at the same moment
+  const returned = cost.asks.length ? chosenFor(r, cost, "return") : [];
+  if (!returned.length) return;
+  const attacked = s.combat?.attacks.find(({ attacker }) => returned.includes(attacker))?.target;
+  r.move(returned, "hand");
+  if (attacked !== undefined) r.f = { ...r.f, attacked };
 }
 
-const chosenFor = ({ b, f }: Run, { asks }: Cost, how: "discard" | "sacrifice"): Ref[] => asks.flatMap((ask, i) => (b.asks[ask].how === how ? f.got[i] : []));
+const chosenFor = ({ b, f }: Run, { asks }: Cost, how: "discard" | "sacrifice" | "return"): Ref[] => asks.flatMap((ask, i) => (b.asks[ask].how === how ? f.got[i] : []));
 
 // ---------------------------------------------------------------------------------------------
 // Resources, and the cards that give them

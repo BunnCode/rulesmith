@@ -1,7 +1,7 @@
 import type { CardFace, CardRef, GameView, MoveAnchors, PlayerId, ZonesView } from "../../core/game.js";
 import { isSecret } from "./choices.js";
 import type { Battle } from "./compile.js";
-import { attacks, chosenNow, current, defends, isAttacked, lookedAt, num, othersLike } from "./values.js";
+import { chosenNow, current, defends, isAttacked, lookedAt, num, othersLike } from "./values.js";
 import { cardText, costText, effectsText, numbersText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import { actorOf, refText } from "./moves.js";
@@ -92,11 +92,14 @@ export function viewsOf(b: Battle, rules: BattleRules) {
 
   /** A card in play: what has happened to it. */
   function inPlayFace(s: BState, ref: Ref, defending: boolean): CardFace {
-    const card = s.cards[ref]!, face = cardFace(s, ref);
+    const card = s.cards[ref]!, face = cardFace(s, ref), attack = s.combat?.attacks.find(({ attacker }) => attacker === ref);
+    const against = defending ? s.combat!.attacks.find(({ defenders }) => defenders.includes(ref))! : undefined;
     const tags = [
       defending ? "defending" : card.arrived === s.turn && "new",                 // it came into play this turn
+      against && s.sides[card.owner].table.includes(ref) && `> ${refText(b, s, against.attacker, card.owner)}`,
       card.damage > 0 && `damage ${card.damage}`,
-      attacks(s, ref) && "attacking",
+      attack && "attacking",
+      attack?.defended && b.combat?.blockers && "defended",
       isAttacked(s, ref) && "attacked",
       ...(current(b, s).keywords[ref] ?? []).map((k) => keywordNames[k]),
       ...(face.tags ?? []),
@@ -131,7 +134,11 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   /** What is being chosen, for whoever may know that it is. */
   function choiceInfo(s: BState, viewer?: PlayerId): string[] {
     const head = s.queue[0];
-    // Only the player who defends is told: whether they are asked at all depends on their hand.
+    if (head?.t === "attack") return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} chooses the cards that attack.` : "Choose the next card that attacks, from left to right."];
+    if (head?.t === "defend" && b.combat!.blockers) {
+      return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} chooses the cards that defend.` : "Choose a card that defends and what it defends against, from left to right."];
+    }
+    // Only the player who defends from the hand is told: whether they are asked at all depends on it.
     if (head?.t === "defend" && (viewer === undefined || viewer === head.p)) return ["Choose from left to right."];
     if (head?.t === "putBack") {
       return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} puts cards at the bottom of their deck: ${head.n} more.` : `Choose the cards that go to the bottom of your deck, from left to right: ${head.n} more.`];
@@ -171,7 +178,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
         if (index >= 0) return { zone, index };
       }
     };
-    const targets = m.k === "attack" ? [m.target] : m.k === "play" || m.k === "use" ? m.targets : [];
+    const targets = m.k === "attack" || (m.k === "defend" && m.target !== undefined) ? [m.target!] : m.k === "play" || m.k === "use" ? m.targets : [];
     const path = [m.ref, ...targets];
     // A second click on the same card puts it back, so such a move stays in the move list.
     if (path.some((ref, i) => ref === path[i - 1])) return {};

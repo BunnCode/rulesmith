@@ -109,4 +109,35 @@ export const costs: Block[] = [
     }],
     say: (node, t) => `sacrifice ${t.pick(node.sacrifice)}`,
   },
+  {
+    group: "cost", word: "return", text: "Put a card of your own that you choose from play into its owner's hand",
+    value: (w) => z.strictObject({ choose: w.schema.filter }),
+    examples: [{
+      card: { type: "figure", cost: { coin: 3 }, power: 3, health: 1, keywords: [{ swap: { coin: 1 } }] },
+      reads: "Swap 1 (pay 1 and return an undefended attacking figure you have to its owner's hand: put this from your hand onto the table, tapped and attacking).",
+      scenarios: [
+        {
+          name: "It hits what the other attacked", start: { you: { coin: 1, hand: ["Example"], table: ["Scout"] } },
+          moves: ["attack with Scout", "use Example [from hand]", "return Scout"],
+          expect: { you: { coin: 0, hand: ["Scout"], table: ["Example"] }, opponent: { life: 17 }, cards: { Example: { ready: false } } },
+        },
+        {
+          name: "Not before the opponent could defend", start: { you: { coin: 1, hand: ["Example"], table: ["Scout"] }, opponent: { hand: ["Shelter"] } },
+          moves: ["attack with Scout"], legal: ["defend with Shelter", "done"], notLegal: ["use Example [from hand]"],
+        },
+        {
+          name: "Not for one that is defended", start: { you: { coin: 1, hand: ["Example"], table: ["Boulder"] }, opponent: { hand: ["Shelter"] } },
+          moves: ["attack with Boulder", "defend with Shelter"], notLegal: ["use Example [from hand]"], expect: { opponent: { life: 20 } },
+        },
+      ],
+    }, {
+      card: { type: "order", cost: { return: { choose: { type: "figure" } } }, defence: 1, do: [{ gainLife: 3 }] },
+      reads: "Order, cost return a figure to its owner's hand, defence 1. Gain 3 life.",
+      scenarios: [
+        { name: "One of yours", start: { you: { hand: ["Example"], table: ["Scout", "Boulder"] } }, moves: ["play Example", "return Boulder"], expect: { you: { hand: ["Boulder"], table: ["Scout"], life: 23 } } },
+        { name: "Without a figure it can't be played", start: { you: { hand: ["Example"] }, opponent: { table: ["Scout"] } }, moves: [], notLegal: ["play Example"] },
+      ],
+    }],
+    say: (node, t) => `return ${t.pick(node.return)} to its owner's hand`,
+  },
 ];

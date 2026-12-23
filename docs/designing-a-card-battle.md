@@ -16,6 +16,8 @@ The example is called Ember Arena. Each player has 20 life and gets one more ene
 - **App:** open **Rulesets** and pick `ember-arena` under *battle*. It is built in, so it can't be changed. Type `my-game` in the box beside **Save as**, then click **Save as**. Your copy opens.
 - **Files:** copy the folder `rulesets/battle/ember-arena` and call the copy `my-game`.
 
+There is a second built-in game, `lands-and-creatures`. There you play lands that pay for your cards, attack with all your creatures at once, and defend with creatures on the table, which *block*. Copy that one instead if it is closer to the game you have in mind. This guide follows Ember Arena.
+
 A folder's name can have letters, digits, `-`, `_` and `.`, but no spaces. Now check it:
 
 ```sh
@@ -105,7 +107,7 @@ The rest of `rules.json`, for later:
 | `types` | the kinds of cards. `play`: `main` means on your own turn, `anytime` also as an answer to the opponent. `goesTo`: where the card goes when it has been played. `stats`: which numbers it has. `perTurn`: how many of them you can play in one turn. `"respond": false`: nobody can answer such a card, it happens at once |
 | `turn` | the phases of a turn. `do`: what happens as the phase starts. `act`: you can play cards. `combat`: you can attack, `"any time"` among your other moves or `true` in a phase of its own. `"respond": true`: players can also play answers when nothing waits, as you leave the phase or, if nobody plays cards in it, after its `do` |
 | `responses` | whether players can answer each other's cards and attacks |
-| `combat` | how attacks work; a game without it has no attacks. `tapToAttack`: an attacker is *tapped* (used) until it is made ready again. `defence`: the `defence` of the cards you throw in the way is added up. `damage`: the attacker's `power` minus that defence is dealt |
+| `combat` | how attacks work; a game without it has no attacks. `tapToAttack`: an attacker is *tapped* (used) until it is made ready again. `defence`: the `defence` of the cards you throw in the way is added up. `damage`: the attacker's `power` minus that defence is dealt. For attacks of all cards at once, see "Attacking together" below |
 | `keywords` | your own words for abilities (step 5). `{}` is a word that does nothing itself, for filters to ask for |
 | `zones` | more places for cards, beside deck, hand, table and discard pile: `"zones": { "exile": { "label": "Exile", "seenBy": "everyone" } }`. The example has none |
 | `gameRules` | rules that always apply. Here: a fighter is destroyed as soon as its damage reaches its health |
@@ -115,6 +117,8 @@ The rest of `rules.json`, for later:
 | `seats` | which deck the first and the second player use |
 
 **Cards that pay for others.** In some games you play lands, which stay on the table and give what other cards cost. Write `"paying": "automatic"` in `resources`, leave out `income`, and give each land the ability `{ "pay": { "tap": "this" }, "whilePaying": true, "do": [{ "gain": { "energy": 1 } }] }`. It is never a move of its own: when you play a card, the tool taps what is needed. With several `kinds`, say `sun` and `moon`, a cost can ask for `"sun": 1`, for `"sun/moon": 1` (either of them) and for `"any": 1` (whichever you have). What you have already is used first. Then come the cards on the table, those that came first before the others, but what another part of the cost needs is left for it.
+
+**Attacking together.** In Ember Arena cards attack one at a time. In `lands-and-creatures` all attackers are chosen first, then the other player says which of their cards block which attacker, and then all damage is dealt at the same moment. For that, write three things in `combat`, which belong together: `"attackers": "together"`, `"defence": { "style": "block", "who": { "type": "fighter", "ready": true }, "perAttacker": "any" }` and `"damage": { "style": "fight", "power": "power" }`. The attack also needs a phase of its own in `turn`, with `"combat": true`. A blocked attacker doesn't hit the player, even if its blocker has gone by then. If several cards block one attacker, its damage goes to them in the order in which they were chosen: enough to destroy the first, then the next, and what is left to the last. `"tapToAttack": { "unless": { "keyword": "watchful" } }` lets some cards stay ready when they attack.
 
 ## 4. Write a card
 
@@ -230,13 +234,14 @@ What stands in `may` can be refused. The player isn't asked at all if they can't
 | You want to say | Words |
 |---|---|
 | when something happens | `"when":` and `"enters"`, `"dies"`, `"leaves"` (the table, wherever it goes), `"attacks"`, `"hits"` (its attack does damage) or `"emptyDraw"` |
-| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone), `look` (at the top of your deck), `cancel` (a card that is being played), `copy` (this card, while it happens), `gain` (energy), `removeCounters` (takes the damage off cards) |
+| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone; `"to": "table"` puts a card into play without paying for it, with `"tapped": true` if it shall not be ready), `look` (at the top of your deck), `cancel` (a card that is being played), `copy` (this card, while it happens), `gain` (energy), `removeCounters` (takes the damage off cards) |
 | you may do something | `"may": [ … ]`, and beside it `"then": [ … ]` for what follows if you do, `"else": [ … ]` if you don't. `{ "pay": … }` as the first effect in `may` asks for a cost |
 | only if something is true | `"if":` a condition, `"then": [ … ]`, `"else": [ … ]`, as an effect; or an `"if"` beside `"when"` |
-| pay something to do something | `"pay":` a cost, `"do":`. A cost is energy, `"tap": "this"`, `"discard": 1`, `"sacrifice": "this"` or a card that you choose |
+| pay something to do something | `"pay":` a cost, `"do":`. A cost is energy, `"tap": "this"`, `"discard": 1`, `"sacrifice": "this"` or a card that you choose, or `"return":` a card that you choose, which goes back to your hand |
 | as long as something is true | `"while":` a condition, `"give":` a change |
 | as long as the card is in play | `"always": true, "give":` a change, `"to":` which cards |
 | only until the turn ends | `"until": "endOfTurn"`, beside a `give` that stands in a `do` |
+| what can't defend against a card | `"always": true, "give": { "cannot": { "be defended": { "by":` a filter `} } }`, for games in which cards block |
 | how this card is played | `"always": true` or `"while":` with `"give": { "cost": { "energy": -1 } }` (it costs 1 less) or `"give": { "timing": "anytime" }`. After a `move` to another zone, `"give": { "can": "be played" }, "to": "it"` lets you play the card from there |
 
 A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `{ "count": …, "atLeast": 3 }`, a number of cards, as in Pack Howler; or `{ "happened": … }`, something that happened this turn. `{ "not": … }` turns one around, and `{ "allOf": [ … ] }` asks for several. A **change** is a `{ }` with numbers to add, `keywords`, or both. Two cards of the example:
@@ -263,7 +268,7 @@ A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `
 | `"name": "Ember"`, `"keyword": "swift"`, `"tag": "Canine"` | its name, a keyword that it has now, or a tag: any word that you give to cards with `"tag": ["Canine"]`. Lists work here, too |
 | `"zone": "discard"` | where it is, if not in play |
 | `"other": true` | not this card itself |
-| `"ready": true`, `"attacking": true`, `"defending": true` | how it is now; `false` for the opposite |
+| `"ready": true`, `"attacking": true`, `"defending": true` | how it is now; `false` for the opposite. `"defended": true` is an attacker that something defends against |
 | `"power": 3`, `"health": { "atMost": 2 }`, `"damage": { "atLeast": 1 }` | its numbers: exactly 3, 2 or less, 1 or more. `"cost"` is what it costs in all |
 | `"not": { … }`, `"anyOf": [{ … }, { … }]` | not a card like this; like at least one of these |
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "../src/games/battle/english.js";
 import { battleJsonSchemas } from "../src/games/battle/format.js";
-import { ember, withRules } from "./battle-helpers.js";
+import { ember, load, withRules } from "./battle-helpers.js";
 
 const sentences = [
   "Cinder Pup. Fighter, cost 1, 2/1.",
@@ -34,6 +34,13 @@ const always = (to: object | string, give: object = { power: 1 }) =>
 describe("battle: cards as sentences", () => {
   const rules = withRules({});
   it.each(sentences)("%s", (s) => expect(readCard(rules, s.split(".")[0])).toBe(s));
+
+  const lands = load("rulesets/battle/lands-and-creatures");
+  it.each([
+    "Night Moth. Creature, cost 1 moon, 1/1. Soaring (this can't be defended by cards without soaring).",
+    "Read the Stars. Ritual, cost 1 moon. Foresee 2 (look at the top 2 cards of your deck; put any of them at the bottom and the rest back on top in any order). Draw a card.",
+    "Undo the Knot. Charm, cost 1 any + 1 moon. The player of target card being played may pay 2. If they don't, cancel it.",
+  ])("%s", (s) => expect(readCard(lands, s.split(".")[0])).toBe(s));
 
   it("reads every card of Ember Arena above", () => {
     expect(sentences.map((s) => s.split(".")[0]).sort()).toEqual(Object.keys(ember().cards).sort());
@@ -126,6 +133,7 @@ describe("battle: cards as sentences", () => {
     ready: [false, "all tapped cards"],
     attacking: [false, "all non-attacking cards"],
     defending: [true, "all defending cards"],
+    defended: [false, "all undefended cards"],
     here: ["since your turn began", "all cards that have been in play since your turn began"],
     damage: [{ atLeast: 1, atMost: 3 }, "all cards with 1 or more damage and 3 or less damage"],
     power: [2, "all cards with exactly 2 power"],
@@ -143,6 +151,8 @@ describe("battle: cards as sentences", () => {
   // A filter within a filter, and where cards are.
   it.each<[object, string]>([
     [{ not: { keyword: "swift" } }, "all cards without swift"],
+    [{ not: { defended: true } }, "all cards that are not defended"],
+    [{ anyOf: [{ here: "since your turn began" }, { keyword: "swift" }, { defended: false }] }, "all cards that have been in play since your turn began, have swift or are undefended"],
     [{ not: { of: "you", type: "fighter" } }, "all cards that are not fighters you have"],
     [{ not: { anyOf: [{ tag: "Canine" }, { damage: 0 }] } }, "all cards that are not cards that are Canine cards or are cards with exactly 0 damage"],
     [{ type: "fighter", tag: "Canine", name: ["Owl", "Ember"], keyword: ["swift"], cost: 1 }, "all Canine fighters named Owl or Ember with swift and exactly 1 cost"],

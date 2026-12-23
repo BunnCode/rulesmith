@@ -2,7 +2,7 @@ import type { BattleRules, WordDef } from "./format.js";
 import { keysOf, list, obj } from "./raw.js";
 
 /**
- * The game's own words that take something: `{ "foresee": 2 }`, `{ "extra": { "coin": 1 } }`. Their definition
+ * The game's own words that take something: `{ "peek": 2 }`, `{ "extra": { "coin": 1 } }`. Their definition
  * says what they take, and has `$number`, `$cost` and the like where it belongs.
  */
 

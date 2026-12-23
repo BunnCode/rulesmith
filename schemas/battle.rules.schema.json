@@ -429,17 +429,39 @@
         "attackers": {
           "type": "string",
           "enum": [
-            "one at a time"
+            "one at a time",
+            "together"
           ],
-          "description": "How cards attack"
+          "description": "How cards attack: each on its own, or all that attack in a phase at the same time"
         },
         "who": {
           "$ref": "#/$defs/filter",
           "description": "Which cards can attack"
         },
         "tapToAttack": {
-          "description": "Whether attacking taps the card",
-          "type": "boolean"
+          "description": "Whether attacking taps the card; `{ \"unless\": … }`: it does, except for cards like these",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "unless": {
+                  "$ref": "#/$defs/filter",
+                  "description": "The cards that stay ready"
+                },
+                "note": {
+                  "description": "Anything you want to remember; the game ignores it",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "unless"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "canAttack": {
           "minItems": 1,
@@ -458,41 +480,8 @@
           "description": "What can be attacked: the opponent, or cards like these"
         },
         "defence": {
-          "type": "object",
-          "properties": {
-            "style": {
-              "type": "string",
-              "enum": [
-                "add up"
-              ],
-              "description": "add up: the numbers of all defending cards together"
-            },
-            "stat": {
-              "type": "string",
-              "description": "The number that defends"
-            },
-            "from": {
-              "minItems": 1,
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "hand"
-                ]
-              },
-              "description": "Where defending cards come from"
-            },
-            "note": {
-              "description": "Anything you want to remember; the game ignores it",
-              "type": "string"
-            }
-          },
-          "required": [
-            "style",
-            "stat",
-            "from"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/defence",
+          "description": "How cards defend"
         },
         "damage": {
           "type": "object",
@@ -500,9 +489,10 @@
             "style": {
               "type": "string",
               "enum": [
-                "difference"
+                "difference",
+                "fight"
               ],
-              "description": "difference: the attack minus the defence is dealt"
+              "description": "difference: the attack minus the defence is dealt; fight: attackers and the cards that defend against them hit each other at the same moment"
             },
             "power": {
               "type": "string",
@@ -849,6 +839,19 @@
                 }
               ]
             },
+            "return": {
+              "description": "Put a card of your own that you choose from play into its owner's hand",
+              "type": "object",
+              "properties": {
+                "choose": {
+                  "$ref": "#/$defs/filter"
+                }
+              },
+              "required": [
+                "choose"
+              ],
+              "additionalProperties": false
+            },
             "note": {
               "description": "Anything you want to remember; the game ignores it",
               "type": "string"
@@ -900,6 +903,19 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "return": {
+                    "description": "Put a card of your own that you choose from play into its owner's hand",
+                    "type": "object",
+                    "properties": {
+                      "choose": {
+                        "$ref": "#/$defs/filter"
+                      }
+                    },
+                    "required": [
+                      "choose"
+                    ],
+                    "additionalProperties": false
                   },
                   "note": {
                     "description": "Anything you want to remember; the game ignores it",
@@ -1025,6 +1041,10 @@
           "type": "boolean"
         },
         "defending": {
+          "type": "boolean"
+        },
+        "defended": {
+          "description": "Whether something defends against its attack. Before that is settled, an attacker is neither",
           "type": "boolean"
         },
         "here": {
@@ -1923,11 +1943,23 @@
         },
         "to": {
           "type": "string",
-          "description": "The zone: `\"hand\"`, `\"discard\"` or one of the game's own `zones`"
+          "description": "The zone: `\"hand\"`, `\"table\"`, `\"discard\"` or one of the game's own `zones`"
         },
         "count": {
           "description": "How many cards to `choose`; if left out, one. `{ \"upTo\": 2 }` lets the player stop earlier",
           "$ref": "#/$defs/count"
+        },
+        "tapped": {
+          "description": "Onto the table: tapped",
+          "type": "boolean",
+          "const": true
+        },
+        "attacking": {
+          "description": "Onto the table: it attacks what the card attacked that was returned to pay for this, and nothing has defended against it",
+          "type": "string",
+          "enum": [
+            "same"
+          ]
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -1939,7 +1971,7 @@
         "to"
       ],
       "additionalProperties": false,
-      "description": "Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone"
+      "description": "Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone. Onto the `table` go only cards that belong there; each comes into play, unless it is there already"
     },
     "effect.discard": {
       "type": "object",
@@ -2120,6 +2152,32 @@
           "enum": [
             "be played"
           ]
+        },
+        "cannot": {
+          "description": "What nothing can do to it: `\"be defended\"` by cards like those after `by`. It counts as the defending cards are chosen",
+          "type": "object",
+          "properties": {
+            "be defended": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/filter",
+                  "description": "The cards that can't defend against it"
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "by"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "be defended"
+          ],
+          "additionalProperties": false
         },
         "cost": {
           "description": "It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from",
@@ -2451,7 +2509,7 @@
           ]
         },
         "from": {
-          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it",
+          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then",
           "type": "string",
           "enum": [
             "hand"
@@ -2577,7 +2635,7 @@
       "type": "object",
       "properties": {
         "takes": {
-          "description": "What stands after it: `{ \"foresee\": 2 }`. In the definition, `$number` and the like stand for it",
+          "description": "What stands after it: `{ \"peek\": 2 }`. In the definition, `$number` and the like stand for it",
           "type": "string",
           "enum": [
             "cost",
@@ -2741,7 +2799,7 @@
           ]
         },
         "from": {
-          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it",
+          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then",
           "type": "string",
           "enum": [
             "hand"
@@ -2946,6 +3004,80 @@
       },
       "additionalProperties": false,
       "description": "Nothing by itself: a word that filters ask for"
+    },
+    "defence": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "style": {
+              "type": "string",
+              "enum": [
+                "add up"
+              ],
+              "description": "add up: the numbers of all defending cards together"
+            },
+            "stat": {
+              "type": "string",
+              "description": "The number that defends"
+            },
+            "from": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "hand"
+                ]
+              },
+              "description": "Where defending cards come from"
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "required": [
+            "style",
+            "stat",
+            "from"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "style": {
+              "type": "string",
+              "enum": [
+                "block"
+              ],
+              "description": "block: each defending card on the table stands in the way of one attacker, which then doesn't hit what it attacked"
+            },
+            "who": {
+              "$ref": "#/$defs/filter",
+              "description": "Which cards can defend"
+            },
+            "perAttacker": {
+              "type": "string",
+              "enum": [
+                "any"
+              ],
+              "description": "How many can defend against one attacker: any number"
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "required": [
+            "style",
+            "who",
+            "perAttacker"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

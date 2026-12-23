@@ -16,12 +16,12 @@ A game can define words of its own: `keywords` for what cards have, and `verbs` 
     "extra": { "takes": "cost", "alsoPay": "$cost", "optional": true }
   },
   "verbs": {
-    "foresee": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
+    "peek": { "takes": "number", "do": [{ "look": "$number", "of": "deck", "put": "any to the bottom" }] }
   }
 }
 ```
 
-A card uses them like this: `"keywords": [{ "extra": { "coin": 1 } }]`, `"do": [{ "foresee": 2 }]`. A verb that takes nothing is written `{ "shine": true }`.
+A card uses them like this: `"keywords": [{ "extra": { "coin": 1 } }]`, `"do": [{ "peek": 2 }]`. A verb that takes nothing is written `{ "shine": true }`.
 
 ## Abilities
 
@@ -67,7 +67,7 @@ Beside it:
 
 - `do`: The effects, in order
 - `timing` (can be left out; `"main"` or `"anytime"`): When you can: on your own turn with nothing waiting, or at any time, as if left out
-- `from` (can be left out; `"hand"`): Where the card must be; if left out, in play. Whoever uses a card in their hand shows it
+- `from` (can be left out; `"hand"`): Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then
 - `whilePaying` (can be left out): Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ "tap": "this" }` and `gain`, in a game whose `resources` say `"paying": "automatic"`
 
 ```json
@@ -353,12 +353,14 @@ Beside it:
 
 ### `move`
 
-Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone.
+Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone. Onto the `table` go only cards that belong there; each comes into play, unless it is there already.
 
 Beside it:
 
-- `to`: The zone: `"hand"`, `"discard"` or one of the game's own `zones`
+- `to`: The zone: `"hand"`, `"table"`, `"discard"` or one of the game's own `zones`
 - `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
+- `tapped` (can be left out): Onto the table: tapped
+- `attacking` (can be left out; `"same"`): Onto the table: it attacks what the card attacked that was returned to pay for this, and nothing has defended against it
 
 ```json
 {
@@ -797,6 +799,41 @@ You can do this with it, though the rules don't allow it: play a card of yours f
 
 > Example. Order, cost 1, defence 1. Put the top card of your deck into exile. You can play it until end of turn.
 
+### `cannot`
+
+What nothing can do to it: `"be defended"` by cards like those after `by`. It counts as the defending cards are chosen.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 2, "health": 2,
+    "abilities": [{ "always": true, "give": { "cannot": { "be defended": { "by": { "power": { "atMost": 1 } } } } } }]
+  }
+}
+```
+
+This example changes the rules, so that figures attack together, and others on the table can defend:
+
+```json
+{
+  "turn": [
+    { "phase": "start", "do": [{ "ready": { "each": { "of": "you" } } }, { "draw": 1 }] },
+    { "phase": "main", "act": true },
+    { "phase": "fight", "combat": true },
+    { "phase": "end" }
+  ],
+  "combat": {
+    "attackers": "together",
+    "defence": {
+      "style": "block", "stat": null, "from": null, "who": { "type": "figure", "ready": true }, "perAttacker": "any"
+    },
+    "damage": { "style": "fight" }
+  }
+}
+```
+
+> Example. Figure, cost 2, 2/2. This can't be defended by cards with 1 or less power.
+
 ### `cost`
 
 It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from.
@@ -1075,6 +1112,32 @@ Put a card of your own from play on your discard pile: `"this"`, or one that you
 ```
 
 > Example. Order, cost 1 and sacrifice a figure, defence 1. Draw 2 cards.
+
+### `return`
+
+Put a card of your own that you choose from play into its owner's hand.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 3 }, "power": 3, "health": 1,
+    "keywords": [{ "swap": { "coin": 1 } }]
+  }
+}
+```
+
+> Example. Figure, cost 3, 3/1. Swap 1 (pay 1 and return an undefended attacking figure you have to its owner's hand: put this from your hand onto the table, tapped and attacking).
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "return": { "choose": { "type": "figure" } } }, "defence": 1,
+    "do": [{ "gainLife": 3 }]
+  }
+}
+```
+
+> Example. Order, cost return a figure to its owner's hand, defence 1. Gain 3 life.
 
 ## Picks
 

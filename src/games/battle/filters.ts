@@ -7,7 +7,10 @@ import { BUILT_IN } from "./zones.js";
  */
 
 /** The words that filters stand after. `count` can also hold a number of cards to choose. */
-const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack"];
+const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack", "unless", "by"];
+
+/** What is done to the cards that are chosen for a cost, by its word. */
+const PAID: Record<string, string> = { sacrifice: "sacrificed", return: "returned" };
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -16,16 +19,16 @@ export function misplacedFilters(rules: Record<string, unknown>): Mistake[] {
   const out: Mistake[] = [];
 
   /** `inside`: a filter stands around this one. */
-  function filter(f: Record<string, unknown>, path: Path, role: string, inside: boolean, sacrificed: boolean): void {
+  function filter(f: Record<string, unknown>, path: Path, role: string, inside: boolean, paid?: string): void {
     const zones = [f.zone ?? []].flat(), hidden = zones.find((zone) => typeof zone === "string" && Object.hasOwn(BUILT_IN, zone) && BUILT_IN[zone].hidden);
     const say = (message: string) => out.push({ path: [...path, "zone"], message });
-    if (sacrificed && zones.length) say('only cards in play can be sacrificed, so there is no "zone" to name; "discard" is for cards in the hand');
+    if (paid && zones.length) say(`only cards in play can be ${paid}, so there is no "zone" to name${paid === "sacrificed" ? '; "discard" is for cards in the hand' : ""}`);
     else if (hidden === "deck") say('nobody can look for cards in a deck; { "top": 1, "of": "deck" } means those on top');
     else if (hidden && (role !== "choose" || f.of !== "you")) say('only their player sees the cards in a hand, so only { "choose": { "of": "you", "zone": "hand" } } can look there');
     else if ((role === "target" || role === "choose") && (zones.length > 1 || zones[0] === "any")) {
       say(`a player can "${role}" from one zone only; several are for "each" and "count"`);
     }
-    if (sacrificed && f.of === "opponent") out.push({ path: [...path, "of"], message: "only your own cards can be sacrificed" });
+    if (paid && f.of === "opponent") out.push({ path: [...path, "of"], message: `only your own cards can be ${paid}` });
     if (inside && f.other !== undefined) {
       out.push({ path: [...path, "other"], message: '"other" can\'t stand in a filter within another; put it beside "each", "target", "choose" or "count"' });
     }
@@ -35,7 +38,7 @@ export function misplacedFilters(rules: Record<string, unknown>): Mistake[] {
     if (Array.isArray(v)) v.forEach((item, i) => walk(item, [...path, i], inside, key));
     else if (isObject(v)) {
       const isFilter = ROLES.includes(key) && !("upTo" in v) && !("count" in v) && !("controllerOf" in v);
-      if (isFilter) filter(v, path, key, inside, path.at(-2) === "sacrifice");
+      if (isFilter) filter(v, path, key, inside, key === "choose" ? PAID[path.at(-2)!] : undefined);
       for (const [k, x] of Object.entries(v)) if (k !== "note") walk(x, [...path, k], inside || isFilter, k);
     }
   }

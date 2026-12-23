@@ -301,6 +301,10 @@
         "defending": {
           "type": "boolean"
         },
+        "defended": {
+          "description": "Whether something defends against its attack. Before that is settled, an attacker is neither",
+          "type": "boolean"
+        },
         "here": {
           "description": "Since when it has been in play",
           "type": "string",
@@ -981,11 +985,23 @@
         },
         "to": {
           "type": "string",
-          "description": "The zone: `\"hand\"`, `\"discard\"` or one of the game's own `zones`"
+          "description": "The zone: `\"hand\"`, `\"table\"`, `\"discard\"` or one of the game's own `zones`"
         },
         "count": {
           "description": "How many cards to `choose`; if left out, one. `{ \"upTo\": 2 }` lets the player stop earlier",
           "$ref": "#/$defs/count"
+        },
+        "tapped": {
+          "description": "Onto the table: tapped",
+          "type": "boolean",
+          "const": true
+        },
+        "attacking": {
+          "description": "Onto the table: it attacks what the card attacked that was returned to pay for this, and nothing has defended against it",
+          "type": "string",
+          "enum": [
+            "same"
+          ]
         },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
@@ -997,7 +1013,7 @@
         "to"
       ],
       "additionalProperties": false,
-      "description": "Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone"
+      "description": "Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone. Onto the `table` go only cards that belong there; each comes into play, unless it is there already"
     },
     "effect.discard": {
       "type": "object",
@@ -1178,6 +1194,32 @@
           "enum": [
             "be played"
           ]
+        },
+        "cannot": {
+          "description": "What nothing can do to it: `\"be defended\"` by cards like those after `by`. It counts as the defending cards are chosen",
+          "type": "object",
+          "properties": {
+            "be defended": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/filter",
+                  "description": "The cards that can't defend against it"
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "by"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "be defended"
+          ],
+          "additionalProperties": false
         },
         "cost": {
           "description": "It costs this much more to play (less than 0: less, but never below 0). Only a card's own ability gives this, to the card itself: it works where the card can be played from",
@@ -1378,6 +1420,19 @@
                 }
               ]
             },
+            "return": {
+              "description": "Put a card of your own that you choose from play into its owner's hand",
+              "type": "object",
+              "properties": {
+                "choose": {
+                  "$ref": "#/$defs/filter"
+                }
+              },
+              "required": [
+                "choose"
+              ],
+              "additionalProperties": false
+            },
             "note": {
               "description": "Anything you want to remember; the game ignores it",
               "type": "string"
@@ -1427,6 +1482,19 @@
                     "additionalProperties": false
                   }
                 ]
+              },
+              "return": {
+                "description": "Put a card of your own that you choose from play into its owner's hand",
+                "type": "object",
+                "properties": {
+                  "choose": {
+                    "$ref": "#/$defs/filter"
+                  }
+                },
+                "required": [
+                  "choose"
+                ],
+                "additionalProperties": false
               },
               "note": {
                 "description": "Anything you want to remember; the game ignores it",
@@ -1614,7 +1682,7 @@
           ]
         },
         "from": {
-          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it",
+          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then",
           "type": "string",
           "enum": [
             "hand"

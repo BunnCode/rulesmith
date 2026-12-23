@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { queueLook } from "../choices.js";
+import { joinAttack } from "../combat.js";
 import { HAND, type Battle } from "../compile.js";
 import type { Words } from "../format.js";
 import { mayDo } from "../offers.js";
@@ -26,12 +27,16 @@ const count = (w: Words) => ({ count: w.schema.count.optional().describe("How ma
 const cardsAnywhere = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => ref >= 0 && isAnywhere(r.s, ref));
 
 /** "return target figure to its owner's hand", "put the top card of your deck into exile". */
-function moves({ move: pick, to, count: n }: any, t: Teller): string {
+function moves({ move: pick, to, count: n, tapped, attacking }: any, t: Teller): string {
   const { top, target, each, choose } = pick, returns = to === "hand" && top === undefined;
   const { your } = t.voice, yours = top !== undefined || [target, each, choose].some((filter) => filter?.of === "you");
   const whose = to !== "hand" && to !== "discard" ? "" : yours ? `${your} ` : isMany(pick, n) ? "their owners' " : "its owner's ";
+  if (to === "table") return `${t.does("put")} ${t.pick(pick, n)} onto the ${t.zone(to)}${tapped || attacking ? `, ${joined([...(tapped ? ["tapped"] : []), ...(attacking ? ["attacking"] : [])])}` : ""}`;
   return `${t.does(returns ? "return" : "put")} ${t.pick(pick, n)} ${returns ? "to" : "into"} ${whose}${t.zone(to)}`;
 }
+
+/** Whether this card can come onto the table: it isn't in play, and played it would go there. */
+const canArrive = (b: Battle, s: BState, ref: Ref): boolean => isAnywhere(s, ref) && !isInPlay(s, ref) && b.cards[s.cards[ref]!.def].goesTo === "table";
 
 /** Whoever has the card, and another player who is asked. */
 export const YOU: Voice = { you: "you", them: "you", your: "your", yours: "yours", opponent: "the opponent" };
@@ -204,9 +209,13 @@ export const effects: Block[] = [
   },
   {
     group: "effect", word: "move", deals: { field: "move", anywhere: true, gone: "moved" }, together: true,
-    text: "Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone",
+    text: "Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone. Onto the `table` go only cards that belong there; each comes into play, unless it is there already",
+    arrives: (node) => node.to === "table",
     value: (w) => w.schema.pick,
-    fields: (w) => ({ to: w.schema.place.describe("The zone: `\"hand\"`, `\"discard\"` or one of the game's own `zones`"), ...count(w) }),
+    fields: (w) => ({ to: w.schema.place.describe("The zone: `\"hand\"`, `\"table\"`, `\"discard\"` or one of the game's own `zones`"), ...count(w),
+      tapped: z.literal(true).optional().describe("Onto the table: tapped"),
+      attacking: z.enum(["same"]).optional().describe("Onto the table: it attacks what the card attacked that was returned to pay for this, and nothing has defended against it"),
+    }),
     examples: [{
       card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { target: { type: "figure" } }, to: "hand" }] },
       reads: "Return target figure to its owner's hand.",
@@ -232,10 +241,19 @@ export const effects: Block[] = [
       cards: { Stronger: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ give: { power: 2 }, to: { target: { type: "figure" } } }] } },
     }],
     say: moves,
-    compile: (node, c) => ({ move: c.pick(node.move, { count: node.count, open: c.isOpen(node.to) }), to: node.to }),
+    compile: (node, c) => ({ move: c.pick(node.move, { count: node.count, open: c.isOpen(node.to) }), to: node.to, tapped: node.tapped, attacking: node.attacking }),
+    reaches: ({ to }, ref, _f, s, b) => (to === "table" ? canArrive(b, s, ref) : isAnywhere(s, ref)),
     run: (r) => {
-      const cards = cardsAnywhere(r, "move");
-      r.done(cards, cards.length > 0, r.move(cards, r.node.to));
+      const { to, tapped, attacking } = r.node, { b, s, f } = r, there = cardsAnywhere(r, "move"), cards = to === "table" ? there.filter((ref) => canArrive(b, s, ref)) : there;
+      const now = r.move(cards, to);
+      r.done(cards, cards.length > 0, now);
+      if (to !== "table") return;
+      const arrived = now.filter((ref) => ref !== null);
+      for (const ref of arrived) {
+        if (tapped) change(s, ref, { ready: false });
+        if (attacking && f.attacked !== null) joinAttack(s, ref, f.attacked);
+      }
+      for (const ref of arrived) r.emit("enters", ref);
     },
   },
   {

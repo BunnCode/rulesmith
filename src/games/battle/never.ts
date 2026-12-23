@@ -9,7 +9,7 @@ import type { Path } from "./mistakes.js";
 /**
  * Abilities and effects that can never do anything, though the format allows them and they read well:
  * the check warns about them. It follows what the engine does. Only cards that go to the table stay in
- * play; a card that defends is in play until the damage is done; an attacker comes from the table; most
+ * play; a card that defends from the hand is in play until the damage is done; an attacker comes from the table, or is put into the attack; most
  * effects do nothing to a card that isn't in play. In doubt it says nothing, because a wrong warning misleads as much as none.
  */
 
@@ -56,7 +56,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
   // ---- where cards can be -------------------------------------------------------------------
 
   const onTable = new Set(names.filter((n) => types[cards[n].type].goesTo === "table"));
-  const defenders = new Set(names.filter((n) => combat && has(n, combat.defence.stat)));
+  const defence = combat?.defence, defenders = new Set(names.filter((n) => defence?.style === "add up" && has(n, defence.stat)));
   const inPlay = new Set(names.filter((n) => onTable.has(n) || defenders.has(n)));
 
   const isNumber = (word: string) => Object.values(types).some(({ stats }) => stats?.includes(word));
@@ -79,6 +79,10 @@ export function neverHappens(rules: BattleRules): Fault[] {
     return { cards: some, player: false, elsewhere: true, stack: zones.some((zone) => zone === "stack" || zone === "any"), why };
   }
   const attackers = !combat || combat.who.of === "opponent" || combat.who.attacking === true ? NONE : new Set([...found(combat.who)].filter((n) => onTable.has(n)));
+  /** Those that effects put into an attack, though they may not be able to attack themselves. */
+  const joining = new Set<string>();
+  /** The cards that can defend: in a hand, or on the table. */
+  const able = defence?.style === "block" ? new Set([...onTable].filter((n) => canBe(n, defence.who))) : defenders;
   /** Those that damage can destroy, which `"target": "any"` offers. */
   const hurt = new Set([...inPlay].filter((n) => damageRules(rules, n).length));
 
@@ -94,6 +98,12 @@ export function neverHappens(rules: BattleRules): Fault[] {
     if (pick.top !== undefined) return { cards: NONE, player: false, elsewhere: true, why: `cards of a deck aren't in play, and ${reaching()} those` };
     return like(pick.target ?? pick.each ?? pick.choose);
   }
+
+  /** The cards that a pick can put onto the table. */
+  const arriving = (pick: any, self: Cards, { elsewhere }: Meant): string[] => {
+    const filter = pick.target ?? pick.choose ?? pick.each;
+    return pick === "this" ? [...self].filter((n) => onTable.has(n)) : elsewhere || pick === "it" ? [...onTable].filter((n) => !filter || canBe(n, filter)) : [];
+  };
 
   function follow(list: any[], path: Path, start: Start): Step[] {
     const { self, advice } = start, out: Step[] = [];
@@ -147,6 +157,12 @@ export function neverHappens(rules: BattleRules): Fault[] {
         } else if (deals.on) step.whys.push(`only cards that are being played can be ${deals.gone}: { "zone": "stack" } looks there`);
         else if (beingPlayed) step.whys.push('a card in play can\'t be played again; this is for cards in another zone, such as one that "move" has put there');
       });
+      if (block.arrives?.(node)) {
+        const came = new Set(picks.flatMap((pick, k) => arriving(pick, self, all[k])));
+        if (picks.every((pick, k) => typeof pick === "object" && !all[k].elsewhere)) step.whys.push('cards in play are on the table already; "zone" says where else to look');
+        else if (!came.size) step.whys.push("cards like that never go to the table, so nothing happens to them");
+        return { away: picks.includes("this") ? undefined : now.away, it: step.whys.length ? anybody : { cards: came, player: false } };
+      }
       step.cards = beingPlayed ? NONE : new Set(all.flatMap((m) => [...m.cards]));
       // What only follows from a mistake isn't another one.
       if (step.whys.length) return { ...now, it: anybody };
@@ -204,13 +220,15 @@ export function neverHappens(rules: BattleRules): Fault[] {
       if (block.word === "pay") notePaid(node.pay, self, defending);
       const gone = typeof block.deals === "object" && block.deals.gone;
       if (block.word === "damage" && reached.size) damages = true;
+      if (node.attacking) for (const pick of [node.move].flat()) for (const name of arriving(pick, self, anybody)) joining.add(name);
       if (block.word === "draw") { draws = true; whileDefending.draws ||= defending; }
       if (gone && gone !== "cancelled") for (const name of reached) goes(gone, name, defending);
     }
   };
   /** The cards that somebody can sacrifice for a cost. */
   const notePaid = (cost: any, self: Cards, defending: boolean) => {
-    for (const { sacrifice } of [cost ?? {}].flat()) {
+    for (const { sacrifice, return: returned } of [cost ?? {}].flat()) {
+      if (returned) for (const name of found(returned.choose)) goes("moved", name, defending);
       if (sacrifice) for (const name of sacrifice === "this" ? self : found(sacrifice.choose)) goes("destroyed", name, defending);
     }
   };
@@ -246,7 +264,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     switch (event) {
       case "enters": return !table ? out : given ? "a card that is given this is in play already" : null;
       case "attacks": return !table ? out : attackers.has(name) ? null : cantAttack(name);
-      case "hits": return !table ? out : !attackers.has(name) ? cantAttack(name) : has(name, power!) ? null : `${lacks(new Set([name]), power!)}, and its attacks do no damage`;
+      case "hits": return !table ? out : !attackers.has(name) && !joining.has(name) ? cantAttack(name) : has(name, power!) ? null : `${lacks(new Set([name]), power!)}, and its attacks do no damage`;
       case "dies":
         if (table) return destroyed.has(name) ? null : "nothing in this game destroys this card";
         return !defenders.has(name) ? out : whileDefending.destroyed.has(name) ? null : `${out}, and nothing destroys one that defends`;
@@ -288,12 +306,20 @@ export function neverHappens(rules: BattleRules): Fault[] {
     return null;
   }
 
+  /** Why it makes no difference that cards like this can't defend against any of these; null if it does. */
+  function undefended(by: any, reached: Cards): string | null {
+    if (![...reached].some((n) => attackers.has(n))) return `${cantAttack([...reached][0])}, so nothing could defend against it anyway`;
+    return [...able].some((n) => canBe(n, by)) ? null : "no card that can defend is like that, so this changes nothing";
+  }
+
   /** Why a change does nothing to any of these cards; null if it does something. `seen`: keywords that are being looked at. */
   function useless(give: any, reached: Cards, given: boolean, seen: string[]): string | null {
-    const { keywords: taught = [], can, cost, timing, ...rest } = give, numbers = said(rest);
+    const { keywords: taught = [], can, cannot, cost, timing, ...rest } = give, numbers = said(rest);
     if (can || cost || timing) return null;
-    if (!reached.size || !(taught.length + numbers.length) || numbers.some((n) => !rest[n] || [...reached].some((name) => has(name, n)))) return null;
-    const whys = numbers.map((n) => `${lacks(reached, n)}, so this changes nothing`);
+    if (!reached.size || !(taught.length + numbers.length || cannot) || numbers.some((n) => !rest[n] || [...reached].some((name) => has(name, n)))) return null;
+    const whys = numbers.map((n) => `${lacks(reached, n)}, so this changes nothing`), open = cannot && undefended(cannot["be defended"].by, reached);
+    if (open === null) return null;
+    if (open) whys.push(open);
     for (const k of taught) {
       if (seen.includes(k)) return null;
       const each = [...reached].map((name) => idle(keywords[k], name, given, [...seen, k]));

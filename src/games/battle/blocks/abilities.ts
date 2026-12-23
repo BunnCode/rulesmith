@@ -69,7 +69,7 @@ export const abilities: Block[] = [
     fields: (w) => ({
       do: w.schema.effects.describe("The effects, in order"),
       timing: z.enum(["main", "anytime"]).optional().describe("When you can: on your own turn with nothing waiting, or at any time, as if left out"),
-      from: z.enum(["hand"]).optional().describe("Where the card must be; if left out, in play. Whoever uses a card in their hand shows it"),
+      from: z.enum(["hand"]).optional().describe("Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then"),
       whilePaying: z.literal(true).optional().describe("Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`"),
     }),
     examples: [{
@@ -117,7 +117,10 @@ export const abilities: Block[] = [
         { name: "Tapped, it can't pay", start: { you: { coin: 1, hand: ["Boulder"], table: [{ card: "Example", ready: false }] } }, moves: [], notLegal: ["play Boulder"] },
       ],
     }],
-    say: (node, t) => `${node.from ? "from your hand, " : ""}${node.timing === "main" ? "on your own turn with nothing waiting, " : ""}${pays(node.pay, t)}: ${t.effects(node.do)}`,
+    say: (node, t) => {
+      const [first] = node.do, comes = !!node.from && first?.move === "this" && first.to === "table";       // then that says where it is
+      return `${node.from && !comes ? "from your hand, " : ""}${node.timing === "main" ? "on your own turn with nothing waiting, " : ""}${pays(node.pay, t)}: ${t.effects(node.do, { inHand: comes })}`;
+    },
   },
   {
     group: "ability", word: "while", text: "As long as this is true, the cards in `to` are changed, or this card if `to` is left out",

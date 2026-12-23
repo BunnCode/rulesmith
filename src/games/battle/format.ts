@@ -126,7 +126,7 @@ function makeWords(raw: unknown, open: boolean, defining = false): Words {
   s.type = own("type", "types", w.types);
   s.tag = own("tag", "cards", w.tags);
   s.zone = own("zone", "zones", [...PLACES, "deck", ...searched(w.zones)]);
-  s.place = own("zone", "zones", ["hand", "discard", ...w.zones]);
+  s.place = own("zone", "zones", ["hand", "table", "discard", ...w.zones]);
   s.number = own("number", "types", w.numbers);
   s.kind = own("resource", "resources", w.kinds);
   s.keyword = own("keyword", "keywords", Object.keys(w.keywords));
@@ -153,6 +153,7 @@ function makeWords(raw: unknown, open: boolean, defining = false): Words {
     ready: z.boolean().optional(),
     attacking: z.boolean().optional(),
     defending: z.boolean().optional(),
+    defended: z.boolean().optional().describe("Whether something defends against its attack. Before that is settled, an attacker is neither"),
     here: z.enum(["since your turn began"]).optional().describe("Since when it has been in play"),
     cost: compared.optional().describe("What it costs in all, as printed"),
     damage: compared.optional().describe("The damage on it"),
@@ -361,6 +362,20 @@ const rulesSchema = (w: Words) => {
   const effects = w.schema.effects as z.ZodType<any[]>, filter = w.schema.filter as z.ZodType<Record<string, any>>;
   const ability = w.schema.ability as z.ZodType<any>, number = w.schema.number as z.ZodType<string>;
   const deck = w.schema.deck as z.ZodType<string>;
+  const block = z.strictObject({
+    style: z.enum(["block"]).describe("block: each defending card on the table stands in the way of one attacker, which then doesn't hit what it attacked"),
+    who: filter.describe("Which cards can defend"),
+    perAttacker: z.enum(["any"]).describe("How many can defend against one attacker: any number"),
+    note,
+  });
+  const addUp = z.strictObject({
+    style: z.enum(["add up"]).describe("add up: the numbers of all defending cards together"),
+    stat: number.describe("The number that defends"),
+    from: z.array(z.enum(["hand"])).min(1).describe("Where defending cards come from"),
+    note,
+  });
+  const defences = { "add up": addUp, block }, noStyle = z.looseObject({ style: z.enum(Object.keys(defences) as ["add up", "block"]) });
+  const defence = chosenBy("defence", (v) => defences[obj(v).style as keyof typeof defences] ?? noStyle, () => [addUp, block]) as z.ZodType<z.output<typeof addUp> | z.output<typeof block>>;
   const income = z.strictObject({
     first: whole.describe("How many you get on your first turn"),
     growsBy: whole.optional().describe("How many more you get each turn after that"),
@@ -412,18 +427,14 @@ const rulesSchema = (w: Words) => {
     })).describe("The phases of a turn, in order"),
     responses: z.boolean().describe("Whether players can answer each other"),
     combat: z.strictObject({
-      attackers: z.enum(["one at a time"]).describe("How cards attack"),
+      attackers: z.enum(["one at a time", "together"]).describe("How cards attack: each on its own, or all that attack in a phase at the same time"),
       who: filter.describe("Which cards can attack"),
-      tapToAttack: z.boolean().optional().describe("Whether attacking taps the card"),
+      tapToAttack: z.union([z.boolean(), z.strictObject({ unless: filter.describe("The cards that stay ready"), note })]).optional()
+        .describe("Whether attacking taps the card; `{ \"unless\": … }`: it does, except for cards like these"),
       canAttack: z.array(z.union([z.literal("opponent"), filter])).min(1).describe("What can be attacked: the opponent, or cards like these"),
-      defence: z.strictObject({
-        style: z.enum(["add up"]).describe("add up: the numbers of all defending cards together"),
-        stat: number.describe("The number that defends"),
-        from: z.array(z.enum(["hand"])).min(1).describe("Where defending cards come from"),
-        note,
-      }),
+      defence: defence.describe("How cards defend"),
       damage: z.strictObject({
-        style: z.enum(["difference"]).describe("difference: the attack minus the defence is dealt"),
+        style: z.enum(["difference", "fight"]).describe("difference: the attack minus the defence is dealt; fight: attackers and the cards that defend against them hit each other at the same moment"),
         power: number.describe("The number that attacks"),
         note,
       }),
@@ -432,7 +443,7 @@ const rulesSchema = (w: Words) => {
     keywords: names(definition(w, "keyword", oneOf(w, "ability", KEYWORD)) as z.ZodType<WordDef>).optional()
       .describe("The game's own words for cards: each stands for an ability or an extra cost, or for nothing but itself (`{}`) if only filters ask for it"),
     verbs: names(definition(w, "verb", z.strictObject({
-      takes: z.enum(TAKES).optional().describe("What stands after it: `{ \"foresee\": 2 }`. In the definition, `$number` and the like stand for it"),
+      takes: z.enum(TAKES).optional().describe("What stands after it: `{ \"peek\": 2 }`. In the definition, `$number` and the like stand for it"),
       alsoTakes: z.enum(["effects"]).optional().describe("What stands in a `do` beside it, `$effects` in the definition"),
       do: effects.describe("The effects that it stands for"),
       note,

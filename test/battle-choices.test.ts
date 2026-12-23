@@ -73,7 +73,7 @@ describe("a filter's fields", () => {
     opponent: { energy: 2, hand: ["Fire Dart", "Fire Dart"], table: [{ card: "Ash Guard", damage: 2 }], discard: ["Fire Dart"] },
   });
   const pup = s.sides[0].table[0], attacking = g.applyMove(s, g.legalMoves(s).find((m) => m.k === "attack" && m.ref === pup)!);
-  const defended = playTexts(g, ["pass", "defend with Fire Dart"], 1, attacking).state as BState;
+  const defended = playTexts(g, ["pass", "defend with Fire Dart"], 1, attacking).state as BState, settled = playTexts(g, ["pass", "defend with Fire Dart", "done"], 1, attacking).state as BState;
   const finds = (filter: any, at: BState = s): string[] => {
     const own = createBattle({ ...rules, cards: { ...rules.cards, Probe: { type: "trick", cost: {}, do: [{ damage: { count: filter }, to: "opponent" }] } } } as any).battle;
     const { count } = own.effects[own.scripts[own.cards.at(-1)!.script].effects[0]].node.damage;
@@ -83,7 +83,7 @@ describe("a filter's fields", () => {
   const cases: Record<string, [unknown, string[], BState?]> = {
     of: ["opponent", [THEIRS]], type: [["trick"], []], tag: ["Canine", [PUP]], name: [["Ash Guard"], [GUARD, THEIRS]], keyword: ["swift", [RUNNER]],
     zone: [["exile", "discard"], ["P1 Warm Hearth", "P1 Flare Up", "P2 Fire Dart"]], other: [true, [RUNNER, GUARD, THEIRS]], ready: [false, [RUNNER]],
-    attacking: [true, [PUP], attacking], defending: [true, ["P2 Fire Dart"], defended], here: ["since your turn began", [PUP, RUNNER, THEIRS]], cost: [{ atLeast: 4 }, [GUARD, THEIRS]], damage: [2, [THEIRS]],
+    attacking: [true, [PUP], attacking], defending: [true, ["P2 Fire Dart"], defended], defended: [true, [PUP], settled], here: ["since your turn began", [PUP, RUNNER, THEIRS]], cost: [{ atLeast: 4 }, [GUARD, THEIRS]], damage: [2, [THEIRS]],
     not: [{ of: "you" }, [THEIRS]], anyOf: [[{ keyword: "swift" }, { tag: "Canine" }], [PUP, RUNNER]],
     power: [3, [GUARD, THEIRS]], health: [{ atMost: 1 }, [PUP]], defence: [{ atLeast: 0 }, []],
   };

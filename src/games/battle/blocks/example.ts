@@ -47,6 +47,11 @@ export const EXAMPLE_RULES: object = {
   keywords: {
     tireless: { when: "attacks", limit: "firstEachTurn", do: [{ ready: "this" }] },
     extra: { takes: "cost", alsoPay: "$cost", optional: true },
+    swap: {
+      takes: "cost", from: "hand", timing: "anytime",
+      pay: ["$cost", { return: { choose: { of: "you", type: "figure", attacking: true, defended: false } } }],
+      do: [{ move: "this", to: "table", tapped: true, attacking: "same" }],
+    },
   },
   gameRules: [{ asSoonAs: { each: { type: "figure", damage: { atLeast: "health" } } }, do: [{ destroy: "it" }] }],
   loses: [{ you: { life: { atMost: 0 } } }, { happened: "emptyDraw", who: "you" }],

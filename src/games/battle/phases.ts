@@ -16,22 +16,30 @@ export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseTex
   const types = Object.entries(rules.types), many = (list: typeof types) => list.map(([name]) => `${name}s`);
   const inUse = types.filter(([name]) => b.cards.some((c) => c.type === name && !c.token)), { combat } = rules;
   const played = inUse.map(([name, { perTurn }]) => `${name}s${perTurn === undefined ? "" : ` (${perTurn === 1 ? "one" : perTurn} a turn)`}`);
-  const defending = many(types.filter(([, type]) => b.combat && type.stats?.includes(b.combat.defence)));
+  const thrown = b.combat?.defence, defending = many(types.filter(([, type]) => thrown !== undefined && type.stats?.includes(thrown)));
   const uses = [...b.keywords, ...b.cards.flatMap((c) => c.abilities)].flatMap((a) => a.uses), abilities = uses.length > 0;
   const quick = [...many(types.filter(([, type]) => type.play === "anytime")), ...(b.cards.some((c) => !c.anytime && c.playing.some((p) => p.anytime)) ? ["cards that say so"] : [])];
   const quickAbilities = uses.some((use) => !use.main), answers = !b.responses ? [] : [...quick, ...(quickAbilities ? ["abilities"] : [])];
   const atOnce = inUse.filter(([, { respond }]) => respond === false).map(([name]) => article(name));
 
   /** "attack P2 or P2's fighters with ready fighters that didn't come into play this turn". */
-  function attacks(other: string, { who: attackers, canAttack }: NonNullable<BattleRules["combat"]>): string {
+  function attacks(other: string, { attackers: how, who: attackers, canAttack }: NonNullable<BattleRules["combat"]>): string {
     // The attackers are the player's own and the attacked the opponent's, whatever the filters say about it.
-    const { here, of: _, ...who } = attackers;
+    const { of: _, ...who } = attackers, with_ = cardsText(rules, who).replace(/have been in play since your turn began/, "didn't come into play this turn");
     const targets = canAttack.map((c) => {
       if (c === "opponent") return other;
       const { of: _, ...filter } = c;
       return `${other}'s ${cardsText(rules, filter)}`;
     });
-    return `attack ${joined(targets, "or")} with ${cardsText(rules, who)}${here ? " that didn't come into play this turn" : ""}`;
+    return `attack ${joined(targets, "or")} with ${with_}${how === "together" ? ", all of them together and once" : ""}`;
+  }
+
+  /** "P2 can defend with ready creatures: each against one attacker, …". */
+  function defends(other: string): string[] {
+    const defence = combat?.defence;
+    if (defence?.style !== "block") return defending.length ? [`${other} can defend with ${joined(defending)} from their hand.`] : [];
+    const { of: _, ...who } = defence.who;
+    return [`${other} can defend with ${cardsText(rules, who)}: each against one attacker, and several can defend against the same.`];
   }
 
   function textOf(phase: PhaseDef | undefined, active: Player, turn: number): string {
@@ -52,7 +60,7 @@ export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseTex
       ...(phase.combat && combat ? [attacks(other, combat)] : []),
     ];
     if (can.length) out.push(`${you} can ${can.length > 1 ? `${can.slice(0, -1).join(", ")}, and ` : ""}${can.at(-1)}.`);
-    if (phase.combat && defending.length) out.push(`${other} can defend with ${joined(defending)} from their hand.`);
+    if (phase.combat) out.push(...defends(other));
     if (answers.length) out.push(phase.respond && !phase.act ? both : `Both players can answer with ${joined(answers)}${phase.act && atOnce.length ? `, but not ${joined(atOnce, "or")}` : ""}.`);
     return [...out, `When ${you} is done: "${phase.leave}"${phase.respond && answers.length ? `; ${other} can answer that, too` : ""}.`].join(" ");
   }

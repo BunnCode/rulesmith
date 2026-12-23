@@ -113,11 +113,11 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
       if (card[number] !== undefined || vital.has(number)) continue;
       if (number === combat.damage.power) warn(path, `no "${number}", so its attacks do no damage`);
       // A card without the number that defends is one that can't defend: that is how a game says so.
-      else if (number !== combat.defence.stat) warn(path, `no "${number}": it counts as 0, and no filter that asks for it finds this card`);
+      else if (combat.defence.style === "block" || number !== combat.defence.stat) warn(path, `no "${number}": it counts as 0, and no filter that asks for it finds this card`);
     }
   }
   for (const { path, message } of [...changesNothing(rules), ...neverHappens(rules)]) warn(path, message);
-  if (combat && (!combat.tapToAttack || combat.who.ready !== true)) {
+  if (combat?.attackers === "one at a time" && (combat.tapToAttack !== true || combat.who.ready !== true)) {
     warn(["combat"], 'a card can attack again and again in one turn; "tapToAttack": true and "ready": true in "who" prevent that');
   }
   const { size, copies, anyNumberOf } = rules.deckRules ?? {}, least = typeof size === "object" ? size.min : undefined;

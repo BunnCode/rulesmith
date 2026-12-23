@@ -21,6 +21,7 @@ export const battleFamily: Family<BattleRules> = {
   notes: (rules) => [
     ...SIMPLIFIED,
     ...(rules.resources.paying === "automatic" && cardsCanPay(rules) ? ["The tool picks which cards pay; a player could choose."] : []),
+    ...(rules.combat?.defence.style === "block" ? ["An attacker's damage goes to its blockers in order, enough to destroy the first, then the next; a player could split it."] : []),
     ...Object.entries(rules.cards).flatMap(([name, card]) => (card.simplified ? [`${name}: ${card.simplified}`] : [])),
   ],
   quickCheck: { selfPlay: ["ismcts100", "ismcts400"], games: 100, skill: { strong: "ismcts400", weak: "greedy", games: 60 } },

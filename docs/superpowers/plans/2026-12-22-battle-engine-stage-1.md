@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (the user's choice) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 >
-> **What the user approved on 2026-12-22:** tasks 1–14 with subagents, then a stop for the user's own trial (Task 14, step 5). Part 1b needs a new go-ahead.
+> **What the user approved on 2026-12-22:** tasks 1–14 with subagents, then a stop for the user's own trial (Task 14, step 5). Later that day they said that part 1a looks good and that they want to go on with part 1b (tasks 15–19) in a new session. Part 1c (tasks 20–25) comes after that.
 >
 > - Work in this folder, on the branch `m1a-core-v2`. Don't make a git worktree: `node_modules`, the companion and the real cards are ignored by git, so they would be missing there.
 > - One local commit per task. No push, no merge and no pull request, not even at the end.

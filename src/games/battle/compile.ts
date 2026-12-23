@@ -2,7 +2,7 @@ import { blockOf, type Block, type Compiler } from "./blocks/block.js";
 import { canStillHappen } from "./blocks/events.js";
 import { said } from "./blocks/words.js";
 import { damageRules } from "./fits.js";
-import { keywordUse, plainEffects, withoutDraws } from "./defined.js";
+import { canDraw, keywordUse, plainEffects } from "./defined.js";
 import type { BattleRules, CardRules } from "./format.js";
 import { groupsOf, needOf, needsOf, type Groups, type Need } from "./kinds.js";
 import { BUILT_IN, IN_PLAY, seenByAll } from "./zones.js";
@@ -163,7 +163,7 @@ export interface PhaseDef {
   name: string;
   /** What happens as it starts (a place in `Battle.scripts`). */
   script: number;
-  /** What happens instead in the first turn, if the first player draws nothing then. */
+  /** The same for the first turn, if the first player draws nothing then: its own effects that draw know it (`noDraw`). What they set off may draw. */
   first?: number;
   act: boolean;
   /** Cards can attack; never without rules for combat. */
@@ -374,11 +374,16 @@ export function compileBattle(rules: BattleRules): Battle {
   };
   const { openingHand, secondPlayerExtraCards = 0, mulligan } = r.setup, { combat } = r;
   const cards = names.map((name) => cardOf(name, r.cards[name]));
+  const undrawn = (list: any[]): number => {
+    const before = effects.length, out = script(list);
+    for (const { block, node } of effects.slice(before)) if (block.word === "draw") node.noDraw = true;
+    return out;
+  };
   const phases = r.turn.map((phase, i): PhaseDef => {
     const next = r.turn.slice(i + 1).find((p) => p.act || p.combat);
-    const list = phase.do ?? [], undrawn = r.setup.firstPlayerSkipsDraw ? withoutDraws(r.verbs, list) : list;
+    const list = phase.do ?? [];
     return {
-      name: phase.phase, script: script(list), ...(undrawn !== list && { first: script(undrawn) }),
+      name: phase.phase, script: script(list), ...(r.setup.firstPlayerSkipsDraw && canDraw(r.verbs, list) && { first: undrawn(list) }),
       act: !!phase.act, combat: !!phase.combat && !!combat, respond: !!phase.respond && r.responses, leave: next ? `go to ${next.phase}` : "end turn",
     };
   });

@@ -95,6 +95,8 @@ describe("the check warns", () => {
     ['resources: nothing gives or costs "star"', { resources: { kinds: ["sun", "moon", "star"] } }],
     ['resources › income: resources vanish as a phase ends, and nobody can pay anything in "start", so this is gone before it can be used', { resources: { income: { sun: { first: 1 } } } }],
     ['setup: no phase lets anybody draw, so "firstPlayerSkipsDraw" changes nothing', { turn: [{ phase: "main", act: true }] }],
+    ['resources: no card pays for others ("whilePaying"), so "paying" changes nothing', { cards: { "Sunlit Field": { abilities: null }, "Moonlit Pool": { abilities: null } }, resources: { income: { sun: { first: 1 }, moon: { first: 1 } }, emptyAt: "yourTurnStarts" } }],
+    ['cards › Mine: no "cost", so it is free to play; if you mean that, write "cost": {}', mine({ type: "creature", power: 1, health: 1, cost: null }, { types: { creature: { perTurn: 1 } } })],
     ["cards › Mine › effect 1: nothing in this game does damage to cards, so there is nothing to remove", mine({ do: [{ removeCounters: "damage", count: "all", from: { each: {} } }] }, { cards: { Sunstrike: { do: [{ damage: 3, to: "opponent" }] } }, turn: [{ phase: "start", do: [{ draw: 1 }] }, { phase: "main", act: true }] })],
     ["decks › Night Court: 39 cards; your deck rules say 40 or more", { decks: { "Night Court": { cards: { Ebb: 1 } } } }],
     ['decks › Night Court: 5 copies of "Ebb"; your deck rules allow 4', { decks: { "Night Court": { cards: { Ebb: 5 } } } }],
@@ -115,8 +117,33 @@ describe("the check warns", () => {
   });
   it("but not about lands, and not where it might be wrong", () => {
     expect(warnings({ types: { land: { perTurn: 3 } } })).toEqual([]);
+    expect(warnings({ types: { land: { respond: null } } })).toEqual([]);                                          // they pay for others
+    const fertile = { keywords: { fertile: PAYS } }, bare = { type: "land", cost: null };
+    expect(warnings(mine({ ...bare, keywords: ["fertile"] }, { ...fertile, types: { land: { respond: null } } }))).toEqual([]);
+    expect(warnings(mine(bare))).toEqual([]);                                                                       // nobody can answer it
     expect(warnings(mine({ do: [{ may: [{ pay: { sun: 1 } }], then: [{ draw: 1 }] }] }, { resources: { income: { sun: { first: 1 } } }, turn: [{ phase: "start", do: [{ draw: 1 }, { may: [{ pay: { sun: 1 } }], then: [{ draw: 1 }] }] }, { phase: "main", act: true }] }))).toEqual([]);
     expect(warnings(mine({ cost: { "sun/star": 1, any: 1 } }, { resources: { kinds: ["sun", "moon", "star"] } }))).toEqual([]);
+  });
+});
+
+describe("warnings about the start of a turn", () => {
+  const turn = (...list: object[]) => ({ turn: [{ phase: "start", do: list }, { phase: "main", act: true }] }), drawIf = (condition: object) => ({ if: condition, then: [{ draw: 1 }] });
+  it.each<[string, object]>([
+    ["if", drawIf({ you: { life: { atLeast: 1 } } })],
+    ["may", { may: [{ draw: 1 }] }],
+    ["else", { may: [{ gainLife: 1 }], else: [{ may: [{ gainLife: 1 }], then: [{ draw: 1 }] }] }],
+  ])("know that a draw can stand inside other effects: %s", (_, effect) => expect(warnings(turn(effect))).toEqual([]));
+  it("don't say that an income is of no use if a condition asks for it", () => {
+    const income = { sun: { first: 1, growsBy: 1 } }, start = turn(drawIf({ you: { sun: { atLeast: 2 } } }));
+    expect(warnings({ ...start, resources: { income } })).toEqual([]);
+    expect(warnings({ ...start, resources: { income: { moon: { first: 1 } } } })).toHaveLength(1);
+  });
+  it("and the text about turn 1 says that nobody draws, wherever the draw stands", () => {
+    const g = createBattle(checkBattle(game({ ...turn({ gainLife: 1 }, drawIf({ you: { life: { atLeast: 1 } } }), { draw: 1 }) })).battle!), s = playTexts(g, ["keep", "keep"]).state as BState;
+    const text = (turn: number) => (g.view!({ ...s, turn, phase: 0, active: (turn + 1) % 2 as 0 | 1 }) as ZonesView).phase!.text;
+    expect(text(1)).toMatch(/draw a card\. P1 draws no cards in the first turn\. /);
+    expect(text(1)).not.toMatch(/draw a card.*draw a card/);
+    expect(text(3)).not.toContain("draws no cards");
   });
 });
 

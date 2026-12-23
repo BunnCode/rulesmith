@@ -1,5 +1,5 @@
-import type { WordDef } from "./format.js";
-import { obj } from "./raw.js";
+import type { BattleRules, WordDef } from "./format.js";
+import { keysOf, list, obj } from "./raw.js";
 
 /**
  * The game's own words that take something: `{ "foresee": 2 }`, `{ "extra": { "coin": 1 } }`. Their definition
@@ -59,7 +59,23 @@ export function plainEffects(verbs: Record<string, WordDef> | undefined, list: a
   });
 }
 
-/** These effects without those that draw; the same list if none does. A verb of the game that draws among other things becomes what else it stands for. */
+/** Whether any of these effects draws, or could: one inside another, too. */
+export const canDraw = (verbs: Record<string, WordDef> | undefined, effects: any[]): boolean =>
+  plainEffects(verbs, effects).some(({ node }) => Object.hasOwn(node, "draw") || ["may", "then", "else"].some((k) => canDraw(verbs, list(node[k]))));
+
+/** Whether this card can be tapped to pay for others, by its own text or a keyword of its own. */
+export const paysForOthers = ({ keywords }: BattleRules, card: BattleRules["cards"][string]): boolean =>
+  [...card.abilities ?? [], ...(card.keywords ?? []).map((use) => keywordUse(keywords, use).node)].some((a) => a.whilePaying);
+
+/** Whether any card can, also if it only gets the keyword for that. */
+export function cardsCanPay(rules: BattleRules): boolean {
+  const { cards, keywords = {}, verbs = {}, turn, gameRules } = rules;
+  const given = (v: unknown): boolean => (Array.isArray(v) ? v.some(given)
+    : keysOf(v).some((k) => (k === "keywords" ? list(obj(v)[k]).some((name) => typeof name === "string" && !!keywords[name]?.whilePaying) : given(obj(v)[k]))));
+  return Object.values(cards).some((card) => paysForOthers(rules, card)) || given([Object.values(cards), Object.values(keywords), Object.values(verbs), turn, gameRules]);
+}
+
+/** These effects without those that draw; the same list if none does, and none is looked for inside others. A verb of the game that draws among other things becomes what else it stands for. */
 export function withoutDraws(verbs: Record<string, WordDef> | undefined, list: any[]): any[] {
   const isDraw = (node: any) => Object.hasOwn(node, "draw"), does = list.map((node) => plainEffects(verbs, [node]).map((e) => e.node));
   return does.some((nodes) => nodes.some(isDraw)) ? does.flatMap((nodes, i) => (nodes.some(isDraw) ? nodes.filter((node) => !isDraw(node)) : [list[i]])) : list;

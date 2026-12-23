@@ -1,5 +1,6 @@
 import type { Battle, PhaseDef } from "./compile.js";
 import { article, joined } from "./blocks/words.js";
+import { canDraw, withoutDraws } from "./defined.js";
 import { cardsText, effectsText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import type { BState, Player } from "./state.js";
@@ -35,10 +36,12 @@ export function phasesOf(b: Battle, rules: BattleRules): (s: BState) => PhaseTex
 
   function textOf(phase: PhaseDef | undefined, active: Player, turn: number): string {
     const you = `P${active + 1}`, other = `P${2 - active}`, out: string[] = [];
-    const starts = phase ? b.scripts[turn === 1 ? phase.first ?? phase.script : phase.script].written : [];
+    const written = phase ? b.scripts[phase.script].written : [], undrawn = turn === 1 && phase?.first !== undefined;
+    const starts = undrawn ? withoutDraws(rules.verbs, written) : written;
     if (starts.length) {
       const text = effectsText(rules, starts);
       out.push(`As it starts${/\byour?\b/.test(text) ? ` ("you" is ${you})` : ""}: ${text}.`);
+      if (undrawn && canDraw(rules.verbs, starts)) out.push(`${you} draws no cards in the first turn.`);
     }
     // When nothing waits, both can do what they could answer with.
     const both = `Both players can ${joined([...(quick.length ? [`play ${joined(quick)}`] : []), ...(quickAbilities ? ["use abilities"] : [])])}, ${you} first.`;

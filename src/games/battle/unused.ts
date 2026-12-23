@@ -1,5 +1,5 @@
 import { joined } from "./blocks/words.js";
-import { keywordUse, verbUse, withoutDraws } from "./defined.js";
+import { canDraw, cardsCanPay, keywordUse, verbUse } from "./defined.js";
 import type { BattleRules } from "./format.js";
 import { ANY, isPart, paidWith } from "./kinds.js";
 import type { Fault } from "./never.js";
@@ -12,17 +12,19 @@ import { keysOf, obj } from "./raw.js";
 export function changesNothing(rules: BattleRules): Fault[] {
   const out: Fault[] = [], say = (path: Fault["path"], message: string) => out.push({ path, message });
   const { turn, setup, responses, resources, keywords = {} } = rules;
-  if (setup.firstPlayerSkipsDraw && turn.every(({ do: list = [] }) => withoutDraws(rules.verbs, list) === list)) {
+  if (setup.firstPlayerSkipsDraw && !turn.some(({ do: list = [] }) => canDraw(rules.verbs, list))) {
     say(["setup"], 'no phase lets anybody draw, so "firstPlayerSkipsDraw" changes nothing');
   }
   if (!responses && turn.some((phase) => phase.respond)) say(["turn"], 'nobody can answer in this game ("responses" is false), so "respond" changes nothing');
+  if (resources.paying && !cardsCanPay(rules)) say(["resources"], 'no card pays for others ("whilePaying"), so "paying" changes nothing');
   const used = usesOf(rules);
   for (const [name, node] of Object.entries(keywords)) {
     if (!keysOf(node).length && !used.keywords.has(name)) say(["keywords", name], "no filter asks for this keyword, and it does nothing itself");
   }
   resourcesOf(rules, used, say);
   const { act, combat, respond, do: starts = [] } = turn[0] ?? {};
-  if (resources.emptyAt === "phaseEnds" && keysOf(resources.income).length > 0 && !act && !combat && !(respond && responses) && !paysAlone(rules, starts)) {
+  const income = keysOf(resources.income);
+  if (resources.emptyAt === "phaseEnds" && income.length > 0 && !income.some((kind) => used.asked.has(kind)) && !act && !combat && !(respond && responses) && !paysAlone(rules, starts)) {
     say(["resources", "income"], `resources vanish as a phase ends, and nobody can pay anything in "${turn[0].phase}", so this is gone before it can be used`);
   }
   return out;

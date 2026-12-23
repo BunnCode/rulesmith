@@ -4,7 +4,8 @@ import { makeRng } from "../src/core/rng.js";
 import { mergePatch } from "../src/experiments/experiment.js";
 import { battleFamily } from "../src/games/battle/family.js";
 import { createBattle, type BattleGame } from "../src/games/battle/engine.js";
-import { startPosition } from "../src/games/battle/scenario.js";
+import type { Scenario } from "../src/games/battle/format.js";
+import { runScenario, startPosition } from "../src/games/battle/scenario.js";
 import type { BState } from "../src/games/battle/state.js";
 import { viewOf } from "../src/sim/replay.js";
 import { cardsIn, expectScenarios, load, plain, playTexts, scenariosOf, statesOf, withRules } from "./battle-helpers.js";
@@ -52,6 +53,11 @@ describe("lands and creatures, without combat", () => {
     const note = "The tool picks which cards pay; a player could choose.";
     expect(battleFamily.notes!(rules)).toContain(note);
     expect(battleFamily.notes!(battleFamily.presets["ember-arena"])).not.toContain(note);
+    expect(battleFamily.notes!(withRules({ resources: { paying: "automatic" } }))).not.toContain(note);
+    const fertile = { pay: { tap: "this" }, whilePaying: true, do: [{ gain: { energy: 1 } }] };
+    expect(battleFamily.notes!(withRules({ resources: { paying: "automatic" }, keywords: { fertile } }))).not.toContain(note);
+    expect(battleFamily.notes!(withRules({ resources: { paying: "automatic" }, keywords: { fertile }, cards: { "Cinder Pup": { keywords: ["fertile"] } } }))).toContain(note);
+    expect(battleFamily.notes!(withRules({ resources: { paying: "automatic" }, keywords: { fertile }, cards: { "Warm Hearth": { do: [{ give: { keywords: ["fertile"] }, to: { target: {} } }] } } }))).toContain(note);
   });
 });
 
@@ -351,12 +357,55 @@ describe("the first player's first turn", () => {
     expect(hands({ verbs, turn }, ["keep", "keep"])).toEqual([7, 7]);
     expect(hands({ verbs, turn }, ["keep", "keep", "end turn", "end turn"])).toEqual([9, 9]);
   });
+  const starting = (...list: object[]) => ({ responses: false, turn: [{ phase: "start", do: list }, { phase: "main", act: true }] });
+  const alive = { you: { life: { atLeast: 1 } } }, dead = { not: alive };
+  it.each<[string, object[]]>([
+    ["then", [{ if: alive, then: [{ draw: 1 }] }]],
+    ["else", [{ if: dead, then: [], else: [{ draw: 1 }] }]],
+    ["if within if", [{ if: alive, then: [{ if: alive, then: [{ draw: 1 }] }] }]],
+    ["the else of an offer that can't be done", [{ may: [{ pay: { sun: 1 } }], else: [{ draw: 1 }] }]],
+    ["a may within an if, which isn't offered", [{ if: alive, then: [{ may: [{ draw: 1 }] }] }]],
+    ["a verb within an if", [{ if: alive, then: [{ study: true }] }]],
+    ["effects that a verb is given", [{ calmly: [{ draw: 1 }] }]],
+    ["beside a draw of its own", [{ draw: 1 }, { if: alive, then: [{ draw: 1 }] }]],
+  ])("draws no card inside other effects: %s", (_, list) => {
+    const patch = { ...starting(...list), verbs: { study: { do: [{ draw: 1 }] }, calmly: { takes: "effects", do: [{ if: alive, then: "$effects" }] } } };
+    const g = createBattle(having(patch)), { state, legal } = playTexts(g, ["keep", "keep"]);
+    expect(legal).toContain("end turn");
+    expect(cardsIn(g, state as BState, 0, "hand").length).toBe(7);
+  });
+  it("draws no card for an offer that is accepted, and none for one that isn't made", () => {
+    expect(hands(starting({ may: [{ gainLife: 1 }, { draw: 1 }], then: [{ draw: 2 }] }), ["keep", "keep", "yes"])).toEqual([7, 7]);
+    const g = createBattle(having(starting({ may: [{ draw: 1 }], else: [{ gainLife: 5 }] }))), { state, legal } = playTexts(g, ["keep", "keep"]);
+    expect([legal.includes("end turn"), (state as BState).sides[0].life]).toEqual([true, 25]);
+    expect(playTexts(g, ["keep", "keep", "end turn"]).legal).toEqual(["yes", "no"]);                                // P2 in turn 2
+  });
+  it("keeps the draws of the other player", () => {
+    const list = [{ may: [{ draw: 1 }], who: { controllerOf: "opponent" }, then: [{ draw: 1 }], else: [{ draw: 1 }] }];
+    expect(hands(starting(...list), ["keep", "keep", "yes"])).toEqual([7, 9]);
+    expect(hands(starting(...list), ["keep", "keep", "no"])).toEqual([7, 7]);
+  });
+  it("keeps what cards and the rules of the game draw", () => {
+    const start = { you: { hand: ["Mine"] } }, Mine = creature({ abilities: [{ when: "enters", do: [{ draw: 1 }] }] });
+    expectScenarios(withCards({ Mine }), [{ name: "a card in turn 1", start, moves: ["play Mine"], expect: { you: { hand: 1 } } }]);
+    // The phase itself sets them off.
+    const Tok = creature({ token: true, cost: undefined, abilities: [{ when: "enters", do: [{ draw: 1 }] }] });
+    expect(hands({ ...starting({ create: "Tok" }, { draw: 1 }), cards: { Tok } }, ["keep", "keep"])).toEqual([8, 7]);
+    const plainTok = creature({ token: true, cost: undefined });
+    const gameRules = [{ asSoonAs: { each: { name: "Tok", damage: { atLeast: 1 } } }, do: [{ destroy: "it" }, { draw: 1 }] }];
+    expect(hands({ ...starting({ create: "Tok" }, { damage: 1, to: { each: { name: "Tok" } } }, { draw: 1 }), cards: { Tok: plainTok }, gameRules }, ["keep", "keep"])).toEqual([8, 7]);
+  });
 });
 
 describe("a scenario", () => {
   it("doesn't pass through whole turns at its end", () => plays({}, {
     "the opponent could still answer": { start: { you: { table: ["Night Moth"] }, opponent: { table: ["Moonlit Pool"], hand: ["Ebb"], sun: 1 } }, moves: ["go to combat"], legal: ["pass"], expect: { opponent: { sun: 1 } } },
   }));
+  it("says what was legal where a move is wrong, not only after others have passed", () => {
+    const start = { you: { table: ["Moonlit Pool", "Night Moth"], hand: ["Ebb"] }, opponent: { deck: ["Ebb", "Ebb", "Ebb"] } }, run = (...moves: string[]) => runScenario(createBattle(rules), { name: "x", start, moves } as Scenario);
+    expect(run("go to combat", "play Ebb > P2 Night Moth")).toEqual(['move 2: "play Ebb > P2 Night Moth" isn\'t legal; legal: play Ebb > Night Moth, pass; after passing, legal: go to combat']);
+    expect(run("go to second")).toEqual(['move 1: "go to second" isn\'t legal; legal: play Ebb > Night Moth, go to combat']);
+  });
   it("can start where players only answer", () => plays({}, {
     "the end of the turn": { start: { phase: "end", you: { table: ["Moonlit Pool", "Night Moth"], hand: ["Ebb"] } }, legal: ["play Ebb > Night Moth", "pass"] },
   }));

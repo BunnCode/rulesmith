@@ -71,14 +71,18 @@ export function runScenario(game: BattleGame, scenario: Scenario): string[] {
     const giveWay = (legal: string[]) => legal.findIndex((t) => t === "pass" || t === "done");
     const choices = (legal: string[]) => (s.outcome ? `the game is over (${s.outcome.reason})` : `legal: ${legal.join(", ")}`);
 
+    let before = "";                                                             // what was legal when the others began to go on
     for (let i = 0; i < scenario.moves.length;) {
       const text = scenario.moves[i], legal = texts(), at = legal.indexOf(text);
       if (at >= 0) {
         where = `move ${++i} ("${text}")`;
         play(at);
+        before = "";
       } else if (game.actor(s) === "chance") roll();
-      else if (giveWay(legal) >= 0) play(giveWay(legal));
-      else return [`move ${i + 1}: "${text}" isn't legal; ${choices(legal)}`];
+      else if (giveWay(legal) >= 0) {
+        before ||= `${choices(legal)}; after passing, `;
+        play(giveWay(legal));
+      } else return [`move ${i + 1}: "${text}" isn't legal; ${before}${choices(legal)}`];
     }
 
     while (game.actor(s) === "chance") roll();

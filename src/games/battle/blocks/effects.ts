@@ -14,6 +14,9 @@ import { pays } from "./costs.js";
 import { topCards } from "./picks.js";
 import { joined, said, spaced } from "./words.js";
 
+/** Whether this is a draw of the first player that the rules leave out in the first turn. If the other player does it, they draw. */
+const drawsNone = (node: any, f: Frame, s: BState): boolean => !!node.noDraw && f.you === s.active;
+
 /** The cards in play among those that this field means: the others can't be dealt with. */
 const cardsAt = (r: Run, field: string): Ref[] => r.at(field).filter((ref) => ref >= 0 && isInPlay(r.s, ref));
 
@@ -142,10 +145,11 @@ export const effects: Block[] = [
     compile: (node, c) => ({ draw: c.amount(node.draw) }),
     // Which cards come is up to chance, after this. `it` is their number: so far, no effect can do anything to a card in a hand.
     run: (r) => {
-      const n = r.num("draw");
+      const n = drawsNone(r.node, r.f, r.s) ? 0 : r.num("draw");
       queueDraws(r.s, r.f.you, n, true);
       r.done(n);
     },
+    can: (node, f, s) => !drawsNone(node, f, s),
   },
   {
     group: "effect", word: "create", deals: "new", text: "Put a new card with this name into play", value: (w) => w.schema.card,

@@ -2,6 +2,7 @@ import { BattleSchema, scenarioMistakes, type BattleRules } from "./format.js";
 import { damageRules, fits } from "./fits.js";
 import { inPlaces, type Mistake, type Path } from "./mistakes.js";
 import { neverHappens } from "./never.js";
+import { paysForOthers } from "./defined.js";
 import { changesNothing } from "./unused.js";
 
 export { nearest } from "./mistakes.js";
@@ -100,8 +101,10 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
   const deadly = { ...rules, gameRules: rules.gameRules?.filter((r) => r.do.some((e: any) => e.destroy === "it")) };
   const { combat } = rules;
   for (const [name, card] of Object.entries(rules.cards)) {
-    const { goesTo, stats = [], perTurn } = rules.types[card.type], path = ["cards", name];
-    if (!card.token && card.cost === undefined && perTurn === undefined) warn(path, 'no "cost", so it is free to play; if you mean that, write "cost": {}');
+    const { goesTo, stats = [], perTurn, respond } = rules.types[card.type], path = ["cards", name];
+    // Such as a land: only so many can be played, and that is the price.
+    const free = perTurn !== undefined && (respond === false || paysForOthers(rules, card));
+    if (!card.token && card.cost === undefined && !free) warn(path, 'no "cost", so it is free to play; if you mean that, write "cost": {}');
     if (goesTo !== "table") continue;                                            // it can't attack, and no damage stays on it
     const bounds = damageRules(deadly, name), vital = new Set(bounds.some((n) => typeof n !== "string" || card[n] !== undefined) ? [] : bounds);
     for (const number of vital) warn(path, `no "${number}", so damage never destroys it`);

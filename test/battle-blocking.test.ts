@@ -208,19 +208,58 @@ describe("a card that joins an attack", () => {
     expect([waits.player, waits.state.combat?.attacks]).toEqual([1, []]);
     expect(at(game, alone, ...used, "pass", "pass").state.sides[1].life).toBe(17);
   });
-  it("does nothing the second time if the same card is used twice, and nothing if it has left the hand", () => {
+  it("does nothing the second time if there is only the same card to use twice, and nothing if it has left the hand", () => {
     const again = ["done", "use Shade [from hand]", "return Rat", "use Shade [from hand]", "return Cub"];
     const { state } = at(game, start, ...attack, ...again);
     expect([cardsIn(game, state, 0, "table"), cardsIn(game, state, 0, "hand"), state.sides[1].life]).toEqual([["Shade"], ["Rat", "Cub"], 17]);
     const twice = at(game, { ...start, you: { ...start.you, hand: ["Shade", "Shade"] } }, ...attack, ...again);
-    // A move means the card that everybody knows, so this is the same one again, and one stays in the hand.
-    expect([cardsIn(game, twice.state, 0, "table"), cardsIn(game, twice.state, 0, "hand"), twice.state.sides[1].life]).toEqual([["Shade"], ["Rat", "Cub", "Shade"], 17]);
-    // Whoever wants both to join lets the first come into play before they use the other.
+    expect([cardsIn(game, twice.state, 0, "table"), cardsIn(game, twice.state, 0, "hand"), twice.state.sides[1].life]).toEqual([["Shade", "Shade"], ["Rat", "Cub"], 14]);
+    // Or the first comes into play before the other is used.
     const both = at(game, { ...start, you: { ...start.you, hand: ["Shade", "Shade"] } }, ...attack, "done", "use Shade [from hand]", "return Rat", "pass", "use Shade [from hand]", "return Cub");
     expect([cardsIn(game, both.state, 0, "table"), both.state.sides[1].life]).toEqual([["Shade", "Shade"], 14]);
     // It has left play again before the first use happens: it doesn't come back from the discard pile.
     const g = createBattle(rulesWith({ cards: { Shade: { health: 0 } } })), gone = at(g, start, ...attack, ...again);
     expect([cardsIn(g, gone.state, 0, "discard"), cardsIn(g, gone.state, 0, "table"), gone.state.sides[1].life]).toEqual([["Shade"], [], 20]);
+  });
+  describe("with several in the hand", () => {
+    const having = (n: number) => ({ you: { moon: 3, table: ["Rat", "Cub", "Ox"], hand: Array(n).fill("Shade") }, opponent: { hand: ["Ebb"] } });
+    const all = ["attack with Rat", "attack with Cub", "attack with Ox"], use = "use Shade [from hand]";
+    /** Which card a move uses, and where Play shows it. */
+    const used = (g: BattleGame, s: BState) => {
+      const m = g.legalMoves(s).find((x) => g.moveToString(s, x) === use) as { ref: number }, { card } = g.moveAnchors!(s, m as never), { zones } = g.view!(s, undefined, 0) as ZonesView;
+      expect(zones[card!.zone].cards[card!.index]).toMatchObject({ name: "Shade" });
+      expect(card!.index).toBe(s.sides[0].hand.indexOf(m.ref));
+      checkClicks(g, [s]);
+      return m.ref;
+    };
+    const waiting = (s: BState) => s.stack.map(({ f }) => f.self);
+    it("uses three one after the other, and the first again only if none is left", () => {
+      const three = at(game, having(3), ...all, use, "return Rat", use, "return Cub", use, "return Ox").state;
+      expect([cardsIn(game, three, 0, "table"), three.sides[1].life]).toEqual([["Shade", "Shade", "Shade"], 11]);
+      const two = at(game, having(2), ...all, use, "return Rat", use, "return Cub").state;
+      expect(waiting(two)).toContain(used(game, two));
+      expect(at(game, having(2), ...all, use, "return Rat", use, "return Cub", use, "return Ox").state.sides[1].life).toBe(14);
+    });
+    it("uses the one that the rival knows first, then one that they don't", () => {
+      const s = at(game, having(3), ...all).state, [first] = s.sides[0].hand;
+      s.cards[first] = { ...s.cards[first]!, known: 3 };
+      expect(used(game, s)).toBe(first);
+      const next = game.applyMove(game.applyMove(s, move(game, s, use)), { k: "choose", ref: s.sides[0].table[0] });
+      expect(waiting(next)).toEqual([first]);
+      expect(next.sides[0].hand).toContain(used(game, next));
+      expect(used(game, next)).not.toBe(first);
+      // Until it is used, the rival sees the same as if there were only one more card of any name.
+      checkNoLeak(game, [s, next]);
+    });
+    it("goes by what still waits, whether the first was discarded or played since", () => {
+      const g = createBattle(rulesWith({ cards: { Shade: { keywords: ["sudden", { swap: { moon: 1 } }] }, Drop: charm({ discard: 1 }) } }));
+      const more = { ...having(2), you: { ...having(2).you, hand: ["Shade", "Shade", "Drop"] } };
+      for (const away of [["play Shade"], ["play Drop", "pass", "discard Shade"]]) {
+        const s = at(g, more, ...all, "pass", use, "return Rat", ...away).state;
+        if (s.stack.length) expect(s.sides[0].hand).toContain(used(g, s));
+        expect(waiting(s)).not.toContain(used(g, s));
+      }
+    });
   });
   it("just comes into play if what the other attacked has gone", () => {
     const g = createBattle(rulesWith({ combat: { canAttack: ["opponent", { type: "creature" }] } }));
@@ -287,6 +326,10 @@ describe("the check", () => {
     const shade = (more: object = {}) => ({ combat: { who: { not: { tag: "Rock" } } }, cards: { Shade: { tag: ["Rock"], abilities: [{ when: "hits", do: [{ draw: 1 }] }, { when: "enters", do: [{ draw: 1 }] }], ...more } } });
     expect(check(shade()).warnings).toEqual([]);
     expect(check(shade({ keywords: null })).warnings).toEqual(['cards › Shade › ability 1: this card can\'t attack ("who" in "combat" says which cards can), so "hits" never happens']);
+  });
+  it("knows that such a card can be defended against, if it came before the blockers", () => {
+    const eel = (cost: object) => ({ combat: { who: { not: { tag: "Rock" } } }, cards: { Eel: creature(2, 2, { tag: ["Rock"], abilities: [cannot({ type: "creature" }), { pay: cost, from: "hand", do: [{ move: "this", to: "table", attacking: "same" }] }] }) } });
+    expect(check(eel({ return: { choose: { type: "creature", attacking: true } } })).warnings.filter((w) => w.includes("Eel"))).toEqual([]);
   });
   it("knows that a card is in play after it was put there, and leaves it for a cost", () => {
     expect(check(mine({ abilities: [{ pay: { moon: 1 }, from: "hand", do: [{ move: "this", to: "table" }, { tap: "this" }, { give: { power: 1 }, to: "it" }] }] })).warnings).toEqual([]);

@@ -308,7 +308,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   /** Why it makes no difference that cards like this can't defend against any of these; null if it does. */
   function undefended(by: any, reached: Cards): string | null {
-    if (![...reached].some((n) => attackers.has(n))) return `${cantAttack([...reached][0])}, so nothing could defend against it anyway`;
+    if (![...reached].some((n) => attackers.has(n) || joining.has(n))) return `${cantAttack([...reached][0])}, so nothing could defend against it anyway`;
     return [...able].some((n) => canBe(n, by)) ? null : "no card that can defend is like that, so this changes nothing";
   }
 

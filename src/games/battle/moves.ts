@@ -71,9 +71,19 @@ export function actions(b: Battle, s: BState, p: Player, answering: boolean): BM
   for (const { ref, way: { paid } } of playable(b, s, p, answering)) {
     for (const targets of targetChoices(b, s, b.cards[s.cards[ref]!.def].script, frame(p, ref))) out.push({ k: "play", ref, targets, ...(paid.length && { paid }) });
   }
-  for (let i = 0; i < hand.length; i++) if (b.cards[s.cards[hand[i]]!.def].usedInHand && isFirst(s, hand, i)) addUses(b, s, p, hand[i], answering, true, out);
+  for (let i = 0; i < hand.length; i++) if (b.cards[s.cards[hand[i]]!.def].usedInHand && isFirst(s, hand, i)) addUses(b, s, p, notWaiting(s, hand, i), answering, true, out);
   for (const ref of distinct(b, s, inPlayOf(s, p).filter((r) => abilitiesOf(b, s, r).some((a) => a.uses.length)), [])) addUses(b, s, p, ref, answering, false, out);
   return out;
+}
+
+/**
+ * Which of the cards with one name in a hand is used, the first of them being at this place: the first that no ability on
+ * the stack came from, because that may still need its card. If all have been used, the first again.
+ */
+function notWaiting(s: BState, hand: Ref[], first: number): Ref {
+  if (!s.stack.length) return hand[first];
+  const { def } = s.cards[hand[first]]!, waits = (ref: Ref) => s.stack.some(({ f, inHand }) => inHand && f.self === ref);
+  return hand.find((ref, i) => i >= first && s.cards[ref]!.def === def && !waits(ref)) ?? hand[first];
 }
 
 /** The abilities of a card that p can pay for where it is. A move names each by its place among all that the card has. */

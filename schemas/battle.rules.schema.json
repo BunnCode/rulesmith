@@ -2115,7 +2115,7 @@
           "$ref": "#/$defs/count"
         },
         "until": {
-          "description": "When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card leaves play",
+          "description": "When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card goes to another zone",
           "type": "string",
           "enum": [
             "endOfTurn",
@@ -2132,7 +2132,7 @@
         "to"
       ],
       "additionalProperties": false,
-      "description": "Change something: its numbers or its keywords"
+      "description": "Change cards: numbers to add, `keywords`, `cannot`, or several of these, for cards in play. Or `can` alone, for cards of yours that are neither in play nor in your hand"
     },
     "costChange": {
       "type": "object",
@@ -2552,7 +2552,7 @@
         },
         "give": {
           "$ref": "#/$defs/changes",
-          "description": "The change: numbers to add, keywords, or both"
+          "description": "The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`"
         },
         "to": {
           "description": "Which cards it changes",
@@ -2579,7 +2579,7 @@
         },
         "give": {
           "$ref": "#/$defs/changes",
-          "description": "The change: numbers to add, keywords, or both"
+          "description": "The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`"
         },
         "to": {
           "description": "Which cards it changes",
@@ -2595,7 +2595,7 @@
         "give"
       ],
       "additionalProperties": false,
-      "description": "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out"
+      "description": "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out. `cost` and `timing` work before that: wherever the card can be played from"
     },
     "ability.asSoonAs": {
       "type": "object",
@@ -2852,7 +2852,7 @@
         },
         "give": {
           "$ref": "#/$defs/changes",
-          "description": "The change: numbers to add, keywords, or both"
+          "description": "The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`"
         },
         "to": {
           "description": "Which cards it changes",
@@ -2889,7 +2889,7 @@
         },
         "give": {
           "$ref": "#/$defs/changes",
-          "description": "The change: numbers to add, keywords, or both"
+          "description": "The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`"
         },
         "to": {
           "description": "Which cards it changes",
@@ -2915,7 +2915,7 @@
         "give"
       ],
       "additionalProperties": false,
-      "description": "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out"
+      "description": "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out. `cost` and `timing` work before that: wherever the card can be played from"
     },
     "keyword.asSoonAs": {
       "type": "object",

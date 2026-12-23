@@ -7,7 +7,7 @@ import { eventSays } from "./events.js";
 import { article, joined } from "./words.js";
 
 const gives = (w: Words) => ({
-  give: w.schema.changes.describe("The change: numbers to add, keywords, or both"),
+  give: w.schema.changes.describe("The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`"),
   to: w.schema.pick.optional().describe("Which cards it changes"),
 });
 
@@ -146,7 +146,7 @@ export const abilities: Block[] = [
     say: (node, t) => `while ${t.condition(node.while)}, ${gets(node, t)}`,
   },
   {
-    group: "ability", word: "always", text: "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out",
+    group: "ability", word: "always", text: "As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out. `cost` and `timing` work before that: wherever the card can be played from",
     value: () => z.literal(true),
     fields: gives,
     examples: [{

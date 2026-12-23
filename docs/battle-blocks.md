@@ -131,7 +131,7 @@ As long as this is true, the cards in `to` are changed, or this card if `to` is 
 
 Beside it:
 
-- `give`: The change: numbers to add, keywords, or both
+- `give`: The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`
 - `to` (can be left out): Which cards it changes
 
 ```json
@@ -147,11 +147,11 @@ Beside it:
 
 ### `always`
 
-As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out.
+As long as this card is in play, the cards in `to` are changed, or this card if `to` is left out. `cost` and `timing` work before that: wherever the card can be played from.
 
 Beside it:
 
-- `give`: The change: numbers to add, keywords, or both
+- `give`: The change: numbers to add, `keywords`, `cannot`, or several of these. For this card itself also `cost` and `timing`
 - `to` (can be left out): Which cards it changes
 
 ```json
@@ -425,13 +425,13 @@ Beside it:
 
 ### `give`
 
-Change something: its numbers or its keywords.
+Change cards: numbers to add, `keywords`, `cannot`, or several of these, for cards in play. Or `can` alone, for cards of yours that are neither in play nor in your hand.
 
 Beside it:
 
 - `to`: Which cards
 - `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
-- `until` (can be left out; `"endOfTurn"` or `"endOfYourNextTurn"`): When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card leaves play
+- `until` (can be left out; `"endOfTurn"` or `"endOfYourNextTurn"`): When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card goes to another zone
 
 ```json
 {

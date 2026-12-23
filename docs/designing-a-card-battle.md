@@ -244,7 +244,7 @@ What stands in `may` can be refused. The player isn't asked at all if they can't
 | what can't defend against a card | `"always": true, "give": { "cannot": { "be defended": { "by":` a filter `} } }`, for games in which cards block |
 | how this card is played | `"always": true` or `"while":` with `"give": { "cost": { "energy": -1 } }` (it costs 1 less) or `"give": { "timing": "anytime" }`. After a `move` to another zone, `"give": { "can": "be played" }, "to": "it"` lets you play the card from there |
 
-A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `{ "count": …, "atLeast": 3 }`, a number of cards, as in Pack Howler; or `{ "happened": … }`, something that happened this turn. `{ "not": … }` turns one around, and `{ "allOf": [ … ] }` asks for several. A **change** is a `{ }` with numbers to add, `keywords`, or both. Two cards of the example:
+A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `{ "count": …, "atLeast": 3 }`, a number of cards, as in Pack Howler; or `{ "happened": … }`, something that happened this turn. `{ "not": … }` turns one around, and `{ "allOf": [ … ] }` asks for several. A **change** is a `{ }` with numbers to add, `keywords`, or both; the last two rows of the table show what else it can hold. Two cards of the example:
 
 - Torch Bearer: `"always": true, "give": { "power": 1 }, "to": { "each": { "of": "you", "type": "fighter", "other": true } }` is read as "Your other fighters get +1 power."
 - Flare Up: `"give": { "power": 2, "keywords": ["swift"] }, "to": { "target": { "of": "you", "type": "fighter" } }, "until": "endOfTurn"` is read as "Target fighter you have gets +2 power and swift until end of turn."
@@ -356,7 +356,7 @@ A scenario is a small test: a position, some moves, and what must be true afterw
 
 - `start` says what each player has: `life`, `energy`, and the cards in `hand`, on the `table`, in `discard` and in zones of your own. You can leave any of them out. Life is then as in `rules.json`, energy is 0 (so give yourself what the card costs), and there are no cards there. The deck is the whole deck. You are the first player, P1; the opponent is P2.
 - `moves` are written as the app writes them when you play. Not sure how? Write anything: the check then lists the moves that were possible.
-- `expect` lists only what you care about. A number instead of a list counts the cards: `"hand": 2`. Beside `you` and `opponent` it can check the numbers of single cards: `"cards": { "Last Coal": { "power": 4 } }`. For the opponent's card, write `"P2 Last Coal"`.
+- `expect` lists only what you care about. A number instead of a list counts the cards: `"hand": 2`. Beside `you` and `opponent` it can check the numbers of single cards: `"cards": { "Last Coal": { "power": 4 } }`. For the opponent's card, write `"P2 Last Coal"`. If the game ends, the scenario fails unless `expect` says who wins (`"winner": "you"`, `"opponent"` or `"draw"`) or why (`"ending": "life"`).
 
 There is one scenario more now, and it should pass.
 
@@ -392,7 +392,7 @@ A message says where and what: `cards/fighters.json › Bellows Smith › abilit
 | `unknown effect "…"` without a suggestion | the word doesn't exist; look for another one in battle-blocks.md |
 | `needs a list, like ["swift"]` | put `[ ]` around it |
 | `… has changed on disk since you opened it` when saving | the file was changed outside the app. Click **Load the files from disk** (your unsaved changes are lost), or save under another name |
-| `step-limit` among the endings of the random games | a turn never ended, so the game was stopped as a draw. An ability that costs nothing can be used again and again, or a rule or ability keeps setting itself off. Give it a cost, or change its effects |
+| `step-limit` among the endings of the random games | a turn never ended, or more than 100 cards and abilities waited to happen, so the game was stopped as a draw. An ability that costs nothing can be used again and again, or a rule or ability keeps setting itself off. Give it a cost, or change its effects |
 | `turn-limit` among them | the game was a draw after `maxTurns` turns. If that is common, games are too slow: try less `life` or stronger cards |
 | `Unexpected argument …` | the command needs its quotes: `npm run check "--" --rules my-game` |
 | `No folder …` | the name after `--rules` isn't the name of a folder in `rulesets/battle` |

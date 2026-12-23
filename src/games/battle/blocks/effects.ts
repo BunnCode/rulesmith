@@ -336,12 +336,12 @@ export const effects: Block[] = [
     run: (r) => r.done(queueLook(r.s, r.f.you, r.num("look"))),
   },
   {
-    group: "effect", word: "give", deals: { field: "to" }, text: "Change something: its numbers or its keywords",
+    group: "effect", word: "give", deals: { field: "to" }, text: "Change cards: numbers to add, `keywords`, `cannot`, or several of these, for cards in play. Or `can` alone, for cards of yours that are neither in play nor in your hand",
     value: (w) => w.schema.changes,
     fields: (w) => ({
       to: w.schema.pick.describe("Which cards"),
       ...count(w),
-      until: z.enum(["endOfTurn", "endOfYourNextTurn"]).optional().describe("When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card leaves play"),
+      until: z.enum(["endOfTurn", "endOfYourNextTurn"]).optional().describe("When it is over: with this turn, or with the next one of the player whose effect it is. If left out, when the card goes to another zone"),
     }),
     examples: [{
       card: {

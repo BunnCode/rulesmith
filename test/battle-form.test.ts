@@ -1,55 +1,22 @@
+import { readdirSync } from "node:fs";
 import { createElement, type ReactElement } from "react";
-import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { unfinished, syncText, typed } from "../src/app/lib/number-box.js";
 import { setAt, type Path } from "../src/app/lib/paths.js";
 import { jsonSchemaOf } from "../src/app/lib/engine.js";
 import { insteadOf, menuLine, type Schema } from "../src/app/lib/schema.js";
-import { DecksTab, RulesTab } from "../src/app/rulesets/battle/FormTabs.js";
-import { look, openDraft, serverOnly, setValue, textOf } from "../src/app/rulesets/battle/draft.js";
+import { RulesTab } from "../src/app/rulesets/battle/FormTabs.js";
+import { look, openDraft, serverOnly, setValue } from "../src/app/rulesets/battle/draft.js";
 import { FileView, FormGuard, FormOrText } from "../src/app/rulesets/battle/FormOrText.js";
 import { SchemaForm } from "../src/app/rulesets/SchemaForm.js";
 import { FAMILIES } from "../src/games/registry.js";
 import type { Goal } from "../src/app/rulesets/battle/TextFile.js";
-import type { FileText } from "../src/games/battle/files.js";
-import { mergeFiles } from "../src/games/battle/files.js";
-import { readFolder } from "../src/node/rulesets.js";
-
-const files = readFolder("rulesets/battle/ember-arena");
-const parsed = (path: string) => JSON.parse(textOf(files, path)!);
-const WRONG: unknown[] = ["wrong", 7, null, ["x", 1, null], { x: 1, toString: 2 }];
-
-/** The place of every value inside a file's content, its own included. */
-const placesIn = (v: unknown, at: Path = []): Path[] =>
-  [at, ...(v !== null && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => placesIn(x, [...at, Array.isArray(v) ? Number(k) : k])) : [])];
-const never = () => { throw new Error("changed by looking"); };
-const open = (label: string) => () => createElement("textarea", { "aria-label": label });
-
-/** As HTML, without the marks that React leaves between texts. */
-const html = (of: ReactElement) => renderToString(of).replaceAll("<!-- -->", "");
-const rulesTab = (all: FileText[]) => html(createElement(RulesTab, {
-  text: textOf(all, "rules.json")!, rules: mergeFiles(all).rules, errors: new Map(), goal: null, onChange: never, children: open("rules.json"),
-}));
-const decksTab = (all: FileText[]) => html(createElement(DecksTab, {
-  files: all, rules: mergeFiles(all).rules, warnings: [], errorsIn: () => new Map(), goal: null, onChange: never, textFile: (path: string) => open(path)(),
-}));
-
-/** What goes wrong when any one value of a file is of another kind. */
-function failures(path: string, render: (all: FileText[]) => string): string[] {
-  const whole = parsed(path);
-  return placesIn(whole).flatMap((at) => WRONG.flatMap((v) => {
-    try {
-      render(setValue(openDraft(files), path, setAt(whole, at, v)).files);
-      return [];
-    } catch (e) { return [`${at.join(".")} = ${JSON.stringify(v)}: ${(e as Error).message}`]; }
-  }));
-}
+import { decksTab, files, html, never, open, parsed, PARTS, rulesTab } from "./battle-form-helpers.js";
 
 describe("the forms of a battle game", () => {
-  it("can show any kind of value at any place, without changing it", () => {
-    expect(failures("rules.json", rulesTab)).toEqual([]);
-    expect(failures("decks/slow-burn.json", decksTab)).toEqual([]);
-  }, 60_000);
+  it("are tried with wrong values in every part", () => {
+    expect(readdirSync("test").filter((f) => /^battle-form-values-\d+\.test\.ts$/.test(f))).toHaveLength(PARTS);
+  });
 
   it("name a choice by the first sentence of its description, so that no menu is wider than the page", () => {
     const options = [...rulesTab(files).matchAll(/<option[^>]*>([^<]*)</g)].map(([, text]) => text);

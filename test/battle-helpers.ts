@@ -9,7 +9,7 @@ import { mergeFiles } from "../src/games/battle/files.js";
 import type { BattleRules, Scenario } from "../src/games/battle/format.js";
 import { runScenario } from "../src/games/battle/scenario.js";
 import type { BState } from "../src/games/battle/state.js";
-import { namesIn, type Zone } from "../src/games/battle/values.js";
+import { namesIn } from "../src/games/battle/zones.js";
 import { readFolder } from "../src/node/rulesets.js";
 
 const EMBER = "rulesets/battle/ember-arena";
@@ -67,7 +67,7 @@ export function playTexts(game: AnyGame, texts: (string | RegExp)[], seed = 1, f
 
 /** The names of the cards in a player's zone, in order. */
 export function cardsIn(game: BattleGame, s: BState, player: 0 | 1, zone: string): string[] {
-  return namesIn(game.battle, s, player, zone as Zone);
+  return namesIn(game.battle, s, player, zone);
 }
 
 export function expectScenarios(rules: BattleRules, list: Scenario[]): void {

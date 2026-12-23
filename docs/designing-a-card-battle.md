@@ -106,6 +106,7 @@ The rest of `rules.json`, for later:
 | `responses` | whether players can answer each other's cards and attacks |
 | `combat` | how attacks work. `tapToAttack`: an attacker is *tapped* (used) until it is made ready again. `defence`: the `defence` of the cards you throw in the way is added up. `damage`: the attacker's `power` minus that defence is dealt |
 | `keywords` | your own words for abilities (step 5) |
+| `zones` | more places for cards, beside deck, hand, table and discard pile: `"zones": { "exile": { "label": "Exile", "seenBy": "everyone" } }`. The example has none |
 | `gameRules` | rules that always apply. Here: a fighter is destroyed as soon as its damage reaches its health |
 | `loses` | when a player has lost. `emptyDraw`: they should draw, but their deck is empty |
 | `maxTurns` | after this many turns, both players' counted, the game is a draw |
@@ -199,13 +200,24 @@ A trick happens once and is gone, so it has `do` instead of `abilities` (those w
 
 > Rain of Sparks. Trick, cost 3, defence 2. Deal 1 damage to the opponent's fighters, then draw a card.
 
+A cost can be more than energy. Here the player also gives up one of their fighters, and chooses which as the card is played. Without a fighter, it can't be played:
+
+```json
+"Kindling Bargain": {
+  "type": "trick", "cost": { "energy": 1, "sacrifice": { "choose": { "type": "fighter" } } }, "defence": 1,
+  "do": [{ "draw": 3 }, { "discard": 1 }]
+},
+```
+
+> Kindling Bargain. Trick, cost 1 and sacrifice a fighter, defence 1. Draw 3 cards, then discard a card.
+
 ### The words you will need first
 
 | You want to say | Words |
 |---|---|
-| when something happens | `"when":` and `"enters"`, `"dies"`, `"attacks"`, `"hits"` (its attack does damage) or `"emptyDraw"` |
-| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `create` (a new card), `give … to` |
-| pay something to do something | `"pay":` a cost, `"do":` |
+| when something happens | `"when":` and `"enters"`, `"dies"`, `"leaves"` (the table, wherever it goes), `"attacks"`, `"hits"` (its attack does damage) or `"emptyDraw"` |
+| what then happens | `draw`, `gainLife`, `damage … to`, `destroy`, `ready`, `tap`, `create` (a new card), `give … to`, `discard`, `move … to` (another zone), `look` (at the top of your deck) |
+| pay something to do something | `"pay":` a cost, `"do":`. A cost is energy, `"tap": "this"`, `"discard": 1`, `"sacrifice": "this"` or a card that you choose |
 | as long as something is true | `"while":` a condition, `"give":` a change |
 | as long as the card is in play | `"always": true, "give":` a change, `"to":` which cards |
 | only until the turn ends | `"until": "endOfTurn"`, beside a `give` that stands in a `do` |
@@ -217,25 +229,30 @@ A **condition** is `{ "you": … }` with your life or energy, as in Last Coal; `
 
 `create` takes the name of a card that you have written, as in Coal Hatchling: `{ "create": "Ember" }`. Such a card normally has `"token": true` and no cost.
 
-**Who or what** is meant stands after `to`, `destroy` and `ready`:
+**Who or what** is meant stands after `to`, `destroy`, `move`, `ready` and `tap`:
 
 - `"this"` is the card itself, `"you"` its player, `"opponent"` the other player, and `"it"` what the effect before dealt with.
 - `{ "target": … }` is one that the player chooses. `{ "target": "any" }` offers both players and every fighter.
 - `{ "each": … }` is all of them.
+- `{ "choose": … }` is one that the player chooses only as it happens; if there is none, the rest of the card still happens. `"count": 2` or `"count": { "upTo": 2 }` beside it asks for more.
+- `{ "top": 2, "of": "deck" }` is that many cards on top of your deck.
 
-**Which cards** is a *filter*: a `{ }` that lists what must be true of a card in play. `{ }` alone means every card.
+**Which cards** is a *filter*: a `{ }` that lists what must be true of a card. `{ }` alone means every card in play.
 
 | In a filter | Means |
 |---|---|
 | `"of": "you"` or `"of": "opponent"` | whose card; if left out, anybody's |
-| `"type": "fighter"` | its type |
+| `"type": "fighter"` | its type; a list, as in `["fighter", "trick"]`, means any of them |
+| `"name": "Ember"`, `"keyword": "swift"`, `"tag": "Canine"` | its name, a keyword that it has now, or a tag: any word that you give to cards with `"tag": ["Canine"]`. Lists work here, too |
+| `"zone": "discard"` | where it is, if not in play |
 | `"other": true` | not this card itself |
 | `"ready": true`, `"attacking": true` | how it is now; `false` for the opposite |
-| `"power": 3`, `"health": { "atMost": 2 }`, `"damage": { "atLeast": 1 }` | its numbers: exactly 3, 2 or less, 1 or more |
+| `"power": 3`, `"health": { "atMost": 2 }`, `"damage": { "atLeast": 1 }` | its numbers: exactly 3, 2 or less, 1 or more. `"cost"` is what it costs in all |
+| `"not": { … }`, `"anyOf": [{ … }, { … }]` | not a card like this; like at least one of these |
 
-**How much** is a whole number. In a filter it can also be the name of another number of the same card: `"damage": { "atLeast": "health" }` means that its damage has reached its health.
+**How much** is a whole number. In a filter it can also be the name of another number of the same card: `"damage": { "atLeast": "health" }` means that its damage has reached its health. And it can be a number of cards: `{ "gainLife": { "count": { "of": "you", "type": "fighter" } } }` is 1 life for each fighter you have.
 
-Two things to know about changes. A card's number never goes below 0. And changes that depend on a card's numbers ("fighters with power 5 or more get…") come after all other changes and don't see each other, so two of them can't set each other off.
+Two things to know about changes. A card's number never goes below 0. And changes that depend on a card's numbers or keywords ("fighters with power 5 or more get…") come after all other changes and don't see each other's numbers, so two of them can't set each other off.
 
 Every word is explained, with an example, in [battle-blocks.md](battle-blocks.md). The examples there belong to another small game, so write your own types and `energy` in place of its `figure`, `order` and `coin`.
 
@@ -293,7 +310,7 @@ A scenario is a small test: a position, some moves, and what must be true afterw
 },
 ```
 
-- `start` says what each player has: `life`, `energy`, and the cards in `hand`, on the `table` and in `discard`. You can leave any of them out. Life is then as in `rules.json`, energy is 0 (so give yourself what the card costs), and there are no cards there. The deck is the whole deck. You are the first player, P1; the opponent is P2.
+- `start` says what each player has: `life`, `energy`, and the cards in `hand`, on the `table`, in `discard` and in zones of your own. You can leave any of them out. Life is then as in `rules.json`, energy is 0 (so give yourself what the card costs), and there are no cards there. The deck is the whole deck. You are the first player, P1; the opponent is P2.
 - `moves` are written as the app writes them when you play. Not sure how? Write anything: the check then lists the moves that were possible.
 - `expect` lists only what you care about. A number instead of a list counts the cards: `"hand": 2`. Beside `you` and `opponent` it can check the numbers of single cards: `"cards": { "Last Coal": { "power": 4 } }`. For the opponent's card, write `"P2 Last Coal"`.
 

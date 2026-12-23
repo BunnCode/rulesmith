@@ -28,6 +28,7 @@ export const EXAMPLE_RULES: object = {
     figure: { play: "main", goesTo: "table", stats: ["power", "health"] },
     order: { play: "anytime", goesTo: "discard", stats: ["defence"] },
   },
+  zones: { exile: { label: "Exile", seenBy: "everyone" } },
   setup: { openingHand: 5, mulligan: "redraw once", secondPlayerExtraCards: 1 },
   turn: [
     { phase: "start", do: [{ ready: { each: { of: "you" } } }, { draw: 1 }] },

@@ -5,14 +5,14 @@ import { settle, type BattleGame } from "./engine.js";
 import type { Scenario } from "./format.js";
 import { refText } from "./moves.js";
 import { change, EVERYONE, emptyState, newCard, putInHand, putOnTable, type BState, type Player } from "./state.js";
-import { inPlay, namesIn, num, type Zone } from "./values.js";
+import { num } from "./values.js";
+import { inPlay, listed, namesIn } from "./zones.js";
 
 /** Small tests of a game's rules: a position, some moves, and how it must stand afterwards. */
 
 const SEATS = [["you", 0], ["opponent", 1]] as const;
-const ZONES: string[] = ["deck", "hand", "table", "discard"] satisfies Zone[];
 
-/** The state that a scenario starts from. Left out: life as in the rules, no resources, nothing in hand, on the table or discarded, and the seat's whole deck. */
+/** The state that a scenario starts from. Left out: life as in the rules, no resources, nothing in any other zone, and the seat's whole deck. */
 export function startPosition(game: BattleGame, start: any = {}): BState {
   const b = game.battle, s = emptyState(b);
   const defOf = (name: string): number => {
@@ -37,8 +37,10 @@ export function startPosition(game: BattleGame, start: any = {}): BState {
         for (const name of value) side.deck[defOf(name)]++;
       } else if (key === "hand") {
         for (const name of value) putInHand(s, p, newCard(s, p, defOf(name), 1 << p));
-      } else if (key === "discard") {
-        side.discard = value.map((name: string) => newCard(s, p, defOf(name), EVERYONE));
+      } else if (key === "discard" || Object.hasOwn(side.piles, key)) {
+        const refs = value.map((name: string) => newCard(s, p, defOf(name), EVERYONE));
+        if (key === "discard") side.discard = refs;
+        else side.piles = { ...side.piles, [key]: refs };
       } else if (key === "table") {
         for (const item of value) {
           const { card, ready = true, damage = 0, new: fresh = false } = typeof item === "string" ? { card: item } : item;
@@ -108,8 +110,8 @@ function differences(game: BattleGame, s: BState, expected: any): string[] {
     const { life, resources } = s.sides[p];
     for (const [key, want] of Object.entries<any>(expected[seat] ?? {})) {
       if (key === "note") continue;
-      if (ZONES.includes(key)) {
-        const names = namesIn(b, s, p, key as Zone);
+      if (listed(b.zones).includes(key)) {
+        const names = namesIn(b, s, p, key);
         if (Array.isArray(want)) compare(`${seat} ${key}`, list(want), list(names));
         else compare(`${seat} ${key}`, want, names.length);
       } else compare(`${seat} ${key}`, want, key === "life" ? life : resources[key]);

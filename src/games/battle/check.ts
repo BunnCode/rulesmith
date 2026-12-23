@@ -59,7 +59,7 @@ function perFile(m: Mistake, origin?: Origin): Mistake[] {
 
 /** Sections whose words are unknown while this file can't be read. */
 const definedIn = (file: string): string[] =>
-  file.startsWith("cards/") ? ["cards"] : file.startsWith("decks/") ? ["decks"] : file === "rules.json" ? ["types", "resources", "keywords", "verbs"] : [];
+  file.startsWith("cards/") ? ["cards"] : file.startsWith("decks/") ? ["decks"] : file === "rules.json" ? ["types", "zones", "resources", "keywords", "verbs"] : [];
 
 const lostSections = (origin?: Origin) => new Set([...(origin?.unread ?? []).flatMap(definedIn), ...(origin?.lost ?? [])]);
 

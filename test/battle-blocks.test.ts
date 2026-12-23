@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AnyGame } from "../src/core/game.js";
 import { BLOCKS } from "../src/games/battle/blocks/block.js";
 import { EXAMPLE_RULES, exampleGame } from "../src/games/battle/blocks/example.js";
+import { article } from "../src/games/battle/blocks/words.js";
 import { checkBattle } from "../src/games/battle/check.js";
 import { blocksPage, readCard } from "../src/games/battle/english.js";
 import type { FileText } from "../src/games/battle/files.js";
@@ -35,7 +36,8 @@ it("keeps the help page current (npm run blocks)", () => expect(readFileSync("do
 it("explains every block, every field beside it and every example on the help page", () => {
   const page = blocksPage();
   for (const b of BLOCKS) {
-    expect(page).toContain(`### ${b.own ? b.word : `\`${b.word}\``}${b.word === "you" ? `, as a ${b.group}` : ""}\n\n${b.text}`);
+    const several = BLOCKS.filter(({ word }) => word === b.word).length > 1;
+    expect(page).toContain(`### ${b.own ? b.word : `\`${b.word}\``}${several ? `, as ${article(b.group)}` : ""}\n\n${b.text}`);
     for (const [name, field] of Object.entries(b.fields?.(words) ?? {})) expect(field.description, `${b.word}, ${name}`).toBeTruthy();
     for (const e of b.examples) expect(page).toContain(`> ${readCard(exampleGame(e).rules, "Example")}\n`);
   }

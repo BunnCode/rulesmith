@@ -1,6 +1,7 @@
 import { blockOf, type Block, type Compiler } from "./blocks/block.js";
 import { canStillHappen } from "./blocks/events.js";
 import type { BattleRules, CardRules } from "./format.js";
+import { BUILT_IN, IN_PLAY, seenByAll } from "./zones.js";
 
 /**
  * A ruleset as plain tables, made once per game: nothing reads the rules' JSON in play. Notes are
@@ -13,6 +14,8 @@ export interface Battle {
   index: Map<string, number>;
   /** For each player, how many of each card their deck holds. */
   decks: [number[], number[]];
+  /** The zones that the game adds. */
+  zones: string[];
   life: number;
   /** Every resource at 0. */
   noResources: Record<string, number>;
@@ -24,7 +27,10 @@ export interface Battle {
   /** Whether players can answer each other. */
   responses: boolean;
   scripts: Script[];
-  effects: Compiled[];
+  effects: EffectDef[];
+  /** What has to be settled before effects happen and costs are paid. */
+  asks: AskDef[];
+  costs: Cost[];
   changes: ChangeDef[];
   /** What the game's keywords do, in the order of the rules. */
   keywords: Abilities[];
@@ -50,6 +56,7 @@ export interface Script {
 export interface CardDef {
   name: string;
   type: string;
+  tags: string[];
   numbers: Map<string, number>;
   token: boolean;
   /** Whether a rule of the game looks at the damage on such cards. */
@@ -57,6 +64,8 @@ export interface CardDef {
   /** The damage at which that rule acts: a number, or the name of one of the card's own; undefined if there is none. */
   damageLimit?: number | string;
   cost: Cost;
+  /** All resources of the cost together, as printed. */
+  total: number;
   /** It can also be played as an answer. */
   anytime: boolean;
   goesTo: "table" | "discard";
@@ -78,7 +87,16 @@ export interface Abilities {
   waits: boolean;
 }
 
-export interface Cost { resources: { kind: string; n: number }[]; tap: boolean }
+export interface Cost {
+  /** Its place in `Battle.costs`. */
+  place: number;
+  resources: { kind: string; n: number }[];
+  tap: boolean;
+  /** Whether the card itself is sacrificed. */
+  sacrifice: boolean;
+  /** The cards that the player chooses for it: places in `Battle.asks`. */
+  asks: number[];
+}
 /** An ability that is paid for. */
 export interface UseDef { cost: Cost; script: number }
 export interface TriggerDef { events: string[]; firstEachTurn: boolean; script: number }
@@ -94,8 +112,8 @@ export interface OngoingDef {
   self: boolean;
   each: Filter[];
   change: ChangeDef;
-  /** `when` or `each` asks for a number that changes can change. */
-  asksNumbers: boolean;
+  /** `when` or `each` asks for a number or a keyword that changes can change. */
+  asksChanges: boolean;
 }
 
 export interface CombatDef {
@@ -123,65 +141,129 @@ export interface PhaseDef {
 /** An effect, a condition or a pick: its block, and the node it is written with as the block's `compile` translates it. */
 export interface Compiled { block: Block; node: any }
 
-/** `slot`: the player chooses it beforehand, and this is its place in `Script.targets` and `Frame.targets`. */
-export interface PickDef extends Compiled { slot?: number }
+/**
+ * `slot`: the player chooses it beforehand, and this is its place in `Script.targets` and `Frame.targets`.
+ * `got`: it is settled just before its effect, and this is its place in that effect's `asks` and in `Frame.got`.
+ */
+export interface PickDef extends Compiled { slot?: number; got?: number }
+
+/** `asks`: what has to be settled first (places in `Battle.asks`). `written`: as the rules have it, to be read out. */
+export interface EffectDef extends Compiled { asks: number[]; written: any }
+
+/** A number, or how many cards there are like this. */
+export type Amount = number | { count: Filter };
+
+/** How many cards: this many, any number up to it, so many that it is left, or all of them. */
+export interface Count { how: "exactly" | "upTo" | "downTo" | "all"; n: Amount }
+
+/** Cards that are settled just before something happens to them. */
+export interface AskDef {
+  /** What the player does with the cards that they choose, as moves call it; or that chance finds them on top of the deck. */
+  how: "choose" | "discard" | "sacrifice" | "find";
+  pick: PickDef;
+  count: Count;
+  /** Everybody sees the cards that chance finds. */
+  open: boolean;
+}
 
 /** A number compared with an amount, or with another number of the same card. */
-export interface Test { what: string; how: "atLeast" | "atMost" | "exactly"; than: number | string }
+export interface Test { what: string; how: "atLeast" | "atMost" | "exactly"; than: Amount | string }
 
 export interface Filter {
   of?: "you" | "opponent";
-  type?: string;
+  /** Any of these, as with `tags`, `names` (places in `Battle.cards`) and `keywords` (places in `Battle.keywords`). */
+  types?: string[];
+  tags?: string[];
+  names?: number[];
+  keywords?: number[];
+  /** Where it looks. Left out: in play, or anywhere if this only narrows another filter. */
+  zones?: string[];
   other?: boolean;
   ready?: boolean;
   attacking?: boolean;
   here?: "since your turn began";
+  not?: Filter;
+  anyOf?: Filter[];
   tests: Test[];
 }
 
 export function compileBattle(rules: BattleRules): Battle {
   const r = withoutNotes(rules) as BattleRules;
   const names = Object.keys(r.cards), index = new Map(names.map((name, i) => [name, i]));
-  const scripts: Script[] = [], effects: Compiled[] = [], changes: ChangeDef[] = [];
+  const scripts: Script[] = [], effects: EffectDef[] = [], changes: ChangeDef[] = [], asks: AskDef[] = [], costs: Cost[] = [];
   const keywordNames = Object.keys(r.keywords ?? {}), numbers = new Set(Object.values(r.types).flatMap(({ stats }) => stats ?? []));
 
   const placesOf = (words: string[] = []): number[] => words.map((k) => keywordNames.indexOf(k));
   const changeOf = ({ keywords, ...added }: any): ChangeDef => ({ numbers: Object.entries(added), keywords: placesOf(keywords) });
-  /** It collects the targets that the player will choose, and all comparisons of numbers. */
-  const compilerFor = (targets: PickDef[] = [], tests: Test[] = []): Compiler => {
+  const zones = Object.keys(r.zones ?? {}).filter((zone) => !Object.hasOwn(BUILT_IN, zone));
+  const zonesOf = (zone: string): string[] => (zone === "in play" ? IN_PLAY : zone === "any" ? seenByAll(zones) : [zone]);
+
+  /** `seen.changes` becomes true if a filter asks for something that changes can change. */
+  const compilerFor = (targets: PickDef[] = [], own: number[] = [], seen = { changes: false }): Compiler => {
+    const amount = (a: any): Amount => (typeof a === "number" ? a : { count: filter(a.count) });
+    const tests = (written: Record<string, any>): Test[] => Object.entries(written).flatMap(([what, value]) => {
+      const bounds = typeof value === "object" && !("count" in value) ? value : { exactly: value };
+      return Object.entries<any>(bounds).map(([how, than]): Test => {
+        if (numbers.has(what) || typeof than === "string") seen.changes = true;
+        return { what, how: how as Test["how"], than: typeof than === "string" ? than : amount(than) };
+      });
+    });
+    const filter = ({ of, type, tag, name, keyword, zone, other, ready, attacking, here, not, anyOf, ...compared }: any): Filter => {
+      const unknown = Object.keys(compared).find((what) => !numbers.has(what) && what !== "damage" && what !== "cost");
+      if (unknown !== undefined) throw new Error(`battle: nothing here knows the filter field "${unknown}"`);
+      if (keyword !== undefined) seen.changes = true;
+      const all = (v: any): any[] | undefined => (v === undefined ? undefined : [v].flat());
+      return {
+        of, types: all(type), tags: all(tag), names: all(name)?.map((n) => index.get(n)!), keywords: keyword && placesOf(all(keyword)),
+        zones: all(zone)?.flatMap(zonesOf), other, ready, attacking, here,
+        not: not && filter(not), anyOf: anyOf?.map(filter), tests: tests(compared),
+      };
+    };
     const c: Compiler = {
-      pick: (p) => [p].flat().map((node) => {
-        const pick: PickDef = compiled("pick", node, c);
-        if (pick.block.chosen) pick.slot = targets.push(pick) - 1;
+      amount, filter, tests,
+      pick: (p, { how = "choose", count = 1, open = false } = {}) => [p].flat().map((node) => {
+        const pick: PickDef = compiled("pick", node, c), { settled, chosen } = pick.block;
+        if (chosen) pick.slot = targets.push(pick) - 1;
+        if (settled) {
+          const ask: AskDef = { how: settled === "find" ? "find" : how, pick, count: countOf(settled === "find" ? node[pick.block.word] : count, amount), open };
+          pick.got = own.push(asks.push(ask) - 1) - 1;
+        }
         return pick;
       }),
-      filter: (f) => {
-        const filter = compileFilter(f);
-        tests.push(...filter.tests);
-        return filter;
-      },
-      tests: (n) => {
-        const list = compileTests(n);
-        tests.push(...list);
-        return list;
-      },
       card: (name) => index.get(name)!,
       change: (node) => changes.push(changeOf(node)) - 1,
+      isOpen: (zone) => !BUILT_IN[zone]?.hidden,
     };
     return c;
   };
+  const filterOf = (f: any): Filter => compilerFor().filter(f);
   const script = (list: any[]): number => {
-    const targets: PickDef[] = [], c = compilerFor(targets);
-    return scripts.push({ effects: list.map((node) => effects.push(compiled("effect", node, c)) - 1), targets, written: list }) - 1;
+    const targets: PickDef[] = [];
+    const places = list.map((node) => {
+      const own: number[] = [], effect = compiled("effect", node, compilerFor(targets, own));
+      return effects.push({ ...effect, asks: own, written: node }) - 1;
+    });
+    return scripts.push({ effects: places, targets, written: list }) - 1;
+  };
+  const costOf = ({ tap, discard, sacrifice, ...resources }: Record<string, any>): Cost => {
+    const own: number[] = [], c = compilerFor([], own);
+    if (discard !== undefined) c.pick(HAND, { how: "discard", count: discard });
+    if (sacrifice !== undefined && sacrifice !== "this") c.pick({ choose: { ...sacrifice.choose, of: "you" } }, { how: "sacrifice" });
+    const cost: Cost = {
+      place: costs.length, resources: Object.entries(resources).map(([kind, n]) => ({ kind, n })),
+      tap: tap !== undefined, sacrifice: sacrifice === "this", asks: own,
+    };
+    costs.push(cost);
+    return cost;
   };
   const trigger = (a: any): TriggerDef => ({ events: [a.when].flat(), firstEachTurn: a.limit === "firstEachTurn", script: script(a.do) });
-  const standing = (a: any): StandingDef => ({ each: compileFilter(a.asSoonAs.each), script: script(a.do) });
+  const standing = (a: any): StandingDef => ({ each: filterOf(a.asSoonAs.each), script: script(a.do) });
   const ongoing = (a: any): OngoingDef => {
-    const tests: Test[] = [], c = compilerFor([], tests);
+    const seen = { changes: false }, c = compilerFor([], [], seen);
     const when = a.while && compiled("condition", a.while, c), to = c.pick(a.to ?? "this");
     return {
       when, self: to.some(({ block }) => block.word === "this"), each: to.flatMap(({ node }) => node.each ?? []), change: changeOf(a.give),
-      asksNumbers: tests.some(({ what, than }) => numbers.has(what) || typeof than === "string"),
+      asksChanges: seen.changes,
     };
   };
   const abilitiesOf = (list: any[]): Abilities => {
@@ -189,7 +271,7 @@ export function compileBattle(rules: BattleRules): Battle {
     for (const a of list) {
       const { word } = blockOf("ability", a);
       if (word === "when") out.triggers.push(trigger(a));
-      else if (word === "pay") out.uses.push({ cost: compileCost(a.pay), script: script(a.do) });
+      else if (word === "pay") out.uses.push({ cost: costOf(a.pay), script: script(a.do) });
       else if (word === "asSoonAs") out.asSoonAs.push(standing(a));
       else out.ongoing.push(ongoing(a));                                             // "while", "always"
     }
@@ -203,13 +285,14 @@ export function compileBattle(rules: BattleRules): Battle {
 
   const cardOf = (name: string, card: CardRules): CardDef => {
     const type = r.types[card.type], known = placesOf(card.keywords);
-    const limits = damaged.filter((each) => each.type === undefined || each.type === card.type).map(({ damage }) => damage.atLeast ?? damage.exactly ?? damage);
+    const limits = damaged.filter((each) => each.type === undefined || [each.type].flat().includes(card.type)).map(({ damage }) => damage.atLeast ?? damage.exactly ?? damage);
+    const cost = costOf(card.cost ?? {});
     return {
-      name, type: card.type,
+      name, type: card.type, tags: card.tag ?? [],
       numbers: new Map((type.stats ?? []).filter((n) => card[n] !== undefined).map((n) => [n, card[n]])),
       token: !!card.token, takesDamage: limits.length > 0,
       damageLimit: limits.find((n) => typeof n === "number" || (typeof n === "string" && card[n] !== undefined)),
-      cost: compileCost(card.cost ?? {}), anytime: type.play === "anytime", goesTo: type.goesTo, script: script(card.do ?? []),
+      cost, total: cost.resources.reduce((sum, { n }) => sum + n, 0), anytime: type.play === "anytime", goesTo: type.goesTo, script: script(card.do ?? []),
       keywords: known, abilities: [...known.map((k) => keywords[k]), ...(card.abilities?.length ? [abilitiesOf(card.abilities)] : [])],
     };
   };
@@ -220,7 +303,7 @@ export function compileBattle(rules: BattleRules): Battle {
   };
   const { openingHand, secondPlayerExtraCards = 0, mulligan } = r.setup, { combat } = r;
   return {
-    cards: names.map((name) => cardOf(name, r.cards[name])), index, scripts, effects, changes, keywords, triggers, asSoonAs,
+    cards: names.map((name) => cardOf(name, r.cards[name])), index, zones, scripts, effects, asks, costs, changes, keywords, triggers, asSoonAs,
     decks: [deckOf(r.seats[0]), deckOf(r.seats[1])],
     life: r.players.life,
     noResources: Object.fromEntries(r.resources.kinds.map((kind) => [kind, 0])),
@@ -236,8 +319,8 @@ export function compileBattle(rules: BattleRules): Battle {
     }),
     responses: r.responses,
     combat: {
-      who: compileFilter(combat.who), tap: !!combat.tapToAttack,
-      opponent: combat.canAttack.includes("opponent"), cards: combat.canAttack.filter((c) => c !== "opponent").map(compileFilter),
+      who: filterOf(combat.who), tap: !!combat.tapToAttack,
+      opponent: combat.canAttack.includes("opponent"), cards: combat.canAttack.filter((c) => c !== "opponent").map(filterOf),
       power: combat.damage.power, defence: combat.defence.stat,
     },
     loses: r.loses.map((node) => ({ reason: reasonOf(node), when: compiled("condition", node, compilerFor()) })),
@@ -259,16 +342,11 @@ function compiled(group: "effect" | "condition" | "pick", node: any, c: Compiler
 /** Why the game ends when this makes a player lose: the number or event that it names. */
 const reasonOf = (node: any): string => node.happened ?? (node.you ? Object.keys(node.you)[0] ?? "you" : "count");
 
-function compileCost({ tap, ...resources }: Record<string, any>): Cost {
-  return { resources: Object.entries(resources).map(([kind, n]) => ({ kind, n })), tap: tap !== undefined };
-}
+/** What is discarded: cards from the player's own hand. */
+export const HAND = { choose: { of: "you", zone: "hand" } };
 
-function compileFilter({ of, type, other, ready, attacking, here, ...numbers }: any): Filter {
-  return { of, type, other, ready, attacking, here, tests: compileTests(numbers) };
-}
-
-function compileTests(numbers: Record<string, any>): Test[] {
-  return Object.entries(numbers).flatMap(([what, value]) => (typeof value === "object"
-    ? Object.entries(value).map(([how, than]) => ({ what, how, than }) as Test)
-    : [{ what, how: "exactly" as const, than: value }]));
+function countOf(written: any, amount: (a: any) => Amount): Count {
+  if (written === "all") return { how: "all", n: 0 };
+  for (const how of ["upTo", "downTo"] as const) if (typeof written === "object" && how in written) return { how, n: written[how] };
+  return { how: "exactly", n: amount(written) };
 }

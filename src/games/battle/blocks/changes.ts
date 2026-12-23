@@ -2,12 +2,15 @@ import { z } from "zod";
 import type { Block, Teller } from "./block.js";
 import { joined, numeral } from "./words.js";
 
+/** Whether a sentence speaks of several cards. `count`: how many the player chooses. */
+export const isMany = (pick: any, count: any = 1): boolean => (Array.isArray(pick)
+  ? pick.length > 1 || isMany(pick[0], count)
+  : typeof pick === "object" && (Object.hasOwn(pick, "each") || (Object.hasOwn(pick, "choose") && count !== 1)));
+
 /** Who is changed, and how: "your other fighters get +1 power". Left out, `to` is this card. */
-export function gets(node: { give: object; to?: any }, t: Teller): string {
+export function gets(node: { give: object; to?: any; count?: any }, t: Teller): string {
   const to = node.to ?? "this";
-  const several = (pick: any): boolean => (Array.isArray(pick) ? pick.length > 1 || several(pick[0]) : Object.hasOwn(pick, "each"));
-  const many = several(to);
-  return `${t.pick(to)} ${many ? "get" : "gets"} ${t.changes(node.give) || "nothing"}`;
+  return `${t.pick(to, node.count)} ${isMany(to, node.count) ? "get" : "gets"} ${t.changes(node.give) || "nothing"}`;
 }
 
 export const changes: Block[] = [

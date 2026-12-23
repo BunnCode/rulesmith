@@ -53,6 +53,12 @@ describe("an ability that can never happen", () => {
     ['cards › Mine › effect 1: "swift" does nothing here: a relic can\'t attack ("who" in "combat" says which cards can), so "attacks" never happens', mine(relic({ do: [{ give: { keywords: ["swift"] }, to: "this" }] }))],
     ['cards › Mine › ability 1: a trick has no "power", so this changes nothing', mine(trick(ability({ always: true, give: { power: 1 } })))],
     [`cards › Mine › ability 1: a relic can't attack ${WHO}, so "happened": "attacks" is never true; "who" says whose cards are meant`, mine(relic(ability({ while: { happened: "attacks" }, give: { power: 1 }, to: { each: { type: "fighter" } } })))],
+    [`cards › Mine › ability 1: ${NEVER}, so "leaves" never happens; put its effects in "do"`, mine(trick(ability({ when: "leaves", do: [{ draw: 1 }] })))],
+    ['cards › Mine › ability 1: nothing in this game makes this card leave play, so "leaves" never happens', mine(relic(ability({ when: "leaves", do: [{ draw: 1 }] })))],
+    ['cards › Mine › ability 1: nothing in this game destroys this card, so "dies" never happens', mine(relic(ability({ when: ["dies", "leaves"], do: [{ draw: 1 }] })), { cards: { "Fire Dart": { do: [{ move: { target: {} }, to: "hand" }] } } })],
+    [`cards › Mine › ability 1: this card can't attack ${WHO}, so "attacks" never happens`, mine(fighter({ tag: ["Calm"], ...ability({ when: "attacks", do: [{ draw: 1 }] }) }), { combat: { who: { not: { tag: "Calm" } } } })],
+    [`cards › Mine › ability 1: this card can't attack ${WHO}, so "hits" never happens`, mine(fighter(ability({ when: "hits", do: [{ draw: 1 }] })), { combat: { who: { anyOf: [{ name: "Cinder Pup" }, { type: "trick" }] } } })],
+    ['cards › Mine › ability 1: a card that has left is no longer in play, so "happened": "leaves" is never true; "who" says whose cards are meant', mine(fighter(ability({ while: { happened: "leaves" }, give: { power: 1 } })))],
     ['cards › Mine › ability 1: a card that has died is no longer in play, so "happened": "dies" is never true; "who" says whose cards are meant', mine(fighter(ability({ while: { happened: "dies" }, give: { power: 1 } })))],
   ])("%s", (message, patch) => {
     const own = warnings(patch).filter((w) => w.startsWith("cards › Mine"));
@@ -105,6 +111,17 @@ describe("an ability that can never happen", () => {
     });
   });
 
+  it("is no concern if a cost or another effect can take the card out of play", () => {
+    const both = ability({ when: ["dies", "leaves"], do: [{ gainLife: 1 }] }), Altar = trick({ cost: { sacrifice: { choose: { type: "relic" } } }, do: [{ draw: 1 }] });
+    const altar = mine(relic(both), { cards: { Altar } });
+    expect(warnings(altar)).toEqual([]);
+    plays(altar, { start: { you: { hand: ["Altar"], table: ["Mine"] } }, moves: ["play Altar", "sacrifice Mine"], expect: { you: { life: 21 } } });      // once: it is one thing that happens
+    expect(warnings(mine(relic({ abilities: [...both.abilities, { pay: { sacrifice: "this" }, do: [{ draw: 1 }] }] })))).toEqual([]);
+    expect(warnings(mine(relic(ability({ when: "leaves", do: [{ gainLife: 1 }] })), { cards: { "Fire Dart": { do: [{ move: { target: {} }, to: "hand" }] } } }))).toEqual([]);
+    const paying = (type: string) => warnings(mine(relic(ability({ when: "dies", do: [{ gainLife: 1 }] })), { cards: { Altar: { ...Altar, cost: { sacrifice: { choose: { type } } } } } }));
+    expect([paying("relic").length, paying("fighter").length]).toEqual([0, 1]);
+  });
+
   it("is no concern if a keyword or a change works on some of the cards it reaches", () => {
     const entering = { keywords: { parting: { when: ["enters", "hits"], do: [{ draw: 1 }] } } };
     expect(warnings(mine(relic({ keywords: ["parting"] }), entering))).toEqual([]);             // it does enter
@@ -133,6 +150,13 @@ describe('"it" and "this"', () => {
     [`cards › Mine › ability 1 › effect 1: this card has left play by then, so nothing happens to "this"${choose}`, mine(fighter(ability({ when: "dies", do: [{ give: { power: 1 }, to: "this" }] })))],
     [`cards › Mine › ability 1 › effect 2: "this" has been destroyed by then, so nothing more happens to it`, mine(fighter(ability({ pay: { energy: 1 }, do: [{ destroy: "this" }, { ready: "this" }] })))],
     ['cards › Mine › effect 1: "opponent" is a player, and this effect needs a card', mine(trick({ do: [{ destroy: "opponent" }] }))],
+    ['cards › Mine › effect 2: the effect before moved "it", so only "move" can deal with it', mine(trick({ do: [{ move: { target: {} }, to: "hand" }, { damage: 1, to: "it" }] }))],
+    ['cards › Mine › effect 2: the effect before discarded "it", so only "move" can deal with it', mine(trick({ do: [{ discard: 1 }, { ready: "it" }] }))],
+    [`cards › Mine › effect 1: cards of a deck aren't in play, and only "move" can deal with those`, mine(trick({ do: [{ destroy: { top: 1, of: "deck" } }] }))],
+    [`cards › Mine › effect 1: "zone" looks where cards aren't in play, and only "move" can deal with those`, mine(trick({ do: [{ give: { power: 1 }, to: { choose: { of: "you", zone: "hand" } } }] }))],
+    [`cards › Mine › effect 2: "it" is what the effect before dealt with, and "look" deals with no card in play${choose}`, mine(trick({ do: [{ look: 1, of: "deck", put: "any to the bottom" }, { move: "it", to: "hand" }] }))],
+    ['cards › Mine › ability 1 › effect 1: "this" has been sacrificed by then, so nothing more happens to it', mine(fighter(ability({ pay: { sacrifice: "this" }, do: [{ give: { power: 1 }, to: "this" }] })))],
+    ['cards › Mine › ability 1 › effect 2: "this" has left play by then, so nothing more happens to it', mine(fighter(ability({ when: "enters", do: [{ move: "this", to: "hand" }, { tap: "this" }] })))],
     [`keywords › swift › effect 1: ${IT}${choose}`, { keywords: { swift: { do: [{ ready: "it" }] } } }],
     [`turn › start › effect 1: ${IT}${each}`, { turn: [{ phase: "start", do: [{ ready: "it" }, { draw: 1 }] }, { phase: "main", act: true, combat: "any time" }] }],
     [`turn › start › effect 1: "this" is the card with the ability, and here is none${each}`, { turn: [{ phase: "start", do: [{ ready: "this" }, { draw: 1 }] }, { phase: "main", act: true, combat: "any time" }] }],
@@ -147,6 +171,10 @@ describe('"it" and "this"', () => {
     ["the same card twice", attack({ ready: "this" }, { give: { power: 1 }, to: "it" }, { damage: 1, to: "it" })],
     ["the card that was found", fighter(ability({ asSoonAs: { each: { damage: { atLeast: 1 } } }, do: [{ destroy: "it" }] }))],
     ["a fighter's own card as it enters", fighter({ do: [{ give: { power: 1 }, to: "this" }] })],
+    ["cards that aren't in play, if they are only moved", trick({ do: [{ destroy: { target: {} } }, { move: "it", to: "hand" }, { move: { each: { zone: "discard" } }, to: "hand" }, { discard: 1 }, { move: "it", to: "hand" }, { move: "this", to: "hand" }] })],
+    ["a card that comes back when it dies", fighter(ability({ when: "dies", do: [{ move: "this", to: "hand" }] }))],
+    ["a card that is sacrificed and comes back", fighter(ability({ pay: { sacrifice: "this" }, do: [{ move: "this", to: "hand" }] }))],
+    ["cards of several zones, if one is in play", trick({ do: [{ damage: 1, to: { each: { zone: ["table", "discard"] } } }, { damage: { count: { zone: "discard" } }, to: { each: { zone: "any" } } }] })],
     ["this card, if it may still be there", fighter(ability({ when: ["attacks", "dies"], do: [{ give: { power: 1 }, to: "this" }] }))],
   ])("say nothing about %s", (_, card) => expect(warnings(mine(card))).toEqual([]));
 

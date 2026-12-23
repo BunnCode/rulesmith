@@ -28,7 +28,8 @@ function owl(card: object, patch: Record<string, any> = {}): string {
 }
 const FIGHTER = { target: { type: "fighter" } };
 const does = (...effects: object[]) => owl({ abilities: [{ when: "dies", do: effects }] });
-const always = (to: object | string, give: object = { power: 1 }) => owl({ abilities: [{ always: true, give, to }] });
+const always = (to: object | string, give: object = { power: 1 }) =>
+  owl({ abilities: [{ always: true, give, to }] }, { cards: { "Cinder Pup": { tag: ["Canine", "Feline"] } } });
 
 describe("battle: cards as sentences", () => {
   const rules = withRules({});
@@ -113,7 +114,14 @@ describe("battle: cards as sentences", () => {
   // Each field a filter has must show in the sentence; a new field needs an example here.
   const fields: Record<string, [unknown, string]> = {
     of: ["you", "your cards"],
-    type: ["trick", "all tricks"],
+    type: [["trick", "fighter"], "all tricks or fighters"],
+    tag: [["Canine", "Feline"], "all Canine or Feline cards"],
+    name: ["Cinder Pup", "all cards named Cinder Pup"],
+    keyword: ["swift", "all cards with swift"],
+    zone: [["table", "combat"], "all cards on the table or defending"],
+    not: [{ type: "trick" }, "all cards that are not tricks"],
+    anyOf: [[{ tag: "Canine" }, { keyword: "swift" }, { ready: true }], "all cards that are Canine cards, have swift or are ready"],
+    cost: [{ atMost: 2 }, "all cards with 2 or less cost"],
     other: [true, "all other cards"],
     ready: [false, "all tapped cards"],
     attacking: [false, "all non-attacking cards"],
@@ -130,6 +138,42 @@ describe("battle: cards as sentences", () => {
   it.each(Object.entries(fields))("reads the filter field %s", (field, [value, words]) => {
     const subject = words[0].toUpperCase() + words.slice(1);
     expect(always({ each: { [field]: value } })).toBe(`${subject} get +1 power.`);
+  });
+  // A filter within a filter, and where cards are.
+  it.each<[object, string]>([
+    [{ not: { keyword: "swift" } }, "all cards without swift"],
+    [{ not: { of: "you", type: "fighter" } }, "all cards that are not fighters you have"],
+    [{ not: { anyOf: [{ tag: "Canine" }, { damage: 0 }] } }, "all cards that are not cards that are Canine cards or are cards with exactly 0 damage"],
+    [{ type: "fighter", tag: "Canine", name: ["Owl", "Ember"], keyword: ["swift"], cost: 1 }, "all Canine fighters named Owl or Ember with swift and exactly 1 cost"],
+    [{ cost: { atMost: { count: { of: "you", type: "trick", zone: "discard" } } } }, "all cards with cost of at most the number of tricks in your discard pile"],
+    [{ power: { count: { of: "opponent" } } }, "all cards with power of exactly the number of the opponent's cards"],
+  ])("reads the filter %j", (filter, words) => {
+    const subject = words[0].toUpperCase() + words.slice(1);
+    expect(always({ each: filter })).toBe(`${subject} get +1 power.`);
+  });
+  it.each<[object, string]>([
+    [{ move: { target: { of: "you", zone: "discard" } }, to: "hand" }, "return target card in your discard pile to your hand"],
+    [{ move: { target: { type: "trick", zone: "discard" } }, to: "embers" }, "put target trick in a discard pile into the embers"],
+    [{ move: { each: { zone: ["hall", "discard"], of: "you" } }, to: "hand" }, "return your cards in the hall or in your discard pile to your hand"],
+    [{ move: { target: { type: "trick", zone: "stack" } }, to: "discard" }, "put target trick being played into its owner's discard pile"],
+    [{ move: { choose: { of: "opponent", type: "fighter" } }, to: "hand", count: 2 }, "return 2 fighters the opponent has to their owners' hand"],
+    [{ move: "this", to: "discard" }, "put it into its owner's discard pile"],
+    [{ move: { top: 1, of: "deck" }, to: "hand" }, "put the top card of your deck into your hand"],
+    [{ move: { top: { count: { of: "you", type: "fighter" } }, of: "deck" }, to: "discard" }, "put the top card of your deck for each fighter you have into your discard pile"],
+    [{ tap: { choose: { ready: true } }, count: { upTo: 1 } }, "tap up to 1 ready card"],
+    [{ destroy: { choose: { of: "you" } }, count: { count: { of: "opponent" } } }, "destroy a card you have for each card the opponent has"],
+    [{ damage: { count: { zone: "any", name: "Owl" } }, to: "opponent" }, "deal 1 damage to the opponent for each card named Owl anywhere in sight"],
+    [{ discard: "all" }, "discard your hand"], [{ discard: 1 }, "discard a card"], [{ discard: { upTo: 2 } }, "discard up to 2 cards"], [{ discard: { downTo: 1 } }, "discard down to 1 card"],
+    [{ create: "Ember", count: { count: { zone: "embers", of: "you" } } }, "create an Ember for each card you have in the embers"],
+    [{ look: 1, of: "deck", put: "any to the bottom" }, "look at the top card of your deck; you may put it at the bottom"],
+    [{ give: { power: 1 }, to: { choose: { type: "fighter" } }, count: { upTo: 2 }, until: "endOfTurn" }, "up to 2 fighters get +1 power until end of turn"],
+  ])("reads the effect %j", (effect, words) => {
+    const zones = { embers: { label: "The embers", seenBy: "everyone" }, hall: { label: "The Hall", seenBy: "everyone" } };
+    expect(owl({ abilities: [{ when: "dies", do: [effect] }] }, { zones })).toBe(`When this dies, ${words}.`);
+  });
+  it("calls the built-in zones what the game calls them, and shows a card's tags", () => {
+    const effect = { move: { target: { of: "you", zone: "discard" } }, to: "hand" }, zones = { discard: { label: "Ash heap" }, hand: { label: "Grip" } };
+    expect(owl({ tag: ["Bird", "Wise"], do: [effect] }, { zones })).toBe("Owl. Fighter (Bird, Wise). Return target card in your ash heap to your grip.");
   });
   it("reads all of a filter's fields together", () => {
     expect(does({ destroy: { target: { of: "you", type: "fighter", other: true, ready: true, attacking: true, power: { atMost: 2 }, here: "since your turn began" } } }))

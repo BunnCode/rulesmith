@@ -1,7 +1,8 @@
 import type { Run } from "./blocks/block.js";
 import type { Battle } from "./compile.js";
-import { arrive, change, frame, hurt, leavePlay, playerRef, takeFromHand, type Attack, type BMove, type BState, type Player, type Ref } from "./state.js";
-import { distinct, isInPlay, matches, num } from "./values.js";
+import { arrive, change, frame, hurt, moveTo, playerRef, takeFromHand, type Attack, type BMove, type BState, type Player, type Ref } from "./state.js";
+import { distinct, matches, num } from "./values.js";
+import { isInPlay } from "./zones.js";
 
 /**
  * Attacks, one at a time: declare, defend, damage. After each of these the engine sets off what waits
@@ -64,11 +65,11 @@ function dealDamage(r: Run, attack: Attack): void {
     hurt(s, target, damage);
     r.emit("hits", attacker);
   }
-  for (const ref of defenders) leavePlay(b, s, ref);
+  for (const ref of defenders) moveTo(b, s, ref, "discard");
 }
 
 /** Cards that still defend go to the discard pile. */
 export function endAttack(b: Battle, s: BState, { defenders }: Attack): void {
-  for (const ref of defenders) leavePlay(b, s, ref);
+  for (const ref of defenders) moveTo(b, s, ref, "discard");
   s.attack = null;
 }

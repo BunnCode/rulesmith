@@ -30,7 +30,7 @@ const cardEvents: Block[] = [
       },
     ],
   }),
-  card("dies", "This is destroyed", "died", {
+  card("dies", "This is destroyed or sacrificed", "died", {
     card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "dies", do: [{ create: "Helper" }] }] },
     reads: "When this dies, create a Helper.",
     scenarios: [
@@ -42,6 +42,23 @@ const cardEvents: Block[] = [
         name: "Another card dies", start: { turn: 2, you: { table: ["Example", "Scout"] }, opponent: { table: ["Scout"] } },
         moves: ["attack with Scout > P1 Scout"], expect: { you: { table: ["Example"] } },
       },
+    ],
+  }),
+  card("leaves", "This leaves the table, wherever it goes", "left", {
+    card: { type: "figure", cost: { coin: 1 }, power: 1, health: 1, abilities: [{ when: ["enters", "leaves"], do: [{ draw: 1 }] }] },
+    reads: "When this enters or leaves, draw a card.",
+    cards: {
+      Altar: { type: "order", cost: { sacrifice: { choose: { type: "figure" } } }, defence: 1 },
+      Homeward: { type: "order", cost: {}, defence: 1, do: [{ move: { target: { type: "figure" } }, to: "hand" }] },
+    },
+    scenarios: [
+      { name: "It enters", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { hand: 1, table: ["Example"] } } },
+      {
+        name: "It is destroyed", start: { turn: 2, you: { table: ["Example"] }, opponent: { table: ["Scout"] } },
+        moves: ["attack with Scout > P1 Example"], expect: { you: { hand: 1, discard: ["Example"] } },
+      },
+      { name: "It is sacrificed", start: { you: { hand: ["Altar"], table: ["Example"] } }, moves: ["play Altar", "sacrifice Example"], expect: { you: { hand: 1, table: 0 } } },
+      { name: "It goes back to your hand", start: { you: { hand: ["Homeward"], table: ["Example"] } }, moves: ["play Homeward > Example"], expect: { you: { hand: 2, table: 0 } } },
     ],
   }),
   card("attacks", "This attacks", "attacked", {

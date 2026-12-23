@@ -4,27 +4,31 @@ import { inFileOrder, UNKNOWN, type BState, type Player } from "./state.js";
 /**
  * What a player knows. An observation is a state in which the other player's unknown cards have
  * no name and are counted in their deck, so hand and deck are one pool. It must be the same
- * whichever of these cards is where: unknown cards therefore stand by id, not in file order.
+ * whichever of these cards is where: unknown cards in a hand therefore stand by id, not in file order;
+ * those in a known place of the deck have ids that go by the place (`choices.ts`).
  */
 
 export function observe(s: BState, p: Player): BState {
-  const other = s.sides[1 - p], cards = s.cards.slice(), deck = other.deck.slice();
+  const other = s.sides[1 - p], cards = s.cards.slice(), deck = other.deck.slice(), { top, bottom } = other;
   const known = other.hand.filter((ref) => cards[ref]!.known & (1 << p));
   const unknown = other.hand.filter((ref) => !known.includes(ref)).sort((x, y) => x - y);
-  for (const ref of unknown) {
+  for (const ref of [...unknown, ...top, ...bottom]) {
+    if (cards[ref]!.known & (1 << p)) continue;
     deck[cards[ref]!.def]++;
     cards[ref] = { ...cards[ref]!, def: UNKNOWN };
   }
   const sides: BState["sides"] = [...s.sides];
   sides[1 - p] = { ...other, deck, hand: [...unknown, ...known] };
-  return { ...s, sides, cards, _legal: undefined, _now: undefined };
+  // How far the other player has got with the cards that they look at would tell which ones they moved.
+  const queue = s.queue.map((step) => (step.t === "look" && step.p !== p ? { ...step, from: 0 } : step));
+  return { ...s, sides, cards, queue, _legal: undefined, _now: undefined };
 }
 
 /** Deals the unknown cards out of the pool at random: a state in which p would see `obs`. */
 export function determinize(obs: BState, p: Player, rng: Rng): BState {
   const other = obs.sides[1 - p], cards = obs.cards.slice(), deck = other.deck.slice();
   let left = deck.reduce((sum, n) => sum + n, 0);
-  for (const ref of other.hand) {
+  for (const ref of [...other.hand, ...other.top, ...other.bottom]) {
     if (cards[ref]!.def !== UNKNOWN) continue;
     let def = 0;
     for (let at = Math.floor(rng() * left); at >= deck[def]; def++) at -= deck[def];

@@ -141,7 +141,7 @@ describe("schemas in the form", () => {
   });
 
   it("lists each word as a choice of its own, and starts a choice with what it needs", () => {
-    expect(choicesOf(at("picks"), root).map((c) => c.label.split(":")[0])).toEqual(["this", "it", "you", "opponent", "target", "each", "a list"]);
+    expect(choicesOf(at("picks"), root).map((c) => c.label.split(":")[0])).toEqual(["this", "it", "you", "opponent", "target", "each", "choose", "top", "a list"]);
     expect(skeleton(at("effect.damage"), root)).toEqual({ damage: 0, to: "this" });
     expect(follow({ $ref: "#/$defs/effect.damage", description: "mine" }, root)).toMatchObject({ type: "object", description: "mine" });
   });

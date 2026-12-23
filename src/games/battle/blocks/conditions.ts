@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Test } from "../compile.js";
-import { cardsLike, isOwn, ownerOf, passes } from "../values.js";
+import { countLike, isOwn, ownerOf, passes } from "../values.js";
 import type { Block } from "./block.js";
 import { eventSays } from "./events.js";
 import { compared, said } from "./words.js";
@@ -9,7 +9,7 @@ export const conditions: Block[] = [
   {
     group: "condition", word: "count", text: "There are this many of these cards",
     value: (w) => w.schema.filter,
-    fields: (w) => ({ atLeast: w.schema.amount.describe("How many there must be, or more") }),
+    fields: (w) => ({ atLeast: w.schema.whole.describe("How many there must be, or more") }),
     examples: [{
       card: {
         type: "figure", cost: { coin: 2 }, power: 1, health: 3,
@@ -33,10 +33,7 @@ export const conditions: Block[] = [
       return `${have} ${t.amount(node.atLeast)} or more ${t.filter(filter, true)}`;
     },
     compile: (node, c) => ({ count: c.filter(node.count), atLeast: node.atLeast }),
-    holds: (node, f, s, b) => {
-      const { refs, has } = cardsLike(b, s, node.count, f.you);
-      return refs.length - (node.count.other && has[f.self] ? 1 : 0) >= node.atLeast;
-    },
+    holds: (node, f, s, b) => countLike(b, s, node.count, f) >= node.atLeast,
   },
   {
     group: "condition", word: "happened", text: "This happened this turn",
@@ -97,11 +94,11 @@ export const conditions: Block[] = [
         },
       ],
     }],
-    say: (node) => `you have ${said(node.you).map((what) => compared(node.you[what], what)).join(" and ")}`,
+    say: (node, t) => `you have ${said(node.you).map((what) => compared(node.you[what], what, (cards) => t.filter(cards, true))).join(" and ")}`,
     compile: (node, c) => ({ you: c.tests(node.you) }),
     holds: (node, f, s, b) => {
       const { life, resources } = s.sides[f.you];
-      return node.you.every((test: Test) => passes(b, s, f.self, test.what === "life" ? life : resources[test.what], test));
+      return node.you.every((test: Test) => passes(b, s, f.self, test.what === "life" ? life : resources[test.what], test, f));
     },
   },
 ];

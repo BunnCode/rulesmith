@@ -1,27 +1,8 @@
-import type { Abilities, Battle, ChangeDef, Compiled, Filter, OngoingDef, PickDef, Test, UseDef } from "./compile.js";
+import type { Abilities, Amount, Battle, ChangeDef, Compiled, Filter, OngoingDef, PickDef, Test, UseDef } from "./compile.js";
 import { frame, playerOf, playerRef, type BCard, type BState, type Frame, type Like, type Now, type Player, type Ref } from "./state.js";
+import { inPlay, inPlayOf, refsIn, zoneOf } from "./zones.js";
 
 /** What holds in a state: current numbers, filters, conditions, and what picks point at. */
-
-export type Zone = "deck" | "hand" | "table" | "discard";
-
-/** The names of the cards in a zone, in order. */
-export function namesIn(b: Battle, s: BState, p: Player, zone: Zone): string[] {
-  const side = s.sides[p];
-  if (zone === "deck") return side.deck.flatMap((n, def) => new Array<string>(n).fill(b.cards[def].name));
-  return side[zone].map((ref) => b.cards[s.cards[ref]!.def].name);
-}
-
-/** A player's cards in play: on the table in order of arrival, then those that defend. */
-export function inPlayOf(s: BState, p: Player): Ref[] {
-  const { table } = s.sides[p];
-  return p !== s.active && s.attack?.defenders.length ? [...table, ...s.attack.defenders] : table;
-}
-
-/** The cards in play, the active player's first. */
-export const inPlay = (s: BState): Ref[] => [...s.sides[s.active].table, ...inPlayOf(s, 1 - s.active as Player)];
-
-export const isInPlay = (s: BState, ref: Ref): boolean => inPlayOf(s, s.cards[ref]!.owner).includes(ref);
 
 export const ownerOf = (s: BState, ref: Ref): Player => (ref < 0 ? playerOf(ref) : s.cards[ref]!.owner);
 
@@ -31,11 +12,12 @@ export const isOwn = (who: Ref, f: Frame): boolean => who === f.self || who === 
 /** Whether it has come into play since its owner's latest turn began: that turn is this one or the one before. */
 const isNew = (s: BState, card: BCard): boolean => card.arrived >= (card.owner === s.active ? s.turn : s.turn - 1);
 
-/** A card's number as changes make it, or the damage on it; undefined if it has no such number. */
+/** A card's number as changes make it, the damage on it or its printed cost; undefined if it has no such number. */
 function numberOf(b: Battle, s: BState, ref: Ref, name: string): number | undefined {
   if (ref < 0) return undefined;
   const card = s.cards[ref]!;
   if (name === "damage") return card.damage;
+  if (name === "cost") return b.cards[card.def].total;
   const printed = b.cards[card.def].numbers.get(name);
   return printed === undefined ? undefined : Math.max(0, printed + (current(b, s).added[ref]?.[name] ?? 0));
 }
@@ -43,38 +25,63 @@ function numberOf(b: Battle, s: BState, ref: Ref, name: string): number | undefi
 /** A card's number; one that it doesn't have counts as 0. */
 export const num = (b: Battle, s: BState, ref: Ref, name: string): number => numberOf(b, s, ref, name) ?? 0;
 
+/** An amount as it is now, for the player and the card of this frame. */
+export const amountOf = (a: Amount, f: Frame, s: BState, b: Battle): number => (typeof a === "number" ? a : countLike(b, s, a.count, f));
+
 /** A number that `ref` doesn't have passes no test, on either side. */
-export function passes(b: Battle, s: BState, ref: Ref, value: number | undefined, { how, than }: Test): boolean {
-  const bound = typeof than === "string" ? numberOf(b, s, ref, than) : than;
+export function passes(b: Battle, s: BState, ref: Ref, value: number | undefined, { how, than }: Test, f: Frame): boolean {
+  const bound = typeof than === "number" ? than : typeof than === "string" ? numberOf(b, s, ref, than) : amountOf(than, f, s, b);
   if (value === undefined || bound === undefined) return false;
   return how === "atLeast" ? value >= bound : how === "atMost" ? value <= bound : value === bound;
 }
 
-/** Whether a card in play is like this. */
+const hasKeyword = (b: Battle, s: BState, ref: Ref, k: number): boolean =>
+  b.cards[s.cards[ref]!.def].keywords.includes(k) || !!current(b, s).keywords[ref]?.includes(k);
+
+/** Whether a card is like this. A filter without zones doesn't ask where it is. */
 export function matches(b: Battle, s: BState, ref: Ref, filter: Filter, f: Frame): boolean {
   const card = s.cards[ref]!;
   if (filter.attacking !== undefined && (s.attack?.attacker === ref) !== filter.attacking) return false;
   if (filter.of && (card.owner === f.you) !== (filter.of === "you")) return false;
-  if (filter.type && b.cards[card.def].type !== filter.type) return false;
+  if (filter.types && !filter.types.includes(b.cards[card.def].type)) return false;
   if (filter.other && ref === f.self) return false;
   if (filter.ready !== undefined && card.ready !== filter.ready) return false;
   if (filter.here && isNew(s, card)) return false;
-  for (const test of filter.tests) if (!passes(b, s, ref, numberOf(b, s, ref, test.what), test)) return false;
+  if (filter.names && !filter.names.includes(card.def)) return false;
+  if (filter.tags && !filter.tags.some((tag) => b.cards[card.def].tags.includes(tag))) return false;
+  if (filter.zones && !filter.zones.includes(zoneOf(s, ref)!)) return false;
+  if (filter.keywords && !filter.keywords.some((k) => hasKeyword(b, s, ref, k))) return false;
+  if (filter.not && matches(b, s, ref, filter.not, f)) return false;
+  if (filter.anyOf && !filter.anyOf.some((one) => matches(b, s, ref, one, f))) return false;
+  for (const test of filter.tests) if (!passes(b, s, ref, numberOf(b, s, ref, test.what), test, f)) return false;
   return true;
 }
 
-/** All cards in play like this for `you`. Whether the filter means only *other* cards is left to whoever asks. */
+/** The cards in the zones that a filter looks in, each zone's in order, the active player's first. */
+export const searchedBy = (s: BState, { zones }: Filter): Ref[] =>
+  (zones ? zones.flatMap((zone) => [...refsIn(s, s.active, zone), ...refsIn(s, 1 - s.active as Player, zone)]) : inPlay(s));
+
+/** The cards that a filter finds for the player and the card of this frame, in that order. */
+export const found = (b: Battle, s: BState, filter: Filter, f: Frame): Ref[] => searchedBy(s, filter).filter((ref) => matches(b, s, ref, filter, f));
+
+/** How many cards are like this. */
+export function countLike(b: Battle, s: BState, filter: Filter, f: Frame): number {
+  const { refs, has } = cardsLike(b, s, filter, f.you);
+  return refs.length - (filter.other && has[f.self] ? 1 : 0);
+}
+
+/** All cards that a filter finds for `you`. Whether the filter means only *other* cards is left to whoever asks. */
 export function cardsLike(b: Battle, s: BState, filter: Filter, you: Player): Like {
   const { like } = current(b, s), known = like.find((l) => l.filter === filter && l.you === you);
   if (known) return known;
-  const f = frame(you, playerRef(you)), found: Like = { filter, you, refs: [], has: [] };
-  for (const ref of inPlay(s)) {
+  const f = frame(you, playerRef(you)), all: Like = { filter, you, refs: [], has: [] };
+  for (const ref of searchedBy(s, filter)) {
     if (!matches(b, s, ref, filter, f)) continue;
-    found.refs.push(ref);
-    found.has[ref] = true;
+    all.refs.push(ref);
+    all.has[ref] = true;
   }
-  like.push(found);
-  return found;
+  like.push(all);
+  return all;
 }
 
 export const holds = ({ block, node }: Compiled, f: Frame, s: BState, b: Battle): boolean => block.holds!(node, f, s, b);
@@ -88,7 +95,7 @@ export function refsOf(picks: PickDef[], f: Frame, s: BState, b: Battle): Ref[] 
 }
 
 const meantBy = (pick: PickDef, f: Frame, s: BState, b: Battle): Ref[] =>
-  (pick.slot === undefined ? optionsOf(pick, f, s, b) : f.targets[pick.slot]);
+  (pick.slot !== undefined ? f.targets[pick.slot] : pick.got !== undefined ? f.got[pick.got] : optionsOf(pick, f, s, b));
 
 // ---------------------------------------------------------------------------------------------
 // Changes
@@ -108,8 +115,9 @@ interface Source { self: Ref; you: Player; def: OngoingDef }
 /**
  * What all changes make of the cards in play, worked out when somebody asks and kept for this state only.
  * It doesn't depend on the order in which cards or changes came. Keywords come before numbers, because
- * they may change numbers themselves; a card has each keyword once. Changes that ask for a number come
- * after all others and see what those have done, but not each other: so there is always an answer.
+ * they may change numbers themselves; a card has each keyword once. Changes that ask for a number or a
+ * keyword come after all others and see what those have done. Of each other they see at most the
+ * keywords, never the numbers: so there is always an answer.
  */
 export function current(b: Battle, s: BState): Now {
   if (s._now) return s._now;
@@ -129,9 +137,9 @@ export function current(b: Battle, s: BState): Now {
   return now;
 }
 
-/** Notes a card's ongoing abilities, those that ask for a number in a list of their own. */
+/** Notes a card's ongoing abilities, those that ask for what changes can change in a list of their own. */
 function bring(self: Ref, you: Player, { ongoing }: Abilities, sources: Source[], later: Source[]): void {
-  for (const def of ongoing) (def.asksNumbers ? later : sources).push({ self, you, def });
+  for (const def of ongoing) (def.asksChanges ? later : sources).push({ self, you, def });
 }
 
 /** Gives a card the keywords that it doesn't have yet, with the ongoing abilities that they bring. */
@@ -152,21 +160,34 @@ function add(added: Now["added"], ref: Ref, { numbers }: ChangeDef, times: numbe
 
 const isOn = (b: Battle, s: BState, { self, you, def }: Source): boolean => !def.when || holds(def.when, frame(you, self), s, b);
 
-/** Applies the changes of these sources: first their keywords, which may bring more sources, then all numbers at once. */
-function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
-  const now = s._now!, teachers: Source[] = [], groups: { you: Player; def: OngoingDef; selves: Ref[] }[] = [];
-  for (let i = 0; i < sources.length; i++) {
-    const source = sources[i], { self, you, def } = source;
+/** Gives all keywords of these sources. All of them look at the cards before any of them teaches, so their order makes no difference. */
+function teachAll(b: Battle, s: BState, teaching: Source[], sources: Source[], later: Source[]): void {
+  const taught: [ref: Ref, change: ChangeDef][] = [], teachers: Source[] = [];
+  for (const source of teaching) {
+    const { self, you, def } = source;
     if (!def.change.keywords.length) continue;
     // Two cards with the same ability reach all others that it can reach, even if each leaves itself out.
     const reached = !def.each.length || teachers.filter((t) => t.def === def && t.you === you).length === 2;
     if ((reached && !def.self) || !isOn(b, s, source)) continue;
-    if (def.self) teach(b, s, self, def.change, sources, later);
+    if (def.self) taught.push([self, def.change]);
     if (reached) continue;
     teachers.push(source);
     for (const filter of def.each) for (const ref of cardsLike(b, s, filter, you).refs) {
-      if (!filter.other || ref !== self) teach(b, s, ref, def.change, sources, later);
+      if (!filter.other || ref !== self) taught.push([ref, def.change]);
     }
+  }
+  for (const [ref, change] of taught) teach(b, s, ref, change, sources, later);
+  if (taught.length) s._now!.like = [];                                          // filters may ask for the keywords that were just taught
+}
+
+/** Applies the changes of these sources: first their keywords, which may bring more sources, then all numbers at once. */
+function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
+  const now = s._now!, groups: { you: Player; def: OngoingDef; selves: Ref[] }[] = [];
+  for (let i = 0; i < sources.length; i++) {
+    if (!sources[i].def.change.keywords.length) continue;                         // most often none of them gives any
+    const teaching = sources.slice(i);
+    i = sources.length - 1;                                                      // what comes after these is what they bring
+    teachAll(b, s, teaching, sources, later);
   }
   // Many cards may have the same ability: what it reaches is looked for once, not once for each of them.
   for (const source of sources) {
@@ -198,15 +219,21 @@ function apply(b: Battle, s: BState, sources: Source[], later: Source[]): void {
 // ---------------------------------------------------------------------------------------------
 // Cards that are alike
 
-/** Without those that are like an earlier one in every way. `marked` cards are like no other: something is about to happen to them. */
+/**
+ * Without those that are like an earlier one in every way. `marked` cards in play are like no other: something
+ * is about to happen to them. On the stack each is on its own; elsewhere cards with one name are alike.
+ */
 export function distinct(b: Battle, s: BState, refs: Ref[], marked: Ref[]): Ref[] {
   let out = refs;
   for (const p of [0, 1] as const) {
     if (!hasNamesakes(s, refs, p)) continue;                                      // most often there is nothing to compare
     const kinds = kindsOf(b, s, p, marked), seen = new Set<number | string>();
     out = out.filter((ref) => {
-      const kind = kinds.get(ref);
-      if (kind === undefined) return true;                                       // a player, or a card of the other side
+      let kind = kinds.get(ref);
+      if (kind === undefined) {
+        if (ref < 0 || s.cards[ref]!.owner !== p || zoneOf(s, ref) === "stack") return true;
+        kind = `elsewhere ${s.cards[ref]!.def}`;
+      }
       if (seen.has(kind)) return false;
       seen.add(kind);
       return true;
@@ -218,10 +245,11 @@ export function distinct(b: Battle, s: BState, refs: Ref[], marked: Ref[]): Ref[
 /** The other cards that are like this one in every way, where it lies: any of them could stand for all. */
 export function othersLike(b: Battle, s: BState, ref: Ref): Ref[] {
   if (ref < 0) return [];
-  const { def, owner } = s.cards[ref]!, { hand } = s.sides[owner];
-  if (hand.includes(ref)) return hand.filter((r) => r !== ref && s.cards[r]!.def === def);
-  const kinds = kindsOf(b, s, owner, []);
-  return inPlayOf(s, owner).filter((r) => r !== ref && kinds.get(r) === kinds.get(ref));
+  const { def, owner } = s.cards[ref]!, kinds = kindsOf(b, s, owner, []);
+  if (kinds.has(ref)) return inPlayOf(s, owner).filter((r) => r !== ref && kinds.get(r) === kinds.get(ref));
+  const zone = zoneOf(s, ref), chosen = chosenNow(s);
+  if (zone === "stack") return [];
+  return (zone ? refsIn(s, owner, zone) : lookedAt(s)).filter((r) => r !== ref && s.cards[r]!.def === def && !chosen.includes(r));
 }
 
 /** Whether two of these cards are p's and have the same name. */
@@ -248,7 +276,10 @@ interface Rows { last: number | string; row: number }
  */
 function kindsOf(b: Battle, s: BState, p: Player, marked: Ref[]): Map<Ref, number | string> {
   const single = new Set(marked), past = new Map<Ref, string>(), out = new Map<Ref, number | string>();
-  for (const { self, that, it, targets } of waitingFrames(s)) for (const ref of [self, that ?? self, ...it, ...targets.flat()]) single.add(ref);
+  for (const ref of chosenNow(s)) single.add(ref);
+  for (const { self, that, it, targets, got } of waitingFrames(s)) {
+    for (const ref of [self, that ?? self, ...it, ...targets.flat(), ...got.flat()]) single.add(ref);
+  }
   if (s.attack) {
     single.add(s.attack.attacker);
     if (s.attack.step !== "dealt") single.add(s.attack.target);
@@ -276,8 +307,18 @@ function rowOf(rows: Rows, like: number | string): number {
   return rows.row;
 }
 
-/** What waits to happen: on the stack, before it, and the trigger whose target is being chosen. */
+/** What waits to happen: on the stack, before it, and in the queue, where a choice is made for some of it. */
 function waitingFrames(s: BState): Frame[] {
-  const head = s.queue[0];
-  return [...s.stack, ...s.triggers, ...(head?.t === "target" ? [head.item] : [])].map(({ f }) => f);
+  const waiting = [...s.stack, ...s.triggers].map(({ f }) => f);
+  if (!s.queue.length) return waiting;
+  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" ? [step.f] : [])));
 }
+
+/** The cards on top of a deck that its player can choose while they look at them. */
+export function lookedAt(s: BState): Ref[] {
+  const head = s.queue[0];
+  return head?.t === "look" ? s.sides[head.p].top.slice(head.placed ?? head.from, head.n) : [];
+}
+
+/** The cards that have been chosen so far for what comes next. */
+export const chosenNow = (s: BState): Ref[] => (s.queue[0]?.t === "choose" ? s.queue[0].chosen : []);

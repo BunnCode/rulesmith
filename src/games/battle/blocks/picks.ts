@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { playerRef, type Frame, type Player, type Ref } from "../state.js";
-import { inPlay, matches } from "../values.js";
+import { amountOf, found } from "../values.js";
+import { inPlay } from "../zones.js";
 import type { Block } from "./block.js";
 import type { Example } from "./example.js";
+import { article, topCards } from "./words.js";
 
 const alone = (word: string, text: string, refs: (f: Frame) => Ref[], example: Example, english = word): Block => ({
   group: "pick", word, alone: true, text, examples: [example], value: () => z.literal(word), say: () => english, refs: (_, f) => refs(f),
@@ -40,7 +42,7 @@ export const picks: Block[] = [
     compile: (node, c) => ({ target: node.target === "any" ? "any" : c.filter(node.target) }),
     refs: ({ target }, f, s, b) => (target === "any"
       ? [playerRef(0), playerRef(1), ...inPlay(s).filter((ref) => b.cards[s.cards[ref]!.def].takesDamage)]
-      : inPlay(s).filter((ref) => matches(b, s, ref, target, f))),
+      : found(b, s, target, f)),
   },
   {
     group: "pick", word: "each", text: "All cards like this", value: (w) => w.schema.filter,
@@ -53,9 +55,76 @@ export const picks: Block[] = [
         expect: { you: { table: ["Scout"] }, opponent: { life: 20, table: ["Boulder"] }, cards: { "P2 Boulder": { damage: 1 } } },
       }],
     }],
-    say: (node, t) => `${node.each.of ? "" : "all "}${t.filter(node.each, true)}`,
+    say: (node, t) => {
+      const cards = t.filter(node.each, true);
+      return /^(your|the opponent's) /.test(cards) ? cards : `all ${cards}`;
+    },
     compile: (node, c) => ({ each: c.filter(node.each) }),
-    refs: ({ each }, f, s, b) => inPlay(s).filter((ref) => matches(b, s, ref, each, f)),
+    refs: ({ each }, f, s, b) => found(b, s, each, f),
+  },
+  {
+    group: "pick", word: "choose", settled: "choose",
+    text: "Cards that the player chooses as the effect happens, one after another from left to right: `count` beside it says how many. "
+      + "Unlike a `target`, they are chosen last, and if there are none, the rest still happens. "
+      + "Only this can look in your own hand: `{ \"of\": \"you\", \"zone\": \"hand\" }`",
+    value: (w) => w.schema.filter,
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ ready: { choose: { type: "figure" } }, count: { upTo: 2 } }, { gainLife: 1 }] },
+      reads: "Ready up to 2 figures, then gain 1 life.",
+      scenarios: [
+        {
+          name: "None", start: { you: { coin: 1, hand: ["Example"], table: [{ card: "Scout", ready: false }] } },
+          moves: ["play Example", "done"], legal: ["end turn"], expect: { you: { life: 21 }, cards: { Scout: { ready: false } } },
+        },
+        {
+          name: "One of two", start: { you: { coin: 1, hand: ["Example"], table: [{ card: "Scout", ready: false }, { card: "Boulder", ready: false }] } },
+          moves: ["play Example", "choose Scout", "done"], legal: ["end turn"], expect: { cards: { Scout: { ready: true }, Boulder: { ready: false } } },
+        },
+        {
+          name: "After two it ends by itself",
+          start: { you: { coin: 1, hand: ["Example"], table: ["Scout", "Boulder", "Helper"].map((card) => ({ card, ready: false })) } },
+          moves: ["play Example", "choose Scout", "choose Boulder"], legal: ["end turn"], notLegal: ["choose Helper", "done"],
+          expect: { you: { life: 21 }, cards: { Scout: { ready: true }, Boulder: { ready: true }, Helper: { ready: false } } },
+        },
+        {
+          name: "Without a figure the rest still happens", start: { you: { coin: 1, hand: ["Example"] } },
+          moves: ["play Example"], legal: ["end turn"], expect: { you: { life: 21, discard: ["Example"] } },
+        },
+      ],
+    }, {
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { choose: { of: "you", zone: "hand" } }, to: "exile" }] },
+      reads: "Put a card in your hand into exile.",
+      scenarios: [{
+        name: "One must go", start: { you: { coin: 1, hand: ["Example", "Scout", "Boulder"] } },
+        moves: ["play Example", "choose Scout"], expect: { you: { hand: ["Boulder"], exile: ["Scout"] } },
+      }],
+    }],
+    say: ({ choose, count = 1 }, t) => (count === 1 || count.count ? `${article(t.filter(choose))}${t.each(count)}`
+      : `${t.amount(count)} ${t.filter(choose, count.upTo === 1 ? false : "some")}`),
+    compile: (node, c) => ({ choose: c.filter(node.choose) }),
+    refs: ({ choose }, f, s, b) => found(b, s, choose, f),
+  },
+  {
+    group: "pick", word: "top", settled: "find", text: "This many cards from the top of your deck; if it holds fewer, all of them",
+    value: (w) => w.schema.amount,
+    fields: () => ({ of: z.enum(["deck"]).describe("Where they are") }),
+    examples: [{
+      card: { type: "order", cost: { coin: 2 }, defence: 1, do: [{ move: { top: 2, of: "deck" }, to: "exile" }] },
+      reads: "Put the top 2 cards of your deck into exile.",
+      scenarios: [
+        {
+          name: "Both can be seen there", start: { you: { coin: 2, hand: ["Example"], deck: ["Scout", "Boulder", "Shelter"] } },
+          moves: ["play Example", "P1 finds Boulder on top", "P1 finds Scout on top"], expect: { you: { exile: ["Boulder", "Scout"], deck: ["Shelter"] } },
+        },
+        {
+          name: "Only one is left", start: { you: { coin: 2, hand: ["Example"], deck: ["Scout"] } },
+          moves: ["play Example"], expect: { you: { exile: ["Scout"], deck: 0 } },
+        },
+      ],
+    }],
+    say: (node, t) => topCards(node.top, t.each(node.top)),
+    compile: (node, c) => ({ top: c.amount(node.top) }),
+    refs: ({ top }, f, s, b) => s.sides[f.you].top.slice(0, amountOf(top, f, s, b)),
   },
   alone("this", "The card that this stands on", (f) => (f.self >= 0 ? [f.self] : []), {
     card: {

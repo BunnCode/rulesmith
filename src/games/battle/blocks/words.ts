@@ -8,6 +8,9 @@ export const numeral = (n: number): string => (n < 0 ? `−${-n}` : String(n));
 
 export const article = (noun: string): string => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
+/** "the top card of your deck", "the top 2 cards of your deck". `each`: what one card each is for, if that is how they are counted. */
+export const topCards = (n: any, each: string): string => `the top ${typeof n !== "number" || n === 1 ? "card" : `${numeral(n)} cards`} of your deck${each}`;
+
 /** "a", "a and b", "a, b and c". */
 export function joined(list: string[], last = "and"): string {
   return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${last} ${list.at(-1)}`;
@@ -15,13 +18,16 @@ export function joined(list: string[], last = "and"): string {
 
 /**
  * How a number is compared: an amount or a number's name (exactly that), or bounds. `its` stands
- * before a name: "its " on a card.
+ * before a name: "its " on a card. `cards` says which cards are counted, if that is the amount.
  */
-export function compared(value: any, noun: string, its = ""): string {
-  const bound = (v: number | string, how?: "atLeast" | "atMost" | "exactly"): string => {
-    if (typeof v === "string") return `${noun} of ${how === "atLeast" ? "at least" : how === "atMost" ? "at most" : "exactly"} ${its}${v}`;
+export function compared(value: any, noun: string, cards: (filter: any) => string, its = ""): string {
+  const bound = (v: any, how?: "atLeast" | "atMost" | "exactly"): string => {
+    if (typeof v !== "number") {
+      const than = typeof v === "string" ? `${its}${v}` : `the number of ${cards(v.count)}`;
+      return `${noun} of ${how === "atLeast" ? "at least" : how === "atMost" ? "at most" : "exactly"} ${than}`;
+    }
     return how === "atLeast" ? `${v} or more ${noun}` : how === "atMost" ? `${v} or less ${noun}` : `exactly ${v} ${noun}`;
   };
-  if (typeof value !== "object") return bound(value);
+  if (typeof value !== "object" || Object.hasOwn(value, "count")) return bound(value);
   return said(value).map((how) => bound(value[how], how as "atLeast")).join(" and ") || noun;
 }

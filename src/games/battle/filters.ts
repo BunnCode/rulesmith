@@ -1,0 +1,45 @@
+import type { Mistake, Path } from "./mistakes.js";
+import { BUILT_IN } from "./zones.js";
+
+/**
+ * Where filters may look, which no single field can see. Nothing may depend on cards that somebody can't
+ * see: what is on the table would tell about them. And whoever chooses must know which card a move means.
+ */
+
+/** The words that filters stand after. `count` can also hold a number of cards to choose. */
+const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack"];
+
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Everything wrong with where the filters of a ruleset look. */
+export function misplacedFilters(rules: Record<string, unknown>): Mistake[] {
+  const out: Mistake[] = [];
+
+  /** `inside`: a filter stands around this one. */
+  function filter(f: Record<string, unknown>, path: Path, role: string, inside: boolean, sacrificed: boolean): void {
+    const zones = [f.zone ?? []].flat(), hidden = zones.find((zone) => typeof zone === "string" && Object.hasOwn(BUILT_IN, zone) && BUILT_IN[zone].hidden);
+    const say = (message: string) => out.push({ path: [...path, "zone"], message });
+    if (sacrificed && zones.length) say('only cards in play can be sacrificed, so there is no "zone" to name; "discard" is for cards in the hand');
+    else if (hidden === "deck") say('nobody can look for cards in a deck; { "top": 1, "of": "deck" } means those on top');
+    else if (hidden && (role !== "choose" || f.of !== "you")) say('only their player sees the cards in a hand, so only { "choose": { "of": "you", "zone": "hand" } } can look there');
+    else if ((role === "target" || role === "choose") && (zones.length > 1 || zones[0] === "any")) {
+      say(`a player can "${role}" from one zone only; several are for "each" and "count"`);
+    }
+    if (sacrificed && f.of === "opponent") out.push({ path: [...path, "of"], message: "only your own cards can be sacrificed" });
+    if (inside && f.other !== undefined) {
+      out.push({ path: [...path, "other"], message: '"other" can\'t stand in a filter within another; put it beside "each", "target", "choose" or "count"' });
+    }
+  }
+
+  function walk(v: unknown, path: Path, inside: boolean, key = ""): void {
+    if (Array.isArray(v)) v.forEach((item, i) => walk(item, [...path, i], inside, key));
+    else if (isObject(v)) {
+      const isFilter = ROLES.includes(key) && !("upTo" in v) && !("count" in v);
+      if (isFilter) filter(v, path, key, inside, path.at(-2) === "sacrifice");
+      for (const [k, x] of Object.entries(v)) if (k !== "note") walk(x, [...path, k], inside || isFilter, k);
+    }
+  }
+
+  for (const section of ["cards", "keywords", "turn", "combat", "gameRules", "loses"]) walk(rules[section], [section], false);
+  return out;
+}

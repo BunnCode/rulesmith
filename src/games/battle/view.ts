@@ -1,11 +1,12 @@
 import type { CardFace, CardRef, GameView, MoveAnchors, PlayerId, ZonesView } from "../../core/game.js";
 import type { Battle } from "./compile.js";
+import { chosenNow, current, lookedAt, num, othersLike } from "./values.js";
 import { cardText, costText, effectsText, numbersText } from "./english.js";
 import type { BattleRules } from "./format.js";
-import { refText } from "./moves.js";
+import { actorOf, refText } from "./moves.js";
 import { phasesOf } from "./phases.js";
-import { playerOf, playerRef, UNKNOWN, type BMove, type BState, type Player, type Ref, type StackItem } from "./state.js";
-import { current, num, othersLike } from "./values.js";
+import { deckSize, playerOf, playerRef, UNKNOWN, type BMove, type BState, type Player, type Ref, type StackItem, type Step } from "./state.js";
+import { BUILT_IN, zoneOf } from "./zones.js";
 
 /**
  * What is drawn for a state, and where its moves are clicked. Both go by `layout`, the cards and
@@ -24,13 +25,15 @@ interface Zone {
 
 export function viewsOf(b: Battle, rules: BattleRules) {
   const keywordNames = Object.keys(rules.keywords ?? {}), kinds = Object.keys(b.noResources), phaseText = phasesOf(b, rules);
+  const label = (zone: string): string => rules.zones?.[zone]?.label ?? BUILT_IN[zone].label;
   /** What never changes on a card's face, worked out when it is first drawn. */
   const printed: Pick<CardFace, "cost" | "text">[] = [];
 
   function printedFace(def: number): Pick<CardFace, "cost" | "text"> {
     const { name } = b.cards[def], { cost } = rules.cards[name], text = cardText(rules, name);
     return {
-      ...(cost && { cost: kinds.length === 1 ? String(cost[kinds[0]] ?? 0) : costText(rules, cost) }),
+      // A game with one kind shows just its number, unless something else is paid, too.
+      ...(cost && { cost: kinds.length === 1 && Object.keys(cost).every((k) => k === kinds[0] || k === "note") ? String(cost[kinds[0]] ?? 0) : costText(rules, cost) }),
       ...(text && { text }),
     };
   }
@@ -40,42 +43,51 @@ export function viewsOf(b: Battle, rules: BattleRules) {
       const card = s.cards[ref]!;
       return card.def !== UNKNOWN && (viewer === undefined || card.owner === viewer || !!(card.known & (1 << viewer)));
     };
+    const head = s.queue[0];
     /** From the outside of the table to its middle. */
     const side = (p: Player): Zone[] => {
-      const { hand, discard, table } = s.sides[p], zone = (name: string, refs: (Ref | null)[]): Zone => ({ name, owner: p, refs });
+      const { hand, discard, table, top, bottom, piles } = s.sides[p], zone = (name: string, refs: (Ref | null)[]): Zone => ({ name, owner: p, refs });
+      const pile = (name: string, refs: (Ref | null)[]) => (refs.length ? [zone(`P${p + 1} · ${name}`, refs)] : []);
       // The unknown cards come first: where a known card stands among them would say something about them.
       const held = [...hand.filter((ref) => !sees(ref)).map(() => null), ...hand.filter(sees)];
+      // Cards in a known place of the deck are drawn while somebody looks at them, and for those who know one.
+      const lying = (refs: Ref[], always: boolean) => (always || refs.some(sees) ? refs.map((ref) => (sees(ref) ? ref : null)) : []);
+      const looks = (head?.t === "look" || head?.t === "find") && head.p === p;
       return [
-        zone(`P${p + 1} hand (${hand.length})`, held),
+        zone(`P${p + 1} ${label("hand").toLowerCase()} (${hand.length})`, held),
         zone(`P${p + 1} · ${rules.seats[p]}`, [playerRef(p)]),
-        ...(discard.length ? [zone(`P${p + 1} · Discard`, discard)] : []),
-        zone(`P${p + 1} table`, table),
+        ...pile(`${label("deck")}, bottom`, lying(bottom, false)),
+        ...pile(`${label("deck")}, top`, lying(top, looks)),
+        ...b.zones.flatMap((name) => pile(label(name), piles[name])),
+        ...pile(label("discard"), discard),
+        zone(`P${p + 1} ${label("table").toLowerCase()}`, table),
       ];
     };
-    // The top is what happens next.
-    const stack = b.responses ? [...s.stack].reverse() : s.stack, defenders = s.attack?.defenders ?? [];
+    // The top is what happens next, or what is being paid for.
+    const stack = [...(b.responses ? [...s.stack].reverse() : s.stack)], defenders = s.attack?.defenders ?? [];
+    for (const step of s.queue) if (step.t === "pay") stack.unshift(step.item);
     return [
       ...side(1),
-      ...(stack.length ? [{ name: "Stack", refs: stack.map(({ f }) => f.self), items: stack }] : []),
-      ...(defenders.length ? [{ name: "Attack", owner: 1 - s.active as Player, refs: defenders }] : []),
+      ...(stack.length ? [{ name: label("stack"), refs: stack.map(({ f }) => f.self), items: stack }] : []),
+      ...(defenders.length ? [{ name: label("combat"), owner: 1 - s.active as Player, refs: defenders }] : []),
       ...side(0).reverse(),
     ];
   }
 
   function playerFace(s: BState, p: Player): CardFace {
-    const { life, resources, deck, hand, discard } = s.sides[p];
-    // An observation counts the unknown cards of the hand in the deck.
-    const inDeck = deck.reduce((sum, n) => sum + n, 0) - hand.filter((ref) => s.cards[ref]!.def === UNKNOWN).length;
-    const text = [...kinds.map((kind) => `${kind} ${resources[kind]}`), `deck ${inDeck}`, `discard ${discard.length}`].join(" · ");
+    const { life, resources, hand, discard, top, bottom } = s.sides[p];
+    // An observation counts the unknown cards of the hand, and those in a known place of the deck, among the others in the deck.
+    const inDeck = deckSize(s.sides[p]) - [...hand, ...top, ...bottom].filter((ref) => s.cards[ref]!.def === UNKNOWN).length;
+    const text = [...kinds.map((kind) => `${kind} ${resources[kind]}`), `${label("deck").toLowerCase()} ${inDeck}`, `${label("discard").toLowerCase()} ${discard.length}`].join(" · ");
     return { name: `P${p + 1}`, stats: `♥ ${life}`, text };
   }
 
   function cardFace(s: BState, ref: Ref): CardFace {
     const { def, owner } = s.cards[ref]!, { name, numbers } = b.cards[def];
     const now = Object.fromEntries([...numbers.keys()].map((n) => [n, num(b, s, ref, n)]));
-    const stats = numbersText(rules, { ...rules.cards[name], ...now });
+    const stats = numbersText(rules, { ...rules.cards[name], ...now }), chosen = chosenNow(s).includes(ref);
     // The name as moves write it, with "#2" for the second card of a name in play.
-    return { name: refText(b, s, ref, owner), ...(printed[def] ??= printedFace(def)), ...(stats && { stats }) };
+    return { name: refText(b, s, ref, owner), ...(printed[def] ??= printedFace(def)), ...(stats && { stats }), ...(chosen && { tags: ["chosen"] }) };
   }
 
   /** A card in play: what has happened to it. */
@@ -87,6 +99,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
       s.attack?.attacker === ref && "attacking",
       s.attack?.target === ref && "attacked",
       ...(current(b, s).keywords[ref] ?? []).map((k) => keywordNames[k]),
+      ...(face.tags ?? []),
     ].filter((t): t is string => !!t);
     return { ...face, ...(tags.length && { tags }), ...(!card.ready && { dim: true }) };
   }
@@ -120,6 +133,11 @@ export function viewsOf(b: Battle, rules: BattleRules) {
     const head = s.queue[0];
     // Only the player who defends is told: whether they are asked at all depends on their hand.
     if (head?.t === "defend" && (viewer === undefined || viewer === head.p)) return ["Choose from left to right."];
+    if (head?.t === "look") {
+      if (viewer !== undefined && viewer !== head.p) return [`P${head.p + 1} looks at the top of their deck.`];
+      return [head.placed === undefined ? "Choose the cards that go to the bottom of your deck, from left to right." : "Choose the card that is next on top of your deck."];
+    }
+    if (head?.t === "choose") return [chosenFor(s, head, viewer)];
     if (head?.t !== "target") return [];
     const { script, f } = head.item, { targets, written } = b.scripts[script];
     const which = targets.length > 1 ? `target ${f.targets.length + 1} of ${targets.length}` : "a target";
@@ -127,12 +145,21 @@ export function viewsOf(b: Battle, rules: BattleRules) {
     return [`${viewer === f.you ? "Choose" : `P${f.you + 1} chooses`} ${which} for ${source}: ${effectsText(rules, written)}.`];
   }
 
+  /** What the cards are for that are being chosen for an effect or a cost. Everybody sees which ones. */
+  function chosenFor(s: BState, { ask, f, chosen, least, most }: Extract<Step, { t: "choose" }>, viewer?: PlayerId): string {
+    const { how } = b.asks[ask], next = s.queue[1];
+    const source = f.self < 0 ? (next.t === "do" ? "the turn or a rule of the game" : "a rule of the game") : refText(b, s, f.self, (viewer ?? f.you) as Player);
+    const text = next.t === "do" ? effectsText(rules, [b.effects[next.effects[next.at]].written]) : "to pay for it";
+    const many = most > 1 ? ` Card ${chosen.length + 1} of ${least < most ? "up to " : ""}${most}, from left to right.` : "";
+    return `${viewer === f.you ? "Choose" : `P${f.you + 1} chooses`} a card${how === "choose" ? "" : ` to ${how}`} for ${source}: ${text}.${many}`;
+  }
+
   function moveAnchors(s: BState, m: BMove): MoveAnchors {
     if (!("ref" in m)) return {};
-    const zones = layout(s);
+    const zones = layout(s, actorOf(s) as PlayerId);                               // where the player who moves sees the cards
     const place = (ref: Ref): CardRef | undefined => {
       for (const [zone, { refs, items }] of zones.entries()) {
-        const index = items ? -1 : refs.indexOf(ref);
+        const index = items ? items.findIndex(({ card, f }) => card && f.self === ref) : refs.indexOf(ref);
         if (index >= 0) return { zone, index };
       }
     };

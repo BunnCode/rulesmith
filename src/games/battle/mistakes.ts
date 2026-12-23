@@ -64,9 +64,15 @@ export function labelKeys(schema: z.ZodType, label: Label): void {
   labels.set(schema._zod.def, label);
 }
 
+const issuesOf = (schema: z.ZodType, value: unknown) => (schema._zod.run({ value, issues: [] }, { async: false }) as z.core.ParsePayload).issues;
+
+/** Whether only the number of mistakes matters. A schema that is a part of itself, a filter, would otherwise be asked for an example of an example… */
+let counting = false;
+
 /** Runs a schema and explains what is wrong. It reads the raw issues, because they still know their schema and input. */
 export function mistakesIn(schema: z.ZodType, value: unknown): Mistake[] {
-  const { issues } = schema._zod.run({ value, issues: [] }, { async: false }) as z.core.ParsePayload;
+  const issues = issuesOf(schema, value);
+  if (counting) return issues.map(() => ({ path: [], message: "" }));
   const found = issues.flatMap(explain);
   const at = (path: Path) => JSON.stringify(path);
   const misspelt = new Set(found.filter((m) => m.meant !== undefined).map((m) => at([...m.path.slice(0, -1), m.meant!])));
@@ -109,15 +115,25 @@ const EXAMPLE = 60;
 /** `{ "life": … }` */
 export const fieldsNeeded = (field: string): [needs: string, like: string] => [FIELDS, `{ ${JSON.stringify(field)}: … }`];
 
+function fits(schema: z.ZodType, value: unknown): boolean {
+  const before = counting;
+  counting = true;
+  try {
+    return !issuesOf(schema, value).length;
+  } finally {
+    counting = before;
+  }
+}
+
 /** What a schema wants instead of a value of another kind, shown with that value where it only lacks what goes around it. */
 function expected(def: any, input: unknown): [needs: string, like?: string] {
-  const fits = (schema: z.ZodType) => !mistakesIn(schema, input).length, shown = input !== undefined && oneLine(input).length <= EXAMPLE;
+  const shown = input !== undefined && oneLine(input).length <= EXAMPLE;
   switch (def?.type) {
-    case "array": return shown && fits(def.element) ? ["a list", oneLine([input])] : [LIST];
+    case "array": return shown && fits(def.element, input) ? ["a list", oneLine([input])] : [LIST];
     case "tuple": return [LIST];
     case "object": {
       const fields = Object.entries(def.shape as Record<string, z.ZodType>).filter(([key]) => key !== "$schema" && key !== "note");
-      const field = shown && fields.find(([, schema]) => fits(schema));
+      const field = shown && fields.find(([, schema]) => fits(schema, input));
       if (field) return [FIELDS, oneLine({ [field[0]]: input })];
       const first = fields.find(([, schema]) => !(schema instanceof z.ZodOptional));
       return first ? fieldsNeeded(first[0]) : [FIELDS];

@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Battle, Filter, PickDef, Test } from "../compile.js";
+import type { Amount, AskDef, Battle, Filter, PickDef, Test } from "../compile.js";
 import type { BattleRules, Words } from "../format.js";
 import type { BState, Frame, Ref } from "../state.js";
 import { abilities } from "./abilities.js";
@@ -40,6 +40,8 @@ export interface Block {
   say(node: any, t: Teller): string;
   /** A pick that the player makes beforehand: as the card is played, the ability used or the trigger lined up. */
   chosen?: true;
+  /** A pick that is settled just before its effect: the player chooses then, or chance finds the cards. */
+  settled?: "choose" | "find";
   /**
    * Translates the node once, before play, into what the functions below get. Left out: it stays as
    * it is. Notes are gone already.
@@ -49,9 +51,10 @@ export interface Block {
   run?(r: Run): void;
   /**
    * Effects: what `run` deals with, so that the check knows what "it" is next. The `field` with its picks (`players`:
-   * they can be players, too; `gone`: those cards aren't in play afterwards); its player; a new card; or nothing in play.
+   * they can be players, too; `anywhere`: they needn't be in play; `gone`: what became of those cards, which aren't in
+   * play afterwards); its player; a new card; cards of a hand that are in the discard pile then; or no card at all.
    */
-  deals?: { field: string; players?: true; gone?: true } | "you" | "new" | "nothing";
+  deals?: { field: string; players?: true; anywhere?: true; gone?: "destroyed" | "moved" } | "you" | "new" | "hand" | "nothing";
   /** Effects: what a rule does for several cards happens for all of them at the same moment, not for one after another. */
   together?: true;
   /** Conditions: whether it is true. */
@@ -62,18 +65,24 @@ export interface Block {
 
 /** How blocks translate their parts. */
 export interface Compiler {
-  /** One pick or a list of them. */
-  pick(p: any): PickDef[];
+  /**
+   * One pick or a list of them. For those that are settled later: what the player does with the cards (choose them,
+   * if left out), how many there are (one), and whether everybody sees those that chance finds.
+   */
+  pick(p: any, settled?: { how?: AskDef["how"]; count?: any; open?: boolean }): PickDef[];
   filter(f: any): Filter;
+  amount(a: any): Amount;
   /** Numbers and how they are compared. */
   tests(numbers: any): Test[];
   /** The place of a card in `Battle.cards`. */
   card(name: string): number;
   /** What is different about a card, by its place in `Battle.changes`. */
   change(node: any): number;
+  /** Whether everybody sees the cards in this zone. */
+  isOpen(zone: string): boolean;
 }
 
-/** An effect as it happens. Its picks and amounts are settled before: an effect never asks. */
+/** An effect as it happens. Its picks are settled before: an effect never asks. */
 export interface Run {
   b: Battle;
   /** May be changed until the effect is over, like any `copy` of a state. */
@@ -85,10 +94,18 @@ export interface Run {
   num(field: string): number;
   /** Something has happened to `who`: this sets abilities off. */
   emit(event: string, who: Ref, more?: { amount?: number; other?: Ref }): void;
+  /**
+   * These cards go to another zone at the same moment, and what sees them leave play is set off; `dies`: they are destroyed.
+   * Gives them as they are there; null for a token, which is gone.
+   */
+  move(cards: Ref[], to: string, dies?: boolean): (Ref | null)[];
   /** Do these (places in `Battle.effects`) right after this effect. */
   next(effects: number[], f?: Partial<Frame>): void;
-  /** What the effect dealt with, which becomes `it`, and whether it happened: if left out, whether that is anything. */
-  done(it: Ref[] | number, happened?: boolean): void;
+  /**
+   * What the effect dealt with, which becomes `it`, and whether it happened: if left out, whether that is anything.
+   * `now`: those cards as they are where they went.
+   */
+  done(it: Ref[] | number, happened?: boolean, now?: (Ref | null)[]): void;
 }
 
 /** How blocks say their parts. */
@@ -98,12 +115,18 @@ export interface Teller {
   effects(list: any[], afterThis?: boolean): string;
   ability(a: any): string;
   condition(c: any): string;
-  pick(p: any): string;
-  filter(f: any, many?: boolean): string;
+  /** `count`: how many of those that the player chooses. */
+  pick(p: any, count?: any): string;
+  /** "target figure you have"; `many`: "your figures", or after a number ("some") "figures you have". */
+  filter(f: any, many?: boolean | "some"): string;
   cost(c: any): string;
   changes(c: any): string;
-  /** A number; with a `noun`, that many of it: "a card", "2 cards". */
+  /** A number; with a `noun`, that many of it: "a card", "2 cards". What is counted for it is said by `each`. */
   amount(a: any, noun?: string): string;
+  /** " for each fighter you have", if that is the amount; else "". */
+  each(a: any): string;
+  /** A zone after a preposition: "exile", "discard pile". */
+  zone(name: string): string;
   /** A verb with its subject: "draw", or "the opponent draws" inside `as: opponent`. */
   does(verb: string): string;
 }

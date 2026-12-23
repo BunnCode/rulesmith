@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
 import { isCardEvent } from "./blocks/events.js";
+import { misplacedFilters } from "./filters.js";
 import { fieldsNeeded, gather, labelKeys, mistakesIn, nearest, needing, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
+import { BUILT_IN, IN_PLAY, listed, searched } from "./zones.js";
 
 /**
  * `battle`: two-player card battles whose rules, cards and decks are data.
@@ -17,13 +19,19 @@ import { fieldsNeeded, gather, labelKeys, mistakesIn, nearest, needing, report, 
 export type WordDef = Record<string, any>;
 
 type SchemaName =
-  | "ability" | "effects" | "condition" | "pick" | "filter" | "cost" | "changes" | "amount"
+  | "ability" | "effects" | "condition" | "pick" | "filter" | "cost" | "changes"
+  /** A whole number; that, or a number of cards that are counted; how many to choose, and to discard. */
+  | "whole" | "amount" | "count" | "discard"
   /** One event's name; conditions on a player; and the names of things the game defines. */
-  | "event" | "player" | "card" | "keyword" | "type" | "number" | "kind" | "deck" | "phase";
+  | "event" | "player" | "card" | "keyword" | "type" | "tag" | "number" | "kind" | "deck" | "phase"
+  /** Where a filter looks, and where a card can be put. */
+  | "zone" | "place";
 
 /** The game's own words, and the schemas that refer to each other. */
 export interface Words {
-  kinds: string[]; numbers: string[]; types: string[]; tags: string[]; zones: string[]; phases: string[];
+  kinds: string[]; numbers: string[]; types: string[]; tags: string[]; phases: string[];
+  /** Only those that the game adds. */
+  zones: string[];
   cards: string[]; decks: string[];
   keywords: Record<string, WordDef>; verbs: Record<string, WordDef>;
   schema: Record<SchemaName, z.ZodType>;
@@ -31,8 +39,9 @@ export interface Words {
 
 const note = z.string().optional().describe("Anything you want to remember; the game ignores it");
 const editorSchema = z.string().optional().describe("For editors: the schema this file follows");
-const amount = z.number().int().min(0).max(1000);
-const ZONES = ["deck", "hand", "table", "discard"];
+const whole = z.number().int().min(0).max(1000);
+/** Beside the zones, a filter can look in these. */
+const PLACES = ["in play", "any"];
 
 // ---------------------------------------------------------------------------------------------
 // The game's words and the schemas made from them
@@ -49,10 +58,17 @@ const isOpen = new WeakSet<Words>();
 
 interface Choice { blocks: Map<string, z.ZodType>; bare: string[]; own: boolean }
 /** Schemas that editors get once, under "$defs". `choice`: a place for one of several blocks. */
-const shared = new WeakMap<object, { name: string; schema: z.ZodType; choice?: () => Choice }>();
+const shared = new WeakMap<object, { name: string; schema: () => z.ZodType; choice?: () => Choice }>();
 
 function named<T extends z.ZodType>(name: string, schema: T, choice?: () => Choice): T {
-  shared.set(schema._zod.def, { name, schema, choice });
+  shared.set(schema._zod.def, { name, schema: () => schema, choice });
+  return schema;
+}
+
+/** A named schema that isn't made yet, for a place inside itself: a filter within a filter. */
+function within(name: string, get: () => z.ZodType): z.ZodType {
+  const schema = z.any().superRefine((v, ctx) => report(ctx, mistakesIn(get(), v)));
+  shared.set(schema._zod.def, { name, schema: get });
   return schema;
 }
 
@@ -68,7 +84,7 @@ function makeWords(raw: unknown, open: boolean): Words {
     numbers: texts(keysOf(r.types).flatMap((t) => list(obj(r.types[t]).stats))),
     types: keysOf(r.types),
     tags: texts(keysOf(r.cards).flatMap((c) => obj(r.cards[c]).tag)),
-    zones: ZONES,
+    zones: keysOf(r.zones).filter((zone) => !Object.hasOwn(BUILT_IN, zone)),
     phases: texts(list(r.turn).map((p) => obj(p).phase)),
     cards: keysOf(r.cards),
     decks: keysOf(r.decks),
@@ -79,11 +95,19 @@ function makeWords(raw: unknown, open: boolean): Words {
   if (open) isOpen.add(w);
   const own = (what: string, from: string, known: string[]) => (open ? z.string() : word({ what, from }, known));
   const s = w.schema;
-  s.amount = amount;
+  const filter = within("filter", () => s.filter), counted = z.strictObject({ count: filter.describe("One for each of these cards"), note });
+  const upTo = z.strictObject({ upTo: whole, note });
+  s.whole = whole;
+  s.amount = named("amount", z.union([whole, counted]));
+  s.count = named("count", z.union([whole, counted, upTo]));
+  s.discard = named("discard", z.union([whole, counted, upTo, z.strictObject({ downTo: whole, note }), z.literal("all")]));
   s.event = named("event", word({ what: "event" }, blocksOf("event").map((b) => b.word)));
   s.card = own("card", "cards", w.cards);
   s.deck = own("deck", "decks", w.decks);
   s.type = own("type", "types", w.types);
+  s.tag = own("tag", "cards", w.tags);
+  s.zone = own("zone", "zones", [...PLACES, "deck", ...searched(w.zones)]);
+  s.place = own("zone", "zones", ["hand", "discard", ...w.zones]);
   s.number = own("number", "types", w.numbers);
   s.kind = own("resource", "resources", w.kinds);
   s.keyword = own("keyword", "keywords", Object.keys(w.keywords));
@@ -93,18 +117,26 @@ function makeWords(raw: unknown, open: boolean): Words {
   s.condition = oneOf(w, "condition");
   const pick = oneOf(w, "pick");
   s.pick = named("picks", z.union([pick, z.array(pick).min(1)]));
-  const bound = z.union([amount, s.number]).optional();
+  const bound = z.union([whole, s.number, counted]).optional();
   const compared = named("number", z.union([
-    amount, s.number, z.strictObject({ atLeast: bound, atMost: bound, exactly: bound, note }),
+    whole, s.number, z.strictObject({ atLeast: bound, atMost: bound, exactly: bound, note }), counted,
   ]));
+  const anyOf = (one: z.ZodType) => z.union([one, z.array(one).min(1)]).optional();
   s.filter = named("filter", keyed(w, w.numbers, compared, { what: "field", noun: "number", from: "types" }, {
     of: z.enum(["you", "opponent"]).optional().describe("Whose cards"),
-    type: s.type.optional(),
+    type: anyOf(s.type).describe("Its type, or any of these"),
+    tag: anyOf(s.tag).describe("A tag that it has, or any of these"),
+    name: anyOf(s.card).describe("Its name, or any of these"),
+    keyword: anyOf(s.keyword).describe("A keyword that it has now, or any of these"),
+    zone: anyOf(s.zone).describe("Where it is, or any of these; if left out, in play. `\"stack\"` means while it is being played, `\"any\"` every zone whose cards everybody sees"),
     other: z.boolean().optional().describe("true: not this card itself"),
     ready: z.boolean().optional(),
     attacking: z.boolean().optional(),
     here: z.enum(["since your turn began"]).optional().describe("Since when it has been in play"),
+    cost: compared.optional().describe("What it costs in all, as printed"),
     damage: compared.optional().describe("The damage on it"),
+    not: filter.optional().describe("Not a card like this"),
+    anyOf: z.array(filter).min(1).optional().describe("Like at least one of these"),
   }));
   s.player = named("player", keyed(w, w.kinds, compared, { what: "field", noun: "resource", from: "resources" }, { life: compared.optional() }));
   s.cost = named("cost", parts(w, "cost", { what: "cost", noun: "resource", from: "resources" }));
@@ -183,6 +215,7 @@ function oneOf(w: Words, group: Group): z.ZodType {
 /** The fields that a card of any type can have; its type's numbers stand beside them. */
 const cardFields = (w: Words) => ({
   type: w.schema.type.describe("One of the game's card types") as z.ZodType<string>,
+  tag: z.array(z.string().min(1)).optional().describe("What else it is, for filters to ask for"),
   cost: (w.schema.cost as z.ZodType<Record<string, any>>).optional(),
   keywords: z.array(w.schema.keyword as z.ZodType<string>).optional(),
   abilities: z.array(w.schema.ability as z.ZodType<any>).optional(),
@@ -196,7 +229,7 @@ type CardFields = z.output<z.ZodObject<ReturnType<typeof cardFields>>>;
 export interface CardRules extends CardFields { [number: string]: any }
 
 const cardSchema = (w: Words) =>
-  keyed(w, w.numbers, amount, { what: "field", noun: "number", from: "types" }, cardFields(w)) as z.ZodType<CardRules>;
+  keyed(w, w.numbers, whole, { what: "field", noun: "number", from: "types" }, cardFields(w)) as z.ZodType<CardRules>;
 
 const deckFields = (w: Words) => ({
   $schema: editorSchema,
@@ -210,11 +243,14 @@ const rulesSchema = (w: Words) => {
   const ability = w.schema.ability as z.ZodType<any>, number = w.schema.number as z.ZodType<string>;
   const deck = w.schema.deck as z.ZodType<string>;
   const income = z.strictObject({
-    first: amount.describe("How many you get on your first turn"),
-    growsBy: amount.optional().describe("How many more you get each turn after that"),
-    max: amount.optional().describe("The most you get in one turn"),
+    first: whole.describe("How many you get on your first turn"),
+    growsBy: whole.optional().describe("How many more you get each turn after that"),
+    max: whole.optional().describe("The most you get in one turn"),
     note,
   });
+  const label = z.string().min(1).describe("What players call it");
+  const renamed = Object.fromEntries(Object.keys(BUILT_IN).map((zone) => [zone, z.strictObject({ label, note }).optional()]));
+  const zone = z.strictObject({ label, seenBy: z.enum(["everyone"]).describe("Who sees the cards there"), note });
   return z.strictObject({
     $schema: editorSchema,
     format: z.literal(1).describe("The version of the file format"),
@@ -234,6 +270,8 @@ const rulesSchema = (w: Words) => {
       stats: z.array(z.string().min(1)).optional().describe("The numbers that these cards have"),
       note,
     })).describe("The kinds of cards"),
+    zones: (names(zone, renamed) as z.ZodType<Record<string, { label: string; seenBy?: "everyone"; note?: string }>>).optional()
+      .describe("More places for cards, such as an exile. A built-in one can get another label"),
     setup: z.strictObject({
       openingHand: z.number().int().min(0).max(100).describe("Cards each player starts with"),
       mulligan: z.enum(["redraw once"]).optional().describe("Whether players may replace their opening hand; left out: no"),
@@ -287,20 +325,20 @@ export type DeckRules = BattleRules["decks"][string];
 
 const scenarioSchema = (w: Words) => {
   const card = w.schema.card, count = z.number().int().min(-1000).max(1000);
-  const zones = (value: (zone: string) => z.ZodType) => Object.fromEntries(w.zones.map((zone) => [zone, value(zone).optional()]));
+  const zones = (value: (zone: string) => z.ZodType) => Object.fromEntries(listed(w.zones).map((zone) => [zone, value(zone).optional()]));
   const resources = { what: "field", noun: "resource", from: "resources" };
   const inPlay = z.strictObject({
     card,
     ready: z.boolean().optional(),
-    damage: amount.optional(),
+    damage: whole.optional(),
     new: z.boolean().optional().describe("true: it came into play this turn"),
     note,
   });
-  const start = keyed(w, w.kinds, amount, resources, {
+  const start = keyed(w, w.kinds, whole, resources, {
     life: count.optional(), ...zones((zone) => z.array(zone === "table" ? z.union([card, inPlay]) : card)),
   }).optional();
-  const end = keyed(w, w.kinds, amount, resources, {
-    life: count.optional(), ...zones(() => z.union([amount, z.array(card)])),
+  const end = keyed(w, w.kinds, whole, resources, {
+    life: count.optional(), ...zones(() => z.union([whole, z.array(card)])),
   }).optional();
   const moves = z.array(z.string());
   return z.strictObject({
@@ -310,13 +348,13 @@ const scenarioSchema = (w: Words) => {
     note,
     start: z.strictObject({
       turn: z.number().int().min(1).optional(), phase: w.schema.phase.optional(), you: start, opponent: start, note,
-    }).optional().describe("How the game stands. What you leave out: life is as in the rules, resources are 0, hand, table and discard pile are empty, and the deck is the whole deck"),
+    }).optional().describe("How the game stands. What you leave out: life is as in the rules, resources are 0, all zones but the deck are empty, and the deck is the whole deck"),
     moves: moves.describe("The moves, as the game writes them"),
     legal: moves.optional().describe("Moves that must be possible afterwards"),
     notLegal: moves.optional().describe("Moves that must not be possible afterwards"),
     expect: z.strictObject({
       you: end, opponent: end,
-      cards: names(keyed(w, w.numbers, count, { what: "field", noun: "number", from: "types" }, { ready: z.boolean().optional(), damage: amount.optional() })).optional(),
+      cards: names(keyed(w, w.numbers, count, { what: "field", noun: "number", from: "types" }, { ready: z.boolean().optional(), damage: whole.optional() })).optional(),
       winner: z.enum(["you", "opponent", "draw"]).optional(),
       ending: z.string().optional().describe("Why the game ended"),
       note,
@@ -335,7 +373,7 @@ export const scenarioMistakes = (rules: BattleRules, scenario: unknown): Mistake
 /** What no single field can see. */
 function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
   const r = obj(raw), out: Mistake[] = [];
-  for (const [section, what, all] of [["cards", "card", w.cards], ["decks", "deck", w.decks]] as const) {
+  for (const [section, what, all] of [["cards", "card", w.cards], ["decks", "deck", w.decks], ["zones", "zone", w.zones]] as const) {
     for (const name of all) {
       const path = [section, name];
       if (name === "") out.push({ path, message: `a ${what}'s name can't be empty` });
@@ -353,6 +391,10 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
   const reserved = (path: (string | number)[], what: string) => out.push({ path, message: `a ${what}'s name can't be "__proto__"` });
   for (const name of w.cards) if (name === "__proto__") reserved(["cards", name], "card");
   for (const name of w.decks) if (name === "__proto__") reserved(["decks", name], "deck");
+  for (const name of w.zones) {
+    if (name === "__proto__") reserved(["zones", name], "zone");
+    if (w.kinds.includes(name)) out.push({ path: ["zones", name], message: `"${name}" is a resource already, so it can't name a zone` });
+  }
   const fixed = Object.keys(cardFields(w));
   for (const name of w.cards) {
     const card = obj(r.cards[name]);
@@ -386,7 +428,7 @@ function crossChecks(raw: unknown, w: Words, found: Mistake[]): Mistake[] {
       }
     }
   });
-  out.push(...neverPlayable(r, w));
+  out.push(...neverPlayable(r, w), ...misplacedFilters(r));
   return out;
 }
 
@@ -397,6 +439,11 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     if ([picks].flat().some((pick) => Object.hasOwn(obj(pick), "target"))) {
       out.push({ path, message: 'nobody is asked for a "target" here; "each" means all cards like this' });
     }
+  };
+  /** Cards are chosen and found while effects happen. */
+  const unsettled = (path: Path, picks: unknown) => {
+    const word = ["choose", "top"].find((w) => [picks].flat().some((pick) => Object.hasOwn(obj(pick), w)));
+    if (word) out.push({ path, message: `"${word}" is settled as an effect happens, and this ability has no effects; "each" means all cards like this` });
   };
   const forCards = (path: Path, node: any) => {
     if (!Object.hasOwn(obj(node), "give")) return;
@@ -411,12 +458,21 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       out.push({ path: at, message: `"${effect.create}" can't come into play: cards of type "${type}" go to the discard pile` });
     }
     if (!asked) unasked(at, Object.values(obj(effect)).flat());
+    const { count, ...rest } = obj(effect), chooses = Object.values(rest).flat().some((pick) => Object.hasOwn(obj(pick), "choose"));
+    if (count !== undefined && !chooses && !Object.hasOwn(rest, "create")) {
+      out.push({ path: at, message: '"count" says how many cards to "choose", and this effect lets nobody choose' });
+    }
     forCards(at, effect);
   });
   const ability = (path: Path, node: any) => {
     effects(path, node, !Object.hasOwn(obj(node), "asSoonAs"));
     const { to } = obj(node);                                                      // of "while" and "always"
     unasked(path, to);
+    unsettled(path, to);
+    for (const pick of new Set([to].flat())) {
+      const outside = [obj(obj(pick).each).zone ?? []].flat().find((zone) => !["in play", ...IN_PLAY].includes(zone));
+      if (outside !== undefined) out.push({ path, message: `only cards in play can be changed, so "zone" can't be "${outside}" here` });
+    }
     if ([to].flat().includes("it")) {
       out.push({ path, message: '"it" is what an effect dealt with, and this ability has no effects; "this" means the card itself' });
     }
@@ -426,6 +482,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     const card = obj(r.cards[name]), path = ["cards", name];
     if (obj(card.cost).tap === "this") {
       out.push({ path: [...path, "cost"], message: "a card is played from the hand, where it can't be tapped" });
+    }
+    if (obj(card.cost).sacrifice === "this") {
+      out.push({ path: [...path, "cost"], message: "a card is played from the hand, where it can't be sacrificed; \"discard\" is for cards in the hand" });
     }
     const keywords = list(card.keywords);
     for (const k of new Set(keywords.filter((k, i) => keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
@@ -458,6 +517,7 @@ function definitionsOf(raw: unknown, w: Words): Definition[] {
     ...w.types.flatMap((t) => ["number", numberOf(t)].flatMap((noun) => inList(obj(r.types[t]).stats, noun, "number", ["types", t, "stats"]))),
     ...inList(obj(r.resources).kinds, "resource", "resource", ["resources", "kinds"]),
     ...Object.keys(w.keywords).map((word) => ({ noun: "keyword", what: "keyword", word, path: ["keywords", word] })),
+    ...w.zones.map((word) => ({ noun: "zone", what: "zone", word, path: ["zones", word] })),
   ];
 }
 
@@ -469,7 +529,7 @@ function usedWords(raw: unknown): Set<string> {
     else if (Array.isArray(v)) v.forEach(walk);
     else for (const k of keysOf(v)) { used.add(k); walk(obj(v)[k]); }
   };
-  const { types, resources, keywords, ...rest } = obj(raw);
+  const { types, resources, keywords, zones: _, ...rest } = obj(raw);
   const { kinds, ...income } = obj(resources);
   walk([rest, income, Object.values(obj(keywords)), Object.values(obj(types)).map((t) => ({ ...obj(t), stats: [] }))]);
   return used;
@@ -480,7 +540,8 @@ function takenWords(definitions: Definition[], w: Words): Mistake[] {
   const plain = makeWords({}, true), keys = (s: z.ZodType) => Object.keys((s as z.ZodObject).shape);
   const taken: Record<string, string[]> = {
     number: [...Object.keys(cardFields(w)), ...keys(plain.schema.filter), ...keys(plain.schema.changes)],
-    resource: [...keys(plain.schema.cost), ...keys(plain.schema.player), ...w.zones],
+    resource: [...keys(plain.schema.cost), ...keys(plain.schema.player), ...listed([])],
+    zone: [...PLACES, ...keys(plain.schema.player)],
   };
   return definitions.filter((d) => taken[d.noun]?.includes(d.word)).map((d) => (
     { path: d.path, word: true, message: `"${d.word}" is a word of the format, so it can't name a ${d.what}` }));
@@ -509,7 +570,7 @@ function mistakesOf(raw: unknown): Mistake[] {
 function withoutNotes(raw: any): BattleRules {
   const rules = structuredClone(raw);
   const decks = Object.values(rules.decks).map((d: any) => d.cards);
-  for (const named of [rules.types, rules.resources.income, rules.keywords, rules.cards, rules.decks, ...decks]) {
+  for (const named of [rules.types, rules.zones, rules.resources.income, rules.keywords, rules.cards, rules.decks, ...decks]) {
     if (named) { delete named.$schema; delete named.note; }
   }
   return rules;
@@ -539,7 +600,7 @@ function jsonSchema(schema: z.ZodType): any {
         if (!def || !c.path.length) return;
         const { description } = c.jsonSchema;
         for (const k of Object.keys(c.jsonSchema)) delete (c.jsonSchema as any)[k];
-        const make = () => (def.choice ? choices(def.name, def.choice()) : convert(def.schema));
+        const make = () => (def.choice ? choices(def.name, def.choice()) : convert(def.schema()));
         Object.assign(c.jsonSchema, define(def.name, make), description && { description });
       },
     });

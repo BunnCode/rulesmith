@@ -1,5 +1,6 @@
 import type { Outcome } from "../../core/game.js";
 import type { Battle, Filter } from "./compile.js";
+import { inPlay } from "./zones.js";
 
 /**
  * A battle under way, as plain data.
@@ -29,23 +30,26 @@ export interface Frame {
   n: number;
   /** The targets chosen, for each of `Script.targets`; those that are gone are taken out as it happens. */
   targets: Ref[][];
+  /** The cards settled so far for each of the `asks` of the effect that comes next, or of the cost being paid. */
+  got: Ref[][];
   /** The extra costs that were paid. */
   paid: string[];
   /** Whether the last effect happened. */
   did: boolean;
 }
 
-export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, targets: [], paid: [], did: false });
+export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, targets: [], got: [], paid: [], did: false });
 
 /**
- * A card outside the decks. It gets its id when it leaves the deck, so ids say when a card came,
- * never which card it is.
+ * A card outside the decks, or in a known place in one. It gets its id when it leaves the deck or is
+ * found there, so ids say when a card came, never which card it is. In a hand it gets a new one if it
+ * comes from where everybody sees it: whatever still points at the old one doesn't mean the card any more.
  */
 export interface BCard {
   /** Its place in `Battle.cards`; `UNKNOWN` in an observation whose player doesn't know it. */
   def: number;
   owner: Player;
-  /** Which of its owner's cards with this name it is: the lowest number free when it arrived in play; 0 elsewhere. */
+  /** Which of its owner's cards with this name it is: the lowest number free when it arrived in play or on the stack; 0 elsewhere. */
   nr: number;
   /** Who knows it: 1 for P1, 2 for P2, 3 for both. */
   known: number;
@@ -69,15 +73,20 @@ export interface BSide {
   life: number;
   resources: Record<string, number>;
   /**
-   * How many of each card (by its place in `Battle.cards`) the deck holds: it has no order. In an
-   * observation, the other player's unknown cards are counted here too.
+   * How many of each card (by its place in `Battle.cards`) the deck holds, besides those in `top` and
+   * `bottom`: they have no order. In an observation, the other player's unknown cards are counted here too.
    */
   deck: number[];
+  /** The cards on top of the deck that somebody has seen there, the next one first, and those put at the bottom, the last one last. */
+  top: Ref[];
+  bottom: Ref[];
   /** In the order of the files; in an observation the unknown cards come first. */
   hand: Ref[];
   /** In order of arrival, like the discard pile. */
   table: Ref[];
   discard: Ref[];
+  /** The cards in each zone that the game adds. */
+  piles: Record<string, Ref[]>;
 }
 
 /** What waits to be done. The queue's head decides who acts, if anybody has to. */
@@ -90,8 +99,22 @@ export type Step =
   | { t: "target"; item: StackItem }
   /** p chooses the next card that defends. */
   | { t: "defend"; p: Player }
-  /** The card whose effects have just happened leaves the stack. */
-  | { t: "putAway" }
+  /** This card, whose effects have just happened, leaves the stack. */
+  | { t: "putAway"; ref: Ref }
+  /**
+   * The player of `f` chooses cards for an ask (its place in `Battle.asks`), from left to right: `most` at
+   * most, and `least` at least. They go to the effect or the cost behind this step, to its frame number `to`.
+   */
+  | { t: "choose"; ask: number; f: Frame; to: number; least: number; most: number; chosen: Ref[] }
+  /** Chance shows the `n` cards on top of p's deck to those in `known`, one at a time; `at` of them are found. If `to` is there, they are for that frame, as above. */
+  | { t: "find"; p: Player; n: number; at: number; known: number; to?: number }
+  /**
+   * p has looked at cards on top of their deck, of which `n` are still there, and chooses those that go to
+   * the bottom: none before number `from`; `down` went there. Then `placed` counts the cards whose order on top is settled.
+   */
+  | { t: "look"; p: Player; n: number; from: number; down: number; placed?: number }
+  /** What was played or used goes on the stack once its cost (the place in `Battle.costs`) is paid. */
+  | { t: "pay"; item: StackItem; cost: number }
   /**
    * Effects (their places in `Battle.effects`) in order, from number `at` on. What a standing rule does
    * for several cards has a frame for each: every effect happens for all of them, from number `turn` on,
@@ -186,15 +209,18 @@ export type BMove =
   | { k: "done" }
   /** Don't answer. */
   | { k: "pass" }
-  /** The next target of a trigger. */
+  /** The next target of a trigger, or the next card that the queue's head asks for. */
   | { k: "choose"; ref: Ref }
   /** Chance: this card (its place in `Battle.cards`) is drawn. */
-  | { k: "draw"; def: number };
+  | { k: "draw"; def: number }
+  /** Chance: this card is the next that is found on top of a deck. */
+  | { k: "find"; def: number };
 
 /** Before anything has been dealt. */
 export function emptyState(b: Battle): BState {
   const side = (p: Player): BSide => ({
-    life: b.life, resources: { ...b.noResources }, deck: b.decks[p], hand: [], table: [], discard: [],
+    life: b.life, resources: { ...b.noResources }, deck: b.decks[p], top: [], bottom: [], hand: [], table: [], discard: [],
+    piles: Object.fromEntries(b.zones.map((zone) => [zone, []])),
   });
   return {
     turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], attack: null, passes: 0,
@@ -239,31 +265,41 @@ export function inFileOrder(s: BState, refs: Ref[]): Ref[] {
 }
 
 /**
- * Takes a card that is about to be shown out of its owner's hand, and gives its id from now on.
- * Ids say when a card was drawn, and the other player mustn't learn which draw this one was: so it
- * takes the lowest id among the cards of this hand that they don't know.
+ * Shows a card in a hand to everybody, and gives its id from now on. Ids say when a card was drawn, and
+ * the other player mustn't learn which draw this one was: so it takes the lowest id among the cards of
+ * this hand that they don't know.
  */
-export function takeFromHand(s: BState, ref: Ref): Ref {
+export function show(s: BState, ref: Ref): Ref {
   const card = s.cards[ref]!, side = s.sides[card.owner], other = 2 - card.owner;           // the other player's bit in `known`
   const hidden = card.known & other ? [ref] : side.hand.filter((r) => !(s.cards[r]!.known & other));
   const id = Math.min(...hidden);
   s.cards[ref] = s.cards[id];
   s.cards[id] = { ...card, known: EVERYONE };
-  side.hand = inFileOrder(s, side.hand.filter((r) => r !== id));
+  if (id !== ref) side.hand = inFileOrder(s, side.hand.slice());
   return id;
+}
+
+/** Takes a card that everybody sees from now on out of its owner's hand, and gives its id. */
+export function takeFromHand(s: BState, ref: Ref): Ref {
+  const id = show(s, ref), side = s.sides[s.cards[id]!.owner];
+  side.hand = side.hand.filter((r) => r !== id);
+  return id;
+}
+
+/** The lowest number that none of these cards has: "#2" for a second one of its name and side. */
+function freeNumber(s: BState, ref: Ref, among: Ref[]): number {
+  const { def, owner } = s.cards[ref]!, taken: number[] = [];
+  for (const r of among) if (r !== ref && s.cards[r]!.def === def && s.cards[r]!.owner === owner) taken.push(s.cards[r]!.nr);
+  let nr = 1;
+  while (taken.includes(nr)) nr++;
+  return nr;
 }
 
 /** A card comes into play, and everybody sees it. It still has to be put somewhere. */
 export function arrive(s: BState, ref: Ref): void {
-  const { def, owner } = s.cards[ref]!, taken = new Set<number>();
-  let order = 1, nr = 1;
-  for (const c of s.cards) {
-    if (!c) continue;
-    if (c.order >= order) order = c.order + 1;
-    if (c.owner === owner && c.def === def) taken.add(c.nr);
-  }
-  while (taken.has(nr)) nr++;
-  change(s, ref, { nr, order, known: EVERYONE, arrived: s.turn });
+  let order = 1;
+  for (const c of s.cards) if (c && c.order >= order) order = c.order + 1;
+  change(s, ref, { nr: freeNumber(s, ref, inPlay(s)), order, known: EVERYONE, arrived: s.turn });
 }
 
 export function putOnTable(s: BState, ref: Ref): void {
@@ -272,19 +308,67 @@ export function putOnTable(s: BState, ref: Ref): void {
   side.table = [...side.table, ref];
 }
 
-/** Nothing stays on a card that leaves play. */
-export function leavePlay(b: Battle, s: BState, ref: Ref): void {
-  const side = s.sides[s.cards[ref]!.owner];
-  side.table = side.table.filter((r) => r !== ref);
-  if (s.attack?.defenders.includes(ref)) s.attack = { ...s.attack, defenders: s.attack.defenders.filter((r) => r !== ref) };
-  change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0, given: [] });
-  discard(b, s, ref);
+export function putOnStack(s: BState, item: StackItem): void {
+  const { self } = item.f;
+  if (item.card) change(s, self, { nr: freeNumber(s, self, s.stack.flatMap(({ card, f }) => (card ? [f.self] : []))) });
+  s.stack = [...s.stack, item];
+  s.passes = 0;
 }
 
-/** Puts a card on its owner's discard pile. A token is gone instead. */
-export function discard(b: Battle, s: BState, ref: Ref): void {
-  const { def, owner } = s.cards[ref]!, side = s.sides[owner];
-  if (!b.cards[def].token) side.discard = [...side.discard, ref];
+const without = (refs: Ref[], ref: Ref): Ref[] => refs.filter((r) => r !== ref);
+
+/** Takes a card out of whatever zone it is in, except a hand. */
+function takeOut(s: BState, ref: Ref): void {
+  const side = s.sides[s.cards[ref]!.owner];
+  if (side.table.includes(ref)) side.table = without(side.table, ref);
+  else if (s.attack?.defenders.includes(ref)) s.attack = { ...s.attack, defenders: without(s.attack.defenders, ref) };
+  else if (s.stack.some(({ card, f }) => card && f.self === ref)) s.stack = s.stack.filter(({ card, f }) => !card || f.self !== ref);
+  else if (side.discard.includes(ref)) side.discard = without(side.discard, ref);
+  else if (side.top.includes(ref)) side.top = without(side.top, ref);
+  else for (const zone in side.piles) if (side.piles[zone].includes(ref)) side.piles = { ...side.piles, [zone]: without(side.piles[zone], ref) };
+}
+
+/**
+ * Moves a card to its owner's hand, their discard pile or a zone of the game, and gives its id from now
+ * on; null for a token, which is gone. Nothing that happened to it in play stays on it.
+ */
+export function moveTo(b: Battle, s: BState, ref: Ref, to: string): Ref | null {
+  const { def, owner, known } = s.cards[ref]!, side = s.sides[owner], toHand = to === "hand";
+  const fromHand = side.hand.includes(ref), fromDeck = side.top.includes(ref);
+  if (fromHand && toHand) return ref;
+  if (fromHand) ref = takeFromHand(s, ref);
+  else takeOut(s, ref);
+  change(s, ref, { nr: 0, ready: true, damage: 0, arrived: 0, given: [], known: toHand ? known : EVERYONE });
+  if (b.cards[def].token) return null;
+  if (toHand) {
+    if (!fromDeck) ref = newCard(s, owner, def, known);
+    putInHand(s, owner, ref);
+  } else if (to === "discard") side.discard = [...side.discard, ref];
+  else side.piles = { ...side.piles, [to]: [...side.piles[to], ref] };
+  return ref;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Decks
+
+export const deckSize = ({ deck, top, bottom }: BSide): number => deck.reduce((sum, n) => sum + n, top.length + bottom.length);
+
+/** The card that is number `at` from the top, if that is settled: chance decides about all others. */
+export function settledAt({ deck, top, bottom }: BSide, at: number): Ref | undefined {
+  return top[at] ?? (deck.some((n) => n > 0) ? undefined : bottom[at - top.length]);
+}
+
+/** From now on this card is number `at` from the top of p's deck, and those in `known` know it. All above it are settled. */
+export function settleAt(s: BState, p: Player, at: number, def: number, known: number): Ref {
+  const side = s.sides[p], settled = settledAt(side, at);
+  if (settled === undefined) side.deck = counted(side.deck, def, -1);
+  const ref = settled ?? newCard(s, p, def, 0);
+  if (side.top[at] === undefined) {
+    side.top = [...side.top, ref];
+    side.bottom = side.bottom.filter((r) => r !== ref);
+  }
+  change(s, ref, { known: s.cards[ref]!.known | known });
+  return ref;
 }
 
 /** p draws n cards after everything else that waits, or `first`. */

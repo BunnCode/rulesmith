@@ -4,7 +4,7 @@
 
 Cards, keywords and the rules of a game are written with the words on this page. Below each word is what it means, what can stand beside it, and a card that uses it, with the sentence that the tool reads from that card. Every example is also a test, so it works as shown.
 
-The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. If a figure is **tireless**, it becomes ready again the first time it attacks each turn.
+The examples belong to a small game of their own. A **figure** has power and health, stays on the table and can attack. An **order** happens once and is gone. Both are paid for with **coins**, and an order in your hand can defend. Figures in the examples are called Scout, Boulder and Helper. The game has one more zone, **exile**, whose cards everybody sees. If a figure is **tireless**, it becomes ready again the first time it attacks each turn.
 
 ## Abilities
 
@@ -130,6 +130,7 @@ Deal this much damage to something.
 Beside it:
 
 - `to`: Which cards and players
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
 
 ```json
 {
@@ -157,6 +158,17 @@ Gain this much life.
 
 > Example. Order, cost 1, defence 2. Gain 3 life.
 
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "gainLife": { "count": { "of": "you", "type": "figure" } } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Gain 1 life for each figure you have.
+
 ### `draw`
 
 Draw this many cards.
@@ -176,6 +188,10 @@ Draw this many cards.
 
 Put a new card with this name into play.
 
+Beside it:
+
+- `count` (can be left out): How many; if left out, one
+
 ```json
 {
   "Example": {
@@ -187,9 +203,24 @@ Put a new card with this name into play.
 
 > Example. Order, cost 1, defence 1. Create a Helper.
 
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 2 }, "defence": 1,
+    "do": [{ "create": "Helper", "count": 2 }]
+  }
+}
+```
+
+> Example. Order, cost 2, defence 1. Create 2 Helpers.
+
 ### `destroy`
 
 Destroy something in play.
+
+Beside it:
+
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
 
 ```json
 {
@@ -202,6 +233,76 @@ Destroy something in play.
 
 > Example. Order, cost 4, defence 1. Destroy target figure.
 
+### `move`
+
+Put cards into another zone of their owner. What happened to a card in play is over then, and a token is gone.
+
+Beside it:
+
+- `to`: The zone: `"hand"`, `"discard"` or one of the game's own `zones`
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
+
+```json
+{
+  "Stronger": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "give": { "power": 2 }, "to": { "target": { "type": "figure" } } }]
+  },
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "move": { "target": { "type": "figure" } }, "to": "hand" }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Return target figure to its owner's hand.
+
+### `discard`, as an effect
+
+Put this many cards from your hand on your discard pile; you choose them. `{ "upTo": 2 }` lets you stop earlier, `{ "downTo": 7 }` leaves 7 in your hand, and `"all"` leaves none.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "discard": { "downTo": 7 } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Discard down to 7 cards.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "draw": 2 }, { "discard": 1 }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Draw 2 cards, then discard a card.
+
+### `look`
+
+Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, then the order of the others.
+
+Beside it:
+
+- `of` (`"deck"`): Where they are
+- `put` (`"any to the bottom"`): What you may do with them; the rest goes back on top in any order
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "look": 2, "of": "deck", "put": "any to the bottom" }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Look at the top 2 cards of your deck; put any of them at the bottom and the rest back on top in any order.
+
 ### `give`
 
 Change something: its numbers or its keywords.
@@ -209,6 +310,7 @@ Change something: its numbers or its keywords.
 Beside it:
 
 - `to`: Which cards
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
 - `until` (can be left out; `"endOfTurn"`): When it is over; if left out, when the card leaves play
 
 ```json
@@ -237,6 +339,10 @@ Beside it:
 
 Ready something, so that it can be used again.
 
+Beside it:
+
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
+
 ```json
 {
   "Example": {
@@ -247,6 +353,25 @@ Ready something, so that it can be used again.
 ```
 
 > Example. Order, cost 2, defence 2. Ready target figure you have.
+
+### `tap`, as an effect
+
+Tap something, so that it can't attack or be tapped for a cost until it is ready again.
+
+Beside it:
+
+- `count` (can be left out): How many cards to `choose`; if left out, one. `{ "upTo": 2 }` lets the player stop earlier
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "tap": { "target": { "type": "figure" } } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Tap target figure.
 
 ## Events
 
@@ -269,7 +394,7 @@ This comes into play.
 
 ### `dies`
 
-This is destroyed.
+This is destroyed or sacrificed.
 
 ```json
 {
@@ -281,6 +406,28 @@ This is destroyed.
 ```
 
 > Example. Figure, cost 2, 2/1. When this dies, create a Helper.
+
+### `leaves`
+
+This leaves the table, wherever it goes.
+
+```json
+{
+  "Altar": {
+    "type": "order", "cost": { "sacrifice": { "choose": { "type": "figure" } } }, "defence": 1
+  },
+  "Homeward": {
+    "type": "order", "cost": {}, "defence": 1,
+    "do": [{ "move": { "target": { "type": "figure" } }, "to": "hand" }]
+  },
+  "Example": {
+    "type": "figure", "cost": { "coin": 1 }, "power": 1, "health": 1,
+    "abilities": [{ "when": ["enters", "leaves"], "do": [{ "draw": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 1, 1/1. When this enters or leaves, draw a card.
 
 ### `attacks`
 
@@ -459,7 +606,7 @@ Pay this many of the resource.
 
 > Example. Figure, cost 2, 3/1.
 
-### `tap`
+### `tap`, as a cost
 
 Tap this card; it must be ready.
 
@@ -474,9 +621,61 @@ Tap this card; it must be ready.
 
 > Example. Figure, cost 2, 1/2. Tap this: gain 1 life.
 
+### `discard`, as a cost
+
+Discard this many cards from your hand; you choose them. A card can't pay for itself.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 1, "health": 2,
+    "abilities": [{ "pay": { "discard": 1, "sacrifice": "this" }, "do": [{ "draw": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 1/2. Discard a card and sacrifice this: draw a card.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1, "discard": 1 }, "defence": 1,
+    "do": [{ "gainLife": 4 }]
+  }
+}
+```
+
+> Example. Order, cost 1 and discard a card, defence 1. Gain 4 life.
+
+### `sacrifice`
+
+Put a card of your own from play on your discard pile: `"this"`, or one that you choose. It dies.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 1, "health": 2,
+    "abilities": [{ "pay": { "sacrifice": "this" }, "do": [{ "damage": 2, "to": { "target": "any" } }] }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 1/2. Sacrifice this: deal 2 damage to any target.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1, "sacrifice": { "choose": { "type": "figure" } } }, "defence": 1,
+    "do": [{ "draw": 2 }]
+  }
+}
+```
+
+> Example. Order, cost 1 and sacrifice a figure, defence 1. Draw 2 cards.
+
 ## Picks
 
-Who or what is meant: after `to`, `destroy` and `ready`. A list means all of them.
+Who or what is meant: after `to`, `destroy`, `move`, `ready` and `tap`. A list means all of them.
 
 ### `target`
 
@@ -518,6 +717,51 @@ All cards like this.
 ```
 
 > Example. Order, cost 3, defence 1. Deal 1 damage to the opponent's figures.
+
+### `choose`
+
+Cards that the player chooses as the effect happens, one after another from left to right: `count` beside it says how many. Unlike a `target`, they are chosen last, and if there are none, the rest still happens. Only this can look in your own hand: `{ "of": "you", "zone": "hand" }`.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "ready": { "choose": { "type": "figure" } }, "count": { "upTo": 2 } }, { "gainLife": 1 }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Ready up to 2 figures, then gain 1 life.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "move": { "choose": { "of": "you", "zone": "hand" } }, "to": "exile" }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Put a card in your hand into exile.
+
+### `top`
+
+This many cards from the top of your deck; if it holds fewer, all of them.
+
+Beside it:
+
+- `of` (`"deck"`): Where they are
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 2 }, "defence": 1,
+    "do": [{ "move": { "top": 2, "of": "deck" }, "to": "exile" }]
+  }
+}
+```
+
+> Example. Order, cost 2, defence 1. Put the top 2 cards of your deck into exile.
 
 ### `this`
 

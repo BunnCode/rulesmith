@@ -3,7 +3,7 @@ import type { Block } from "./block.js";
 
 export const costs: Block[] = [
   {
-    group: "cost", word: "a resource of the game", own: "kinds", text: "Pay this many of the resource", value: (w) => w.schema.amount,
+    group: "cost", word: "a resource of the game", own: "kinds", text: "Pay this many of the resource", value: (w) => w.schema.whole,
     examples: [{
       card: { type: "figure", cost: { coin: 2 }, power: 3, health: 1 },
       reads: "Figure, cost 2, 3/1.",
@@ -35,5 +35,60 @@ export const costs: Block[] = [
       ],
     }],
     say: () => "tap this",
+  },
+  {
+    group: "cost", word: "discard", text: "Discard this many cards from your hand; you choose them. A card can't pay for itself", value: (w) => w.schema.whole,
+    examples: [{
+      card: {
+        type: "figure", cost: { coin: 2 }, power: 1, health: 2,
+        abilities: [{ pay: { discard: 1, sacrifice: "this" }, do: [{ draw: 1 }] }],
+      },
+      reads: "Discard a card and sacrifice this: draw a card.",
+      scenarios: [
+        {
+          name: "Both are gone before you draw", start: { you: { hand: ["Scout", "Boulder"], table: ["Example"], deck: ["Shelter"] } },
+          moves: ["use Example", "discard Scout"], expect: { you: { hand: ["Boulder", "Shelter"], table: 0, discard: ["Scout", "Example"] } },
+        },
+        { name: "Without a card to discard it can't be used", start: { you: { table: ["Example"] } }, moves: [], legal: ["attack with Example"], notLegal: ["use Example"] },
+      ],
+    }, {
+      card: { type: "order", cost: { coin: 1, discard: 1 }, defence: 1, do: [{ gainLife: 4 }] },
+      reads: "Order, cost 1 and discard a card, defence 1. Gain 4 life.",
+      scenarios: [
+        { name: "Another card", start: { you: { coin: 1, hand: ["Example", "Scout"] } }, moves: ["play Example", "discard Scout"], expect: { you: { hand: 0, life: 24 } } },
+        { name: "It can't pay for itself", start: { you: { coin: 1, hand: ["Example"] } }, moves: [], notLegal: ["play Example"] },
+      ],
+    }],
+    say: (node, t) => `discard ${t.amount(node.discard, "card")}`,
+  },
+  {
+    group: "cost", word: "sacrifice", text: "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",
+    value: (w) => z.union([z.literal("this"), z.strictObject({ choose: w.schema.filter })]),
+    examples: [{
+      card: {
+        type: "figure", cost: { coin: 2 }, power: 1, health: 2,
+        abilities: [{ pay: { sacrifice: "this" }, do: [{ damage: 2, to: { target: "any" } }] }],
+      },
+      reads: "Sacrifice this: deal 2 damage to any target.",
+      scenarios: [{
+        name: "Once", start: { you: { table: ["Example"] } },
+        moves: ["use Example > P2"], notLegal: ["use Example > P2"], expect: { you: { table: 0, discard: ["Example"] }, opponent: { life: 18 } },
+      }],
+    }, {
+      card: { type: "order", cost: { coin: 1, sacrifice: { choose: { type: "figure" } } }, defence: 1, do: [{ draw: 2 }] },
+      reads: "Order, cost 1 and sacrifice a figure, defence 1. Draw 2 cards.",
+      scenarios: [
+        {
+          name: "One of yours", start: { you: { coin: 1, hand: ["Example"], table: ["Scout", "Boulder"] }, opponent: { table: ["Helper"] } },
+          moves: ["play Example"], legal: ["sacrifice Scout", "sacrifice Boulder"], notLegal: ["sacrifice P2 Helper", "done"],
+        },
+        {
+          name: "It is gone, whatever comes of it", start: { you: { coin: 1, hand: ["Example"], table: ["Scout", "Boulder"] } },
+          moves: ["play Example", "sacrifice Boulder"], expect: { you: { table: ["Scout"], hand: 2, discard: ["Boulder", "Example"] } },
+        },
+        { name: "Without a figure it can't be played", start: { you: { coin: 1, hand: ["Example"] }, opponent: { table: ["Scout"] } }, moves: [], notLegal: ["play Example"] },
+      ],
+    }],
+    say: (node, t) => `sacrifice ${t.pick(node.sacrifice)}`,
   },
 ];

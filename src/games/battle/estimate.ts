@@ -1,8 +1,10 @@
 import { results } from "../../core/game.js";
 import type { Battle } from "./compile.js";
+import { mayStop } from "./choices.js";
 import { applyMove } from "./engine.js";
 import type { BMove, BState, Player, Ref } from "./state.js";
-import { inPlayOf, num } from "./values.js";
+import { num } from "./values.js";
+import { inPlayOf } from "./zones.js";
 
 /** Who is ahead, for the bots: what each player has, in points of life. */
 
@@ -22,7 +24,7 @@ export function estimate(b: Battle, s: BState): [number, number] {
   return [first, 1 - first];
 }
 
-/** Lets what is on the stack and the attack happen: nobody answers or defends (any more). It stops where there is something to choose, or chance. */
+/** Lets what is on the stack and the attack happen: nobody answers, defends or chooses more than they have to. It stops where they do, or chance. */
 function finish(b: Battle, s: BState): BState {
   for (let i = 0; i < MOVES; i++) {
     const move = goOn(s);
@@ -35,7 +37,7 @@ function finish(b: Battle, s: BState): BState {
 /** The move that lets what is under way go on, if there is one. */
 function goOn(s: BState): BMove | undefined {
   if (s.outcome) return undefined;
-  if (s.queue.length) return s.queue[0].t === "defend" ? { k: "done" } : undefined;
+  if (s.queue.length) return s.queue[0].t === "defend" || mayStop(s.queue[0]) ? { k: "done" } : undefined;
   return s.stack.length || s.attack ? { k: "pass" } : undefined;
 }
 

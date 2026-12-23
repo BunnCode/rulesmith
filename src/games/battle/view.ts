@@ -3,6 +3,7 @@ import type { Battle } from "./compile.js";
 import { cardText, costText, effectsText, numbersText } from "./english.js";
 import type { BattleRules } from "./format.js";
 import { refText } from "./moves.js";
+import { phasesOf } from "./phases.js";
 import { playerOf, playerRef, UNKNOWN, type BMove, type BState, type Player, type Ref, type StackItem } from "./state.js";
 import { current, num, othersLike } from "./values.js";
 
@@ -22,7 +23,7 @@ interface Zone {
 }
 
 export function viewsOf(b: Battle, rules: BattleRules) {
-  const keywordNames = Object.keys(rules.keywords ?? {}), kinds = Object.keys(b.noResources);
+  const keywordNames = Object.keys(rules.keywords ?? {}), kinds = Object.keys(b.noResources), phaseText = phasesOf(b, rules);
   /** What never changes on a card's face, worked out when it is first drawn. */
   const printed: Pick<CardFace, "cost" | "text">[] = [];
 
@@ -111,8 +112,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
         return defending || s.sides[owner!].table.includes(ref) ? inPlayFace(s, ref, defending) : cardFace(s, ref);
       }),
     }));
-    const phase = s.turn === 0 ? "Before turn 1" : `Turn ${s.turn} · P${s.active + 1} · ${b.phases[s.phase]?.name ?? "end of turn"}`;
-    return { kind: "zones", zones, info: [phase, ...choiceInfo(s, viewer)] };
+    return { kind: "zones", zones, phase: phaseText(s), info: choiceInfo(s, viewer) };
   }
 
   /** What is being chosen, for whoever may know that it is. */

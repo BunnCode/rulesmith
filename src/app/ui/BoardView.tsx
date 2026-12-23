@@ -156,6 +156,7 @@ function Track({ view, cell, labels, players, interact }: { view: TrackView; cel
 function Zones({ view, labels, interact }: { view: ZonesView; labels: boolean; interact?: Interact }) {
   return (
     <div className={`zones${labels ? "" : " small"}`}>
+      {labels && view.phase ? <div className="zphase"><b>{view.phase.name}</b><span>{view.phase.text}</span></div> : null}
       {labels && view.info?.length ? <div className="zinfo">{view.info.join(" · ")}</div> : null}
       {view.zones.map((z, zi) => {
         const marked = new Set(z.marks ?? []);

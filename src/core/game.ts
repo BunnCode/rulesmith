@@ -217,6 +217,8 @@ export interface CardFace {
 export interface ZonesView {
   kind: "zones";
   zones: { name: string; owner?: PlayerId; cards: (string | CardFace | null)[]; marks?: number[]; slots?: boolean }[];
+  /** Where the turn is, and what can be done there in general (not what this player can do right now). */
+  phase?: { name: string; text: string };
   /** Short status lines (trump, scores, who leads). */
   info?: string[];
 }

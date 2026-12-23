@@ -34,7 +34,7 @@ describe("battle view", () => {
     expect(zone("P2 hand (2)").cards).toEqual([null, null]);
     expect(zone("P1 hand (1)").cards).toEqual([{ name: "Spark Runner", cost: "2", stats: "2/2", text: "Swift (the first time this attacks each turn, ready it). When this hits, draw a card." }]);
     expect(zone("P1 · Quick Sparks").cards).toEqual([{ name: "P1", stats: "♥ 18", text: "energy 3 · deck 30 · discard 0" }]);
-    expect(v.info).toContain("Turn 1 · P1 · main");
+    expect(v.phase!.name).toBe("Turn 1 · P1 · phase: main");
   });
 
   it("puts a card that the viewer knows after the unknown ones", () => {

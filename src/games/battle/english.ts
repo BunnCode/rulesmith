@@ -77,6 +77,9 @@ function teller(rules: BattleRules, names: Record<string, string> = {}): Teller 
 /** What these effects do, in order: "deal 1 damage to any target". */
 export const effectsText = (rules: BattleRules, list: any[]): string => teller(rules).effects(list);
 
+/** Cards like these: "other ready fighters with 2 or less power". */
+export const cardsText = (rules: BattleRules, filter: Record<string, any>): string => teller(rules).filter(filter, true);
+
 /** What a card costs, in words; "" if nothing. */
 export const costText = (rules: BattleRules, cost: NonNullable<CardRules["cost"]>): string => teller(rules).cost(cost);
 

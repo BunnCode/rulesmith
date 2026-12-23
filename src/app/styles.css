@@ -225,6 +225,8 @@ svg text.trk-dice .die { font-weight: 700; }
 .fc-tags { display: flex; flex-wrap: wrap; gap: 2px; }
 .fc-tag { font-size: 9px; padding: 0 3px; border-radius: 3px; background: var(--wash); color: var(--text-secondary); }
 .fc-stats { align-self: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.zphase { display: grid; gap: 2px; padding: 6px 10px; border-radius: 6px; background: var(--wash); font-size: 13px; line-height: 1.4; }
+.zphase span { color: var(--text-secondary); }
 .zinfo { font-size: 12px; color: var(--text-secondary); }
 .sq-l { fill: var(--sq-light); } .sq-d { fill: var(--sq-dark); } .sq-mark { fill: var(--mark); }
 .disc0 { fill: var(--p0-fill); stroke: var(--disc-edge); stroke-width: 1.2; }

@@ -165,10 +165,6 @@ function renumber(s: BState, { p, n, down }: StepOf<"look">): void {
   side.bottom = [...side.bottom.slice(0, low), ...ids.slice(n)];
 }
 
-/** Whether somebody has to choose, or chance to find, before the queue goes on. */
-export const isOpenChoice = (b: Battle, s: BState, head: Step): boolean =>
-  head.t === "find" || (head.t === "choose" && choosable(b, s, head).length > 0) || (head.t === "look" && lookable(b, s).length > 0);
-
 /** Whether the player may stop here. */
 export const mayStop = (head: Step): boolean => (head.t === "choose" ? head.chosen.length >= head.least && !(head.offered && !head.chosen.length) : head.t === "look" && head.placed === undefined);
 

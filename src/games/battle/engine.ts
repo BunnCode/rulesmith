@@ -1,12 +1,12 @@
 import { drawOutcome, winOutcome, type Game } from "../../core/game.js";
 import type { Run } from "./blocks/block.js";
-import { ask, choose, chooseNoMore, find, isOpenChoice } from "./choices.js";
-import { attackersChosen, attackMoves, attackWith, defenceMoves, defendersChosen, defendWith, endCombat, isHeld, mayAttack, nextCombatStep } from "./combat.js";
+import { ask, choose, chooseNoMore, find } from "./choices.js";
+import { attackersChosen, attackMoves, attackWith, defendersChosen, defendWith, endCombat, isHeld, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type Cost, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
 import { estimate } from "./estimate.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
-import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logText, moveText, targetsFor } from "./moves.js";
+import { actions, actorOf, answerer, chanceKey, chanceWeights, endsOf, legalMoves, logText, moveText, picksOf, targetsFor } from "./moves.js";
 import { accept, refuse } from "./offers.js";
 import { pay, paymentOf } from "./pay.js";
 import {
@@ -31,6 +31,8 @@ export type BattleGame = Game<BState, BMove, BState> & { rules: BattleRules; bat
 
 /** A turn with more moves and queue entries than this never ends: the game is a draw. */
 const STEPS_PER_TURN = 2000;
+/** Nor does one in which more than this waits on the stack. Long before the steps run out, there would be too many ways to answer it all. */
+const MOST_ON_STACK = 100;
 
 export function createBattle(rules: BattleRules): BattleGame {
   const b = compileBattle(rules);
@@ -62,7 +64,8 @@ function setup(b: Battle): BState {
   return s;
 }
 
-export function applyMove(b: Battle, before: BState, m: BMove): BState {
+/** `unanswered`: how many times from now on everybody passes without being asked for an answer. It is counted down; below 0, there were more. */
+export function applyMove(b: Battle, before: BState, m: BMove, unanswered?: { left: number }): BState {
   const s = copy(before);
   // Who passes does nothing. Otherwise something happens, unless a player leaves a phase in which they could act.
   if (m.k !== "pass") s.quiet = m.k === "leave" && (s.quiet || b.phases[s.phase].act);
@@ -101,18 +104,18 @@ export function applyMove(b: Battle, before: BState, m: BMove): BState {
       putInHand(s, p, takeTop(s, p, m.def));
     }
   }
-  settle(b, s, m.k !== "pass");
+  settle(b, s, m.k !== "pass", unanswered);
   return s;
 }
 
 /**
  * Does what happens by itself, until a player or chance has to act or the game is over. `changed`:
- * something has changed since the rules that always apply were last checked.
+ * something has changed since the rules that always apply were last checked. `unanswered`: as for `applyMove`.
  */
-export function settle(b: Battle, s: BState, changed = true): void {
+export function settle(b: Battle, s: BState, changed = true, unanswered?: { left: number }): void {
   while (!s.outcome) {
     if (changed) s._now = undefined;                                             // conditions may ask for life or resources, too
-    if (++s.steps > STEPS_PER_TURN) {
+    if (++s.steps > STEPS_PER_TURN || s.stack.length > MOST_ON_STACK) {
       s.outcome = drawOutcome(2, "step-limit");
     } else if (s.queue.length) {
       if (needsSomebody(b, s, s.queue[0])) return;
@@ -130,7 +133,10 @@ export function settle(b: Battle, s: BState, changed = true): void {
       }
       if (s.triggers.length) lineUp(b, s);
       else if (s.stack.length || s.combat) {
-        if (asksForAnswer(b, s)) return;
+        if (unanswered) {
+          if (--unanswered.left < 0) return;
+          s.passes = 0;
+        } else if (asksForAnswer(b, s)) return;
         if (s.stack.length) resolve(b, s, nextUp(b, s));
         else nextCombatStep(turnOf(b, s));
         changed = true;
@@ -144,9 +150,20 @@ export function settle(b: Battle, s: BState, changed = true): void {
   s.queue = [];
 }
 
-const needsSomebody = (b: Battle, s: BState, head: Step): boolean =>
-  (head.t === "mulligan" && mayRedraw(b, s, head)) || head.t === "putBack" || head.t === "target" || head.t === "offer" || isOpenChoice(b, s, head)
-    || (head.t === "attack" && attackMoves(b, s).length > 0) || (head.t === "defend" && defenceMoves(b, s).length > 0) || (head.t === "draw" && holdsCards(s.sides[head.p]));
+/** Whether a player or chance has to act before the queue goes on. */
+function needsSomebody(b: Battle, s: BState, head: Step): boolean {
+  switch (head.t) {
+    case "mulligan": return mayRedraw(b, s, head);
+    case "putBack": case "target": case "offer": case "find": return true;
+    case "draw": return holdsCards(s.sides[head.p]);
+    case "choose": case "look": case "attack": case "defend": {
+      const picks = picksOf(b, s, head);
+      if (picks.length) s._legal = [...picks, ...endsOf(head)];
+      return picks.length > 0;
+    }
+    default: return false;
+  }
+}
 
 /**
  * Finds the next player who can do something in this phase, though nothing waits; false if there is none (any more). First
@@ -157,7 +174,14 @@ function staysInPhase(b: Battle, s: BState): boolean {
   const phase: PhaseDef | undefined = b.phases[s.phase];                          // none while the game is set up or the turn ends
   if (!phase) return false;
   if (s.passes === 0) {
-    if (mayAttack(b, s)) return true;
+    if (phase.combat) {
+      if (!b.combat!.together) return true;
+      const attacks = attackMoves(b, s);
+      if (attacks.length) {
+        s._attacks = attacks;
+        return true;
+      }
+    }
     if (phase.act) return !s.quiet;
   }
   return phase.respond && canAnswer(b, s);

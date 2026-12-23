@@ -22,9 +22,6 @@ export function attackMoves(b: Battle, s: BState): BMove[] {
   return distinct(b, s, attackers, []).flatMap((ref) => targets.map((target): BMove => ({ k: "attack", ref, target })));
 }
 
-/** Whether the active player is asked in this phase for what they attack with. Attacking together, only if anything can: everybody sees that. */
-export const mayAttack = (b: Battle, s: BState): boolean => b.phases[s.phase].combat && (!b.combat!.together || attackMoves(b, s).length > 0);
-
 /** What the defender can choose next: none further left than the last. */
 export const defenceMoves = (b: Battle, s: BState): BMove[] => (b.combat!.blockers ? blocks(b, s) : fromHand(b, s));
 

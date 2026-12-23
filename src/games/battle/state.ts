@@ -238,6 +238,8 @@ export interface BState {
   steps: number;
   outcome: Outcome | null;
   _legal?: BMove[];
+  /** What the active player can attack with, if that was worked out to see whether they are asked. */
+  _attacks?: BMove[];
   /** Dropped by whatever changes a card, and by the engine after each step that changed anything, such as life or resources. */
   _now?: Now;
 }
@@ -286,7 +288,7 @@ export function emptyState(b: Battle): BState {
 
 export function copy(s: BState): BState {
   const [a, b] = s.sides;
-  return { ...s, sides: [{ ...a }, { ...b }], cards: s.cards.slice(), queue: s.queue.slice(), _legal: undefined, _now: undefined };
+  return { ...s, sides: [{ ...a }, { ...b }], cards: s.cards.slice(), queue: s.queue.slice(), _legal: undefined, _attacks: undefined, _now: undefined };
 }
 
 export function change(s: BState, ref: Ref, to: Partial<BCard>): void {

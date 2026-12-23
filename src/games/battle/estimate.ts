@@ -27,7 +27,23 @@ export function estimate(b: Battle, s: BState): [number, number] {
 }
 
 /** Lets what is on the stack and the attacks happen: nobody answers, joins the attack, defends or chooses more than they have to. It stops where they do, or chance. */
-function finish(b: Battle, s: BState): BState {
+const finish = (b: Battle, s: BState): BState => finishUnasked(b, s) ?? finishAsking(b, s);
+
+/** Works out nowhere who could answer, only to have them pass. Undefined if asking them might take more than `MOVES`: two for each time. */
+function finishUnasked(b: Battle, s: BState): BState | undefined {
+  for (let left = MOVES; left >= 0;) {
+    const move = goOn(s);
+    if (!move) return s;
+    if (move.k !== "pass") left--;
+    const before = left >> 1, unanswered = { left: before };
+    s = applyMove(b, s, move, unanswered);
+    if (unanswered.left < 0) return undefined;
+    left -= 2 * (before - unanswered.left);
+  }
+  return undefined;
+}
+
+function finishAsking(b: Battle, s: BState): BState {
   for (let i = 0; i < MOVES; i++) {
     const move = goOn(s);
     if (!move) break;

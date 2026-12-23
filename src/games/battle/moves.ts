@@ -1,5 +1,5 @@
 import type { Battle } from "./compile.js";
-import { attackMoves, defenceMoves, mayAttack } from "./combat.js";
+import { attackMoves, defenceMoves } from "./combat.js";
 import { choosable, lookable, mayStop, isSecret } from "./choices.js";
 import { mayRefuse } from "./offers.js";
 import { canPay } from "./pay.js";
@@ -34,24 +34,34 @@ function listMoves(b: Battle, s: BState): BMove[] {
   const head = s.queue[0];
   if (!head) {
     const { act, combat, respond } = b.phases[s.phase];
-    if (s.stack.length || s.combat || s.passes || !(act || mayAttack(b, s))) return [...actions(b, s, answerer(s), true), { k: "pass" }];
-    return [...(act || respond ? actions(b, s, s.active, !act) : []), ...(combat ? attackMoves(b, s) : []), { k: "leave" }];
+    const answering = s.stack.length > 0 || !!s.combat || s.passes > 0, attacks = !answering && combat ? s._attacks ?? attackMoves(b, s) : [];
+    // Who attacks with all cards together is asked only if any can: everybody sees that.
+    if (answering || !(act || attacks.length || (combat && !b.combat!.together))) return [...actions(b, s, answerer(s), true), { k: "pass" }];
+    return [...(act || respond ? actions(b, s, s.active, !act) : []), ...attacks, { k: "leave" }];
   }
   if (head.t === "putBack") return puttable(s, head).map((ref) => ({ k: "choose", ref }));
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
-  if (head.t === "attack") return [...attackMoves(b, s), { k: "done" }];
-  if (head.t === "defend") return [...defenceMoves(b, s), { k: "done" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
   if (head.t === "offer") return [{ k: "yes" }, { k: "no" }];
-  if (head.t === "choose" || head.t === "look") {
-    const refs = head.t === "choose" ? choosable(b, s, head) : lookable(b, s);
-    return [...refs.map((ref): BMove => ({ k: "choose", ref })), ...(mayRefuse(head) ? [{ k: "no" } as const] : mayStop(head) ? [{ k: "done" } as const] : [])];
-  }
+  if (head.t === "choose" || head.t === "look" || head.t === "attack" || head.t === "defend") return [...picksOf(b, s, head), ...endsOf(head)];
   if (head.t !== "draw" && head.t !== "find") throw new Error(`battle: nobody can act on "${head.t}"`);
   const { t: k } = head, settled = settledCard(s, head);
   if (settled !== undefined) return [{ k, def: settled }];
   return s.sides[head.p].deck.flatMap((n, def): BMove[] => (n > 0 ? [{ k, def }] : []));
 }
+
+type Picking = Extract<Step, { t: "choose" | "look" | "attack" | "defend" }>;
+
+/** The cards that somebody can choose next, for the queue's head. If there is none, nobody is asked. */
+export function picksOf(b: Battle, s: BState, head: Picking): BMove[] {
+  if (head.t === "attack") return attackMoves(b, s);
+  if (head.t === "defend") return defenceMoves(b, s);
+  return (head.t === "choose" ? choosable(b, s, head) : lookable(b, s)).map((ref) => ({ k: "choose", ref }));
+}
+
+/** What they can do instead: refuse, or stop there. */
+export const endsOf = (head: Picking): BMove[] =>
+  (mayRefuse(head) ? [{ k: "no" }] : head.t === "attack" || head.t === "defend" || mayStop(head) ? [{ k: "done" }] : []);
 
 /** The cards that the queue's head can put back next, each name once, so that enough are left for the others. */
 function puttable(s: BState, { p, n, from }: Extract<Step, { t: "putBack" }>): Ref[] {

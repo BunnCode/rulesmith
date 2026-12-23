@@ -20,7 +20,7 @@ export function observe(s: BState, p: Player): BState {
   const sides: BState["sides"] = [...s.sides];
   sides[1 - p] = { ...other, deck, hand: [...unknown, ...known] };
   const queue = s.queue.length ? s.queue.map((step) => seenStep(step, p)) : [];
-  return { ...s, sides, cards, queue, _legal: undefined, _now: undefined };
+  return { ...s, sides, cards, queue, _legal: undefined, _attacks: undefined, _now: undefined };
 }
 
 /** What a step tells p. */
@@ -43,7 +43,7 @@ export function determinize(obs: BState, p: Player, rng: Rng): BState {
     left--;
     cards[ref] = { ...cards[ref]!, def };
   }
-  const s: BState = { ...obs, cards, sides: [...obs.sides], _legal: undefined, _now: undefined };
+  const s: BState = { ...obs, cards, sides: [...obs.sides], _legal: undefined, _attacks: undefined, _now: undefined };
   s.sides[1 - p] = { ...other, deck, hand: inFileOrder(s, other.hand.slice()) };
   return s;
 }

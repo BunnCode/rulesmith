@@ -414,3 +414,14 @@ it("ends a turn in which a card copies itself again and again", () => {
   const g = game({ Mine: trick({ do: [{ copy: "this" }] }) }), s = startPosition(g, { you: { hand: ["Mine"] } });
   expect(g.applyMove(s, move(g, s, "play Mine")).outcome?.reason).toBe("step-limit");
 });
+it("ends one in which the stack grows and grows, before there are too many ways to answer", () => {
+  const cards = { Mine: trick({ do: [{ copy: "this" }, { copy: "this" }] }), Stop: trick({ do: [{ cancel: { target: { zone: "stack" } } }, { cancel: { target: { zone: "stack" } } }] }) };
+  const g = game(cards, { responses: true }), start = startPosition(g, { you: { hand: ["Mine"] }, opponent: { hand: ["Stop"] } });
+  let s = g.applyMove(start, move(g, start, "play Mine")), waiting = 0;
+  for (let i = 0; i < 150 && !s.outcome; i++) {
+    waiting = s.stack.length;
+    s = g.applyMove(s, move(g, s, "pass"));
+  }
+  expect(s.outcome?.reason).toBe("step-limit");
+  expect(waiting).toBeGreaterThan(90);                                           // many abilities may be set off at once: that is no loop
+});

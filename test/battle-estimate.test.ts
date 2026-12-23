@@ -4,7 +4,7 @@ import { parseRules } from "../src/games/registry.js";
 import type { BattleRules } from "../src/games/battle/format.js";
 import { createBattle } from "../src/games/battle/engine.js";
 import { startPosition } from "../src/games/battle/scenario.js";
-import { ember, move, plain, playTexts, statesOf, withRules } from "./battle-helpers.js";
+import { ember, load, move, plain, playTexts, statesOf, withRules } from "./battle-helpers.js";
 
 const g = createBattle(withRules({}));
 const p1 = (start: object, ...moves: string[]) => g.evaluate!(moves.reduce((s, t) => g.applyMove(s, move(g, s, t)), startPosition(g, start)))[0];
@@ -90,6 +90,23 @@ describe("an estimate", () => {
     const { state, legal } = playTexts(g, ["play Flame Dancer"], 1, startPosition(g, start));
     expect(legal).toContain("choose P2 Ash Guard");
     expect(lead(g.evaluate!(state)[0])).toBeCloseTo(5 - 9, 8);
+  });
+
+  it.each(["ember-arena", "lands-and-creatures"])("is what it is once everybody has passed, one after the other: %s", (name) => {
+    const game = createBattle(load(`rulesets/battle/${name}`));
+    let passed = 0;
+    for (const s of statesOf(game, 6, 400)) {
+      let end = s, moves = 0;
+      for (; !end.outcome && (end.queue.length || end.stack.length || end.combat); moves++) {
+        const legal = game.legalMoves(end).map((m) => game.moveToString(end, m)), text = ["no", "done", "pass"].find((t) => legal.includes(t));
+        if (!text) break;
+        end = game.applyMove(end, move(game, end, text));
+      }
+      expect(moves).toBeLessThanOrEqual(20);
+      if (moves > 1) passed++;
+      expect(game.evaluate!(s)).toEqual(game.evaluate!(end));
+    }
+    expect(passed).toBeGreaterThan(50);
   });
 
   it("gives up on what never ends", () => {

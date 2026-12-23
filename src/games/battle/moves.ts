@@ -1,6 +1,6 @@
 import type { Battle } from "./compile.js";
 import { attackMoves, defenceMoves } from "./combat.js";
-import { choosable, lookable, mayStop } from "./choices.js";
+import { choosable, lookable, mayStop, isSecret } from "./choices.js";
 import { mayRefuse } from "./offers.js";
 import { canPay } from "./pay.js";
 import { frame, settledAt, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step } from "./state.js";
@@ -139,7 +139,7 @@ export function logText(b: Battle, s: BState, m: BMove, viewer: number): string 
   const mover = m.k === "draw" ? drawer(s) : actorOf(s);
   if (mover === viewer) return moveText(b, s, m);
   // Players who could only pass aren't asked, so these would tell that there was something to answer or to defend with.
-  if (m.k === "pass" || m.k === "done" || (m.k === "no" && head.t === "choose" && b.asks[head.ask].secret)) return "";
+  if (m.k === "pass" || m.k === "done" || (m.k === "no" && isSecret(b, head))) return "";
   if (m.k === "choose" && head.t === "look") return "choose a card";              // which one, only the player who looks may know
   return m.k === "draw" ? `P${drawer(s) + 1} draws a card` : moveText(b, s, m);
 }

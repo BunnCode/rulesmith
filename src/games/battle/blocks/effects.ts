@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { queueLook } from "../choices.js";
-import { HAND, type Battle, type PickDef } from "../compile.js";
+import { HAND, type Battle } from "../compile.js";
 import type { Words } from "../format.js";
 import { mayDo } from "../offers.js";
 import { canPay, pay } from "../pay.js";
 import { change, EVERYONE, frame, hurt, newCard, playerRef, putOnTable, queueDraws, type BState, type Frame, type Ref } from "../state.js";
-import { holds, refsOf } from "../values.js";
+import { holds } from "../values.js";
 import { playedFrom } from "../ways.js";
 import { isAnywhere, isInPlay, zoneOf } from "../zones.js";
 import type { Block, Run, Teller, Voice } from "./block.js";
@@ -334,11 +334,9 @@ export const effects: Block[] = [
     say: (node, t) => `${gets(node, t)}${node.until ? " until end of turn" : ""}`,
     sentence: (node) => !!node.give.can,
     compile: (node, c) => ({ change: c.change(node.give), until: node.until, to: c.pick(node.to, { count: node.count }) }),
+    reaches: canGet,
     run: (r) => {
-      const { s, f, node: { change: place, until } } = r;
-      // Being played is for your own cards that are neither in your hand nor in play; all else for cards in play.
-      const cards = !r.b.changes[place].playable ? cardsAt(r, "to")
-        : cardsAnywhere(r, "to").filter((ref) => s.cards[ref]!.owner === f.you && playedFrom(s, f.you, ref) !== undefined);
+      const { b, s, f, node } = r, { change: place, until } = node, cards = r.at("to").filter((ref) => ref >= 0 && canGet(node, ref, f, s, b));
       for (const ref of cards) change(s, ref, { given: [...s.cards[ref]!.given, { change: place, ...(until && { until: s.turn }) }] });
       r.done(cards);
     },
@@ -358,7 +356,7 @@ export const effects: Block[] = [
     say: (node, t) => `${t.does("ready")} ${t.pick(node.ready, node.count)}`,
     compile: (node, c) => ({ ready: c.pick(node.ready, { count: node.count }) }),
     run: (r) => turn(r, "ready", true),
-    can: (node, f, s, b) => canTurn(b, s, f, node.ready, true),
+    reaches: (_, ref, __, s) => isInPlay(s, ref) && !s.cards[ref]!.ready,
   },
   {
     group: "effect", word: "tap", deals: { field: "tap" }, text: "Tap something, so that it can't attack or be tapped for a cost until it is ready again", value: (w) => w.schema.pick,
@@ -380,14 +378,14 @@ export const effects: Block[] = [
     say: (node, t) => `${t.does("tap")} ${t.pick(node.tap, node.count)}`,
     compile: (node, c) => ({ tap: c.pick(node.tap, { count: node.count }) }),
     run: (r) => turn(r, "tap", false),
-    can: (node, f, s, b) => canTurn(b, s, f, node.tap, false),
+    reaches: (_, ref, __, s) => isInPlay(s, ref) && s.cards[ref]!.ready,
   },
   {
     group: "effect", word: "may", deals: "inside",
     text: "The player may do this: they are asked `yes` or `no`, or if the first effect chooses a card, for a card or `no`. If it can't be done or paid, nobody is asked, and it counts as `no`. What happens inside doesn't change what `it` means afterwards",
     value: (w) => w.schema.effects,
     fields: (w) => ({
-      who: z.strictObject({ controllerOf: w.schema.pick }).optional()
+      who: z.strictObject({ controllerOf: w.schema.onePick }).optional()
         .describe("Who may, if it isn't you: `{ \"controllerOf\": … }` with a card or a player is that card's player, or that player. Then `it` is that card, and inside `may` and `then`, \"you\" is that player"),
       then: w.schema.effects.optional().describe("What happens next if they do it"),
       else: w.schema.effects.optional().describe("What happens instead if they don't"),
@@ -557,13 +555,18 @@ export const effects: Block[] = [
     }],
     say: (node, t) => `${t.does("copy")} this${node.newTargets ? " and choose new targets" : ""}`,
     run: (r) => {
-      const { b, s, f } = r, { def, paid } = s.cards[f.self]!, ref = newCard(s, f.you, def, EVERYONE), { script } = b.cards[def];
+      const { b, s, f } = r, { def } = s.cards[f.self]!, { paid } = f, ref = newCard(s, f.you, def, EVERYONE), { script } = b.cards[def];
       change(s, ref, { copy: true, paid });
-      r.stack({ script, f: { ...frame(f.you, ref), targets: r.node.newTargets ? [] : f.targets }, card: true });
+      r.stack({ script, f: { ...frame(f.you, ref), paid, targets: r.node.newTargets ? [] : f.targets }, card: true });
       r.done([ref]);
     },
   },
 ];
+
+/** Being played is for your own cards that are neither in your hand nor in play; all other changes are for cards in play. */
+function canGet({ change: place }: any, ref: Ref, f: Frame, s: BState, b: Battle): boolean {
+  return b.changes[place].playable ? s.cards[ref]!.owner === f.you && playedFrom(s, f.you, ref) !== undefined : isInPlay(s, ref);
+}
 
 /** Readies or taps cards. It happened if one of them wasn't so already. */
 function turn(r: Run, field: string, ready: boolean): void {
@@ -571,7 +574,3 @@ function turn(r: Run, field: string, ready: boolean): void {
   for (const ref of others) change(r.s, ref, { ready });
   r.done(cards, others.length > 0);
 }
-
-/** Whether one of the cards that these picks mean isn't so already. Those that are chosen later are looked for then. */
-const canTurn = (b: Battle, s: BState, f: Frame, picks: PickDef[], ready: boolean): boolean =>
-  picks.some((pick) => pick.got !== undefined) || refsOf(picks, f, s, b).some((ref) => ref >= 0 && isInPlay(s, ref) && s.cards[ref]!.ready !== ready);

@@ -2095,7 +2095,16 @@
           "type": "object",
           "properties": {
             "controllerOf": {
-              "$ref": "#/$defs/picks"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/pick"
+                },
+                {
+                  "type": "string",
+                  "const": "$player",
+                  "description": "What the word takes: \"takes\": \"player\""
+                }
+              ]
             }
           },
           "required": [

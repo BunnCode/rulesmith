@@ -34,6 +34,7 @@ const check = (patch: object) => {
 const PAY = '"pay" stands first in a "may", so that the player can refuse';
 const COPY = '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile';
 const ONLY_OWN = 'can\'t be given by an effect, only by an ability of the card itself, with "while" or "always"';
+const NO_CARD = '"tap" and "sacrifice" mean the card with the ability by "this", and here is none';
 it.each<[string, object]>([
   // What a keyword or a verb takes
   ['cards › Mine: "extra" takes a cost, so it is written { "extra": … }', trick({ keywords: ["extra"] })],
@@ -49,6 +50,9 @@ it.each<[string, object]>([
   // Definitions
   ['verbs › x: it takes a number, but "$number" stands nowhere in it', verbs({ x: { takes: "number", do: [{ draw: 1 }] } })],
   ['verbs › x › effect 1 › draw: "$number" stands for what the word takes, and it doesn\'t take a number; "takes": "number" says so', verbs({ x: { do: [{ draw: "$number" }] } })],
+  ['verbs › x › effect 1 › may 1 › pay › sacrifice › choose: "$cost" stands for a cost, and something else belongs here', verbs({ x: { takes: "cost", do: [{ may: [{ pay: { sacrifice: { choose: "$cost" } } }] }] } })],
+  ['verbs › x › effect 1 › if › you: "$cost" stands for a cost, and something else belongs here', verbs({ x: { takes: "cost", do: [{ if: { you: "$cost" }, then: [{ draw: 1 }] }] } })],
+  ['keywords › x › give › cost: "$cost" stands for a cost, and something else belongs here', patched({ keywords: { x: { takes: "cost", always: true, give: { cost: "$cost" } } } })],
   ['verbs › x › alsoTakes: "alsoTakes" is for a second thing, beside what the word "takes"', verbs({ x: { alsoTakes: "effects", do: "$effects" } })],
   ['verbs › x: the verb "x" is made of itself, so it would never end', verbs({ x: { do: [{ may: [{ draw: 1 }], then: [{ x: true }] }] } })],
   ['verbs: "draw" is a word of the format, so it can\'t name a verb', verbs({ draw: { do: [{ gainLife: 1 }] } })],
@@ -57,6 +61,10 @@ it.each<[string, object]>([
   [`cards › Mine › effect 1: ${PAY}`, does({ pay: { energy: 1 } })], [`cards › Mine › effect 1 › may 2: ${PAY}`, does({ may: [{ gainLife: 1 }, { pay: { energy: 1 } }] })],
   ['cards › Mine › effect 1 › may 1: "target" is chosen beforehand, by the player whose card this is; "choose" asks the player who may do this', does({ may: [{ destroy: { target: {} } }], who: { controllerOf: { target: {} } } })],
   ['cards › Mine › effect 1: "controllerOf" asks one player, so one card or player stands there', does({ may: [{ draw: 1 }], who: { controllerOf: { each: {} } } })],
+  ['cards › Mine › effect 1 › who › controllerOf: needs "this", "it", "you", "opponent" or fields in { }, like { "target": … }', does({ may: [{ draw: 1 }], who: { controllerOf: ["it"] } })],
+  ['cards › Mine › effect 1 › who › controllerOf: needs "this", "it", "you", "opponent" or fields in { }, like { "target": … }', does({ may: [{ draw: 1 }], who: { controllerOf: [null] } })],
+  [`turn › start › effect 1 › may 1: ${NO_CARD}`, { turn: [{ phase: "start", do: [{ may: [{ pay: { tap: "this" } }] }] }, { phase: "main", act: true, combat: "any time" }] }],
+  [`gameRules › rule 1 › effect 1 › may 1: ${NO_CARD}`, { gameRules: [{ when: "emptyDraw", do: [{ may: [{ pay: [{ energy: 1 }, { sacrifice: "this" }] }] }] }] }],
   ['cards › Mine › effect 1 › who: needs fields in { }, like { "controllerOf": "you" }', does({ may: [{ draw: 1 }], who: "you" })],
   ['cards › Mine › effect 1 › may 1 › may 1: unknown effect "drew". Did you mean "draw"?', does({ may: [{ may: [{ drew: 1 }] }] })],
   [`cards › Mine › effect 1: ${COPY}`, fighter({ do: [{ copy: "this" }] })], [`cards › Mine › ability 1 › effect 1: ${COPY}`, has({ when: "enters", do: [{ copy: "this" }] })],
@@ -76,6 +84,8 @@ it.each<[string, object]>([
   ['cards › Mine › effect 1 › draw: needs "else"', does({ draw: { if: { you: { life: 1 } }, then: 1 } })],
   ["cards › Mine › cost: this list can't be empty", trick({ cost: [] })], ['cards › Mine › cost 2: unknown cost "enrgy". Did you mean "energy"?', trick({ cost: [{ energy: 1 }, { enrgy: 1 }] })],
 ])("says what is wrong: %s", (message, patch) => expect(check(patch)).toMatchObject({ problems: [message] }));
+
+it("says nothing more of keywords that have no name", () => expect(check(trick({ keywords: [{}, {}] })).problems).toEqual([1, 2].map((i) => `cards › Mine › keywords ${i}: needs a text in quotes`)));
 
 const NONE = '"target" or "each" says which cards';
 it.each<[string, object]>([
@@ -140,6 +150,9 @@ describe("sentences", () => {
   it("say what each keyword stands for on this card, and what a cost in parts comes to", () => {
     expect(reads({ keywords: [{ extra: { energy: 1, discard: 1 } }, { tough: 2 }, { greet: [{ draw: 1 }, { gainLife: 1 }] }, "more"] })).toBe(
       "Extra 1 and discard a card (you may also pay 1 and discard a card). Tough 2 (when this enters, gain 2 life). Greet (when this enters, draw a card, then gain 1 life). More (you may also discard a card).");
+    const swap = { takes: "cost", from: "hand", pay: ["$cost", { discard: 1 }], do: [{ draw: 1 }] };
+    const own = patched({ keywords: { swap }, cards: { Owl: { type: "fighter", cost: {}, keywords: [{ swap: [{ energy: 1 }, { sacrifice: { choose: {} } }] }] } } });
+    expect(readCard(withRules(own), "Owl")).toBe("Owl. Fighter, cost nothing. Swap 1 and sacrifice a card (from your hand, pay 1, sacrifice a card and discard a card: draw a card).");
     expect(reads({ cost: [{ energy: 1 }, { discard: 1 }, { energy: 2 }] })).toBe("Owl. Fighter, cost 3 and discard a card.");
   });
 });

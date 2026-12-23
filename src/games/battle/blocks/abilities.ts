@@ -92,10 +92,14 @@ export const abilities: Block[] = [
         },
       ],
     }, {
-      card: { type: "figure", cost: { coin: 5 }, power: 5, health: 5, abilities: [{ pay: { coin: 1 }, from: "hand", do: [{ move: "this", to: "discard" }, { draw: 1 }] }] },
-      reads: "From your hand, pay 1: put this into its owner's discard pile, then draw a card.",
+      card: { type: "figure", cost: { coin: 5 }, power: 5, health: 5, abilities: [{ pay: { coin: 1 }, from: "hand", timing: "main", do: [{ move: "this", to: "discard" }, { draw: 1 }] }] },
+      reads: "From your hand, on your own turn with nothing waiting, pay 1: put this into its owner's discard pile, then draw a card.",
       scenarios: [
         { name: "In your hand", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout"] } }, moves: ["use Example [from hand]"], expect: { you: { coin: 0, hand: ["Scout"], discard: ["Example"] } } },
+        {
+          name: "Not a second time before it happens", start: { you: { coin: 2, hand: ["Example"] }, opponent: { coin: 1, hand: ["Shelter"] } },
+          moves: ["use Example [from hand]", "pass"], notLegal: ["use Example [from hand]"], expect: { you: { coin: 1, discard: ["Example"] } },
+        },
         { name: "Not in play", start: { you: { coin: 1, table: ["Example"] } }, moves: [], legal: ["attack with Example"], notLegal: ["use Example", "use Example [from hand]"] },
       ],
     }],

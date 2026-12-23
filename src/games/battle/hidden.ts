@@ -1,5 +1,5 @@
 import type { Rng } from "../../core/rng.js";
-import { inFileOrder, UNKNOWN, type BState, type Frame, type Player, type Ref, type Step } from "./state.js";
+import { inFileOrder, UNKNOWN, type BState, type Frame, type Player, type Step } from "./state.js";
 
 /**
  * What a player knows. An observation is a state in which the other player's unknown cards have
@@ -19,16 +19,15 @@ export function observe(s: BState, p: Player): BState {
   }
   const sides: BState["sides"] = [...s.sides];
   sides[1 - p] = { ...other, deck, hand: [...unknown, ...known] };
-  const queue = s.queue.length ? s.queue.map((step) => seenStep(step, 1 - p as Player, other.hand.filter((ref) => !known.includes(ref)), other.hand)) : [];
+  const queue = s.queue.length ? s.queue.map((step) => seenStep(step, p)) : [];
   return { ...s, sides, cards, queue, _legal: undefined, _now: undefined };
 }
 
-/** What a step tells the player who isn't `other`. `unknown`: the cards in the `hand` of the other that they don't know. */
-function seenStep(step: Step, other: Player, unknown: Ref[], hand: Ref[]): Step {
+/** What a step tells p. */
+function seenStep(step: Step, p: Player): Step {
   // How far the other player has got with the cards that they look at would tell which ones they moved.
-  if (step.t === "look" && step.p === other) return { ...step, from: 0 };
-  // And their "it", if an effect put cards into their hand, whether one that they have chosen since is among these.
-  const seen = (f: Frame): Frame => ({ ...f, it: f.it.filter((ref) => !(f.you === other ? hand : unknown).includes(ref)) });
+  if (step.t === "look" && step.p !== p) return { ...step, from: 0 };
+  const seen = (f: Frame): Frame => (f.hidden & (1 << p) ? { ...f, it: [] } : f);
   return step.t === "do" ? { ...step, frames: step.frames.map(seen) } : step.t === "choose" || step.t === "offer" ? { ...step, f: seen(step.f) } : step;
 }
 

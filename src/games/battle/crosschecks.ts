@@ -106,7 +106,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   const endless = (verb: string) => circular.has(verb) || [...madeOf(verb, w)].some((v) => circular.has(v));
 
   /** Where effects stand. `asked`: there is a moment at which the player chooses targets; `copies`: they are what a card does that is on the stack until they are done. */
-  interface Place { asked: boolean; copies: boolean; /** In a verb's definition: what depends on the place is looked at where the verb is used. */ anywhere?: true; /** Another player does them. */ others?: true }
+  interface Place { asked: boolean; copies: boolean; /** In a verb's definition: what depends on the place is looked at where the verb is used. */ anywhere?: true; /** Another player does them. */ others?: true; /** They stand on no card, so nothing is "this". */ noCard?: true }
 
   /** `may`: this list is what a player may do. `verb`: the effects stand for one that is written here. */
   const effects = (path: Path, written: unknown, where: Place, may = false, verb = false): void => list(written).forEach((effect, i) => {
@@ -131,15 +131,17 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     if (can !== undefined && Object.keys({ ...others, cost, timing }).some((k) => k !== "note" && obj(node.give)[k] !== undefined)) out.push({ path: at, message: '"can" stands alone in a "give"; another effect can give the rest' });
     if (cost !== undefined || timing !== undefined) out.push({ path: at, message: `"${cost === undefined ? "timing" : "cost"}" can't be given by an effect, only by an ability of the card itself, with "while" or "always"` });
     if (Object.hasOwn(node, "pay") && !where.anywhere && !(may && i === 0)) out.push({ path: at, message: '"pay" stands first in a "may", so that the player can refuse' });
+    if (where.noCard && ["tap", "sacrifice"].some((word) => ofCost(node.pay, word) === "this")) out.push({ path: at, message: '"tap" and "sacrifice" mean the card with the ability by "this", and here is none' });
     if (Object.hasOwn(node, "copy") && !where.anywhere && !where.copies) out.push({ path: at, message: '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile' });
-    if (isMany(obj(node.who).controllerOf ?? "this")) out.push({ path: at, message: '"controllerOf" asks one player, so one card or player stands there' });
+    const { controllerOf = "this" } = obj(node.who);
+    if (!Array.isArray(controllerOf) && isMany(controllerOf)) out.push({ path: at, message: '"controllerOf" asks one player, so one card or player stands there' });
     const asks: Place = node.who === undefined ? where : { ...where, others: true };
     if (Object.hasOwn(node, "may")) effects(own("may"), node.may, asks, true, verb);
     effects(own("then"), node.then, Object.hasOwn(node, "may") ? asks : where, false, verb);
     effects(own("else"), node.else, where, false, verb);
   });
-  const ability = (path: Path, node: any) => {
-    effects([...path, "do"], obj(node).do, { asked: !Object.hasOwn(obj(node), "asSoonAs"), copies: false });
+  const ability = (path: Path, node: any, on: { noCard?: true } = {}) => {
+    effects([...path, "do"], obj(node).do, { asked: !Object.hasOwn(obj(node), "asSoonAs"), copies: false, ...on });
     const { to, give, pay, from } = obj(node);                                     // "to" and "give": of "while" and "always"
     const { can, cost, timing } = obj(give), changed = cost !== undefined ? "cost" : timing !== undefined ? "timing" : undefined;
     if (can !== undefined) out.push({ path, message: '"can" is given by an effect, to a card that isn\'t in play' });
@@ -169,13 +171,13 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       if (ofCost(cost, "tap") === "this") out.push({ path: at, message: "a card is played from the hand, where it can't be tapped" });
       if (ofCost(cost, "sacrifice") === "this") out.push({ path: at, message: 'a card is played from the hand, where it can\'t be sacrificed; "discard" is for cards in the hand' });
     }
-    for (const k of new Set(keywords.filter((k, i) => keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
+    for (const k of new Set(keywords.filter((k, i) => k !== undefined && keywords.indexOf(k) < i))) out.push({ path, message: `the keyword "${k}" is here twice` });
     effects([...path, "do"], card.do, { asked: true, copies: obj(obj(r.types)[card.type]).goesTo === "discard" });
     list(card.abilities).forEach((a, i) => ability([...path, "abilities", i], a));
   }
   for (const [name, keyword] of Object.entries(w.keywords)) ability(["keywords", name], filled(keyword, SAMPLE));
   for (const [name, verb] of Object.entries(w.verbs)) effects(["verbs", name, "do"], filled(verb.do, SAMPLE), { asked: true, copies: true, anywhere: true });
-  list(r.turn).forEach((phase, i) => effects(["turn", i, "do"], obj(phase).do, { asked: false, copies: false }));
+  list(r.turn).forEach((phase, i) => effects(["turn", i, "do"], obj(phase).do, { asked: false, copies: false, noCard: true }));
   list(r.gameRules).forEach((rule, i) => {
     const path = ["gameRules", i], event = [obj(rule).when].flat().find(isCardEvent);
     if (event) out.push({ path, message: `"${event}" happens to a card, and a rule of the game stands on none` });
@@ -183,7 +185,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     for (const word of ["while", "always"]) {
       if (Object.hasOwn(obj(rule), word)) out.push({ path, message: `"${word}" lasts as long as its card is in play, and a rule of the game stands on none` });
     }
-    ability(path, rule);
+    ability(path, rule, { noCard: true });
   });
   return out;
 }

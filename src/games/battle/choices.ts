@@ -1,4 +1,4 @@
-import type { AskDef, Battle } from "./compile.js";
+import type { AskDef, Battle, Cost } from "./compile.js";
 import { deckSize, EVERYONE, settleAt, show, type BState, type Frame, type Player, type Ref, type Step } from "./state.js";
 import { amountOf, distinct, lookedAt, optionsOf } from "./values.js";
 
@@ -9,13 +9,40 @@ import { amountOf, distinct, lookedAt, optionsOf } from "./values.js";
 
 type StepOf<T extends Step["t"]> = Extract<Step, { t: T }>;
 
-/** Every card that could be chosen for an ask, from left to right: none that was chosen for the one before. A card isn't discarded to pay for itself. */
-const optionsFor = (b: Battle, s: BState, { how, pick }: AskDef, f: Frame): Ref[] =>
-  optionsOf(pick, f, s, b).filter((ref) => (how !== "discard" || ref !== f.self) && !f.got.some((refs) => refs.includes(ref)));
+/** Every card that could be chosen for an ask, from left to right: none that was chosen for the one before. */
+const optionsFor = (b: Battle, s: BState, { pick, notThis }: AskDef, f: Frame): Ref[] =>
+  optionsOf(pick, f, s, b).filter((ref) => !(notThis && ref === f.self) && !f.got.some((refs) => refs.includes(ref)));
 
-/** Whether there are as many cards as a cost asks for. */
-export const canAnswer = (b: Battle, s: BState, ask: number, f: Frame): boolean =>
-  optionsFor(b, s, b.asks[ask], f).length >= amountOf(b.asks[ask].count.n, f, s, b);
+/** One part of a cost: `n` of these cards. */
+export interface Part { options: Ref[]; n: number }
+
+/** Whether there are as many cards as all of these asks of a cost take together, a different one for each. */
+export function enoughForAll(b: Battle, s: BState, asks: number[], f: Frame): boolean {
+  return !asks.length || canServe(partsOf(b, s, asks, f));
+}
+
+const partsOf = (b: Battle, s: BState, asks: number[], f: Frame): Part[] =>
+  asks.map((ask) => ({ options: optionsFor(b, s, b.asks[ask], f), n: amountOf(b.asks[ask].count.n, f, s, b) }));
+
+/** Whether every part can get its cards at the same time, though no card serves two of them. */
+export function canServe(parts: Part[]): boolean {
+  if (parts.some(({ options, n }) => options.length < n)) return false;
+  if (parts.length < 2) return true;
+  const serves = new Map<Ref, Part>();
+  /** Finds this part one more card, if need be one that serves another part which can do with a different one. */
+  const serve = (part: Part, tried: Set<Ref>): boolean => part.options.some((ref) => {
+    if (tried.has(ref)) return false;
+    tried.add(ref);
+    const other = serves.get(ref);
+    if (other && (other === part || !serve(other, tried))) return false;
+    serves.set(ref, part);
+    return true;
+  });
+  return parts.every((part) => {
+    for (let i = 0; i < part.n; i++) if (!serve(part, new Set())) return false;
+    return true;
+  });
+}
 
 /** Whether there are cards for all of what a player may do. */
 export function enoughFor(b: Battle, s: BState, ask: number, f: Frame): boolean {
@@ -47,12 +74,25 @@ function answer(s: BState, to: number, refs: Ref[]): void {
   else if (head.t === "pay") s.queue[0] = { ...head, item: { ...head.item, f: having(head.item.f) } };
 }
 
-/** What the player can choose next: nothing left of the last card, and so that enough are left for the rest. */
+/** What the player can choose next: nothing left of the last card, and so that enough are left for the rest and for all other parts of a cost. */
 export function choosable(b: Battle, s: BState, { ask, f, least, most, chosen }: StepOf<"choose">): Ref[] {
   if (chosen.length >= most) return [];
-  const all = optionsFor(b, s, b.asks[ask], f);
-  const left = chosen.length ? all.slice(all.indexOf(chosen.at(-1)!) + 1).filter((ref) => !chosen.includes(ref)) : all;    // ids, and so places, change in a hand
-  return distinct(b, s, left.slice(0, left.length - Math.max(0, least - chosen.length - 1)), chosen);
+  const all = optionsFor(b, s, b.asks[ask], f), rest = Math.max(0, least - chosen.length - 1), later = laterParts(b, s, f);
+  let left = chosen.length ? all.slice(all.indexOf(chosen.at(-1)!) + 1).filter((ref) => !chosen.includes(ref)) : all;    // ids, and so places, change in a hand
+  left = left.slice(0, left.length - rest);
+  if (later.length) {
+    left = left.filter((ref) => {
+      const taken = [...chosen, ref], open = (options: Ref[]) => options.filter((one) => !taken.includes(one));
+      return canServe([{ options: open(all.slice(all.indexOf(ref) + 1)), n: rest }, ...later.map(({ options, n }) => ({ options: open(options), n }))]);
+    });
+  }
+  return distinct(b, s, left, chosen);
+}
+
+/** What the cost that the queue's head is for asks for afterwards. Other effects do without what isn't there. */
+function laterParts(b: Battle, s: BState, f: Frame): Part[] {
+  const next = s.queue[1], cost: Cost | undefined = next?.t === "pay" ? next.cost : next?.t === "do" ? b.effects[next.effects[next.at]].node.pay : undefined;
+  return cost && cost.asks.length > f.got.length + 1 ? partsOf(b, s, cost.asks.slice(f.got.length + 1), f) : [];
 }
 
 /** The queue's head takes this card. What is chosen from a hand is shown: it goes where everybody sees it. */
@@ -138,3 +178,7 @@ export function queueLook(s: BState, p: Player, n: number): number {
   if (all) s.queue.unshift({ t: "find", p, n: all, at: 0, known: 1 << p }, { t: "look", p, n: all, from: 0, down: 0 });
   return all;
 }
+
+/** Whether the other player mustn't notice this question, or whether it is for a card or for yes or no: that depends on cards that they can't see. */
+export const isSecret = (b: Battle, head: Step): boolean =>
+  (head.t === "choose" ? b.asks[head.ask].secret : head.t === "offer" && b.effects[head.offer.may[0]].asks.some((ask) => b.asks[ask].secret));

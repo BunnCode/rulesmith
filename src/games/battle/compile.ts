@@ -182,6 +182,8 @@ export interface AskDef {
   open: boolean;
   /** Whether there is anything to choose depends on cards that the other player can't see. */
   secret: boolean;
+  /** The card with the ability can't be chosen: a card isn't discarded to pay for itself, or sacrificed twice. */
+  notThis?: true;
 }
 
 /** A number compared with an amount, or with another number of the same card. */
@@ -276,7 +278,9 @@ export function compileBattle(rules: BattleRules): Battle {
       if (sacrifice !== undefined && sacrifice !== "this") c.pick({ choose: { ...sacrifice.choose, of: "you" } }, { how: "sacrifice" });
       return { resources: Object.entries(resources).map(([kind, n]) => ({ kind, n })), tap: tap !== undefined, sacrifice: sacrifice === "this", asks: own.slice(before) };
     });
-    return costs.reduce(together);
+    const cost = costs.reduce(together);
+    for (const ask of cost.asks) if (cost.sacrifice || asks[ask].how === "discard") asks[ask].notThis = true;
+    return cost;
   };
   const trigger = (a: any): TriggerDef => {
     const when = a.if && compiled("condition", a.if, compilerFor());

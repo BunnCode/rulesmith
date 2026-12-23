@@ -13,14 +13,17 @@ type Given = Partial<Record<Taken, unknown>>;
 /** Any of what a word could take, to check its definition with. */
 export const SAMPLE: Record<Taken, unknown> = { cost: {}, effects: [], number: 1, player: "you" };
 
+/** Such things that nothing else looks like: `{}` could also be a filter. */
+export const DISTINCT: Record<Taken, unknown> = { ...SAMPLE, cost: { tap: "this" }, effects: [{ draw: 1 }] };
+
 /** What `$cost` and the like stand for, if this text is one of them. */
 export const takenBy = (v: unknown): Taken | undefined => TAKES.find((what) => v === `$${what}`);
 
-/** A definition with what its word was given in the places that refer to it. */
+/** A definition with what its word was given in the places that refer to it. The parts of a cost go into the list in which it stands. */
 export function filled(v: unknown, given: Given): any {
   const what = takenBy(v);
   if (what) return Object.hasOwn(given, what) ? given[what] : v;
-  if (Array.isArray(v)) return v.map((item) => filled(item, given));
+  if (Array.isArray(v)) return v.flatMap((item) => (item === "$cost" ? filled(item, given) : [filled(item, given)]));
   if (v === null || typeof v !== "object") return v;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, filled(x, given)]));
 }

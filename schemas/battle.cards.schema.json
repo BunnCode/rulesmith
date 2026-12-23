@@ -1221,7 +1221,7 @@
           "type": "object",
           "properties": {
             "controllerOf": {
-              "$ref": "#/$defs/picks"
+              "$ref": "#/$defs/pick"
             }
           },
           "required": [

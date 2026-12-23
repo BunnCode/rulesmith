@@ -1,7 +1,7 @@
 import type { Run } from "./blocks/block.js";
-import { ask, enoughFor } from "./choices.js";
-import type { Battle } from "./compile.js";
-import { doNext, type BState, type Frame, type Offered, type Step } from "./state.js";
+import { ask, enoughFor, isSecret } from "./choices.js";
+import type { Battle, PickDef } from "./compile.js";
+import { doNext, hiddenFrom, type BState, type Frame, type Offered, type Step } from "./state.js";
 import { ownerOf, refsOf } from "./values.js";
 import { isAnywhere, isInPlay, zoneOf } from "./zones.js";
 
@@ -17,12 +17,12 @@ export function mayDo(r: Run): void {
   if (node.who) {
     const it = r.at("who");
     asked = it.length > 0;
-    f = { ...f, it, you: asked ? ownerOf(s, it[0]) : f.you };
+    f = { ...f, it, hidden: hiddenFrom(s, f, it), you: asked ? ownerOf(s, it[0]) : f.you };
   }
   if (!asked || first === undefined || !canBegin(b, s, first, f)) instead(s, offered, f);
   else {
     const [place] = b.effects[first].asks;
-    if (place === undefined || b.asks[place].how === "find") s.queue.unshift({ t: "offer", ...offered, f });
+    if (place === undefined || b.asks[place].how === "find" || !enoughFor(b, s, place, { ...f, got: [] })) s.queue.unshift({ t: "offer", ...offered, f });
     else {
       doNext(s, may, f);
       ask(b, s, place, { ...f, got: [] }, 0);
@@ -39,12 +39,10 @@ export function accept(s: BState): void {
 
 export function refuse(b: Battle, s: BState): void {
   const head = s.queue.shift()!;
-  if (head.t === "offer") instead(s, head, head.f);
-  else if (head.t === "choose") {
-    s.queue.shift();                                                             // the effect that the card was for
-    if (b.asks[head.ask].secret) s.steps--;                                      // as for "pass": they might have had nothing to choose
-    instead(s, head.offered!, head.f);
-  }
+  if (head.t !== "offer" && head.t !== "choose") return;
+  if (head.t === "choose") s.queue.shift();                                      // the effect that the card was for
+  if (isSecret(b, head)) s.steps--;                                              // as for "pass": they might have had nothing to choose
+  instead(s, head.t === "offer" ? head : head.offered!, head.f);
 }
 
 /** Whether the player can refuse now: before the first card, if they are asked for one. */
@@ -53,11 +51,16 @@ export const mayRefuse = (head: Step): boolean => head.t === "offer" || (head.t 
 /** They don't do it. "You" is the player whose effect it is again. */
 const instead = (s: BState, { offer: { else: effects }, by }: Offered, f: Frame): void => doNext(s, effects, { ...f, you: by });
 
-/** Whether the player of this frame can do an effect at all: pay for it, find the cards for it, or do anything to those that it means. */
+/** Whether the player of this frame can do an effect at all: pay for it, find enough cards for one of its choices, or do anything to those that it means besides. */
 function canBegin(b: Battle, s: BState, place: number, f: Frame): boolean {
   const { block, node, asks } = b.effects[place], { deals } = block, asking = { ...f, got: [] };
-  if (block.can && !block.can(node, asking, s, b)) return false;
-  if (asks.length) return enoughFor(b, s, asks[0], asking);
-  return typeof deals !== "object" || refsOf(node[deals.field], f, s, b).some((ref) =>
-    (ref < 0 ? deals.players : deals.on ? zoneOf(s, ref) === deals.on : deals.anywhere ? isAnywhere(s, ref) : isInPlay(s, ref)));
+  if (block.can) return block.can(node, asking, s, b);
+  if (asks.some((ask) => enoughFor(b, s, ask, asking))) return true;
+  if (typeof deals !== "object") return !asks.length;
+  const meant = refsOf((node[deals.field] as PickDef[]).filter((pick) => pick.got === undefined), f, s, b);
+  return meant.some((ref) => {
+    if (ref < 0) return !!deals.players;
+    if (block.reaches) return block.reaches(node, ref, f, s, b);
+    return deals.on ? zoneOf(s, ref) === deals.on : deals.anywhere ? isAnywhere(s, ref) : isInPlay(s, ref);
+  });
 }

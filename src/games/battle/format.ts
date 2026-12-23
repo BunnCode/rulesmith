@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { blocksOf, type Block, type Group } from "./blocks/block.js";
 import { crossChecks, numberOf } from "./crosschecks.js";
-import { filled, SAMPLE, takenBy, TAKES, type Taken } from "./defined.js";
+import { DISTINCT, filled, SAMPLE, takenBy, TAKES, type Taken } from "./defined.js";
 import { fieldsNeeded, gather, labelKeys, mistakesIn, nearest, needing, report, unknownWord, type Definition, type Label, type Mistake, type Path } from "./mistakes.js";
 import { defsOf, keysOf, list, obj, texts } from "./raw.js";
 import { BUILT_IN, listed, searched } from "./zones.js";
@@ -23,6 +23,8 @@ type SchemaName =
   | "ability" | "effects" | "condition" | "pick" | "filter" | "cost" | "changes"
   /** The parts of a cost that stand in one object, what is added to a cost, and a keyword as a card has it: with what it takes. */
   | "costParts" | "costChange" | "keywordUse"
+  /** One card or player, where "pick" can also be a list. */
+  | "onePick"
   /** A whole number; that, or a number of cards that are counted; how many to choose, and to discard. */
   | "whole" | "amount" | "count" | "discard"
   /** One event's name; conditions on a player; and the names of things the game defines. */
@@ -127,6 +129,7 @@ function makeWords(raw: unknown, open: boolean, defining = false): Words {
   s.ability = oneOf(w, "ability");
   s.effects = orTaken(z.array(oneOf(w, "effect")), taken("effects"));
   const pick = oneOf(w, "pick");
+  s.onePick = orTaken(pick, taken("player"));
   s.pick = named("picks", z.union([pick, z.array(pick).min(1), ...taken("player")]));
   const bound = z.union([whole, s.number, counted]).optional();
   const compared = named("number", z.union([
@@ -196,10 +199,27 @@ function usedKeyword(w: Words): z.ZodType {
 }
 
 /** The definition of a keyword or a verb. What it takes may stand in it as `$cost` and the like. */
-function definition(name: string, inner: z.ZodType): z.ZodType {
-  const schema = z.any().superRefine((v, ctx) => report(ctx, [...takenWrongly(v), ...mistakesIn(inner, filled(v, SAMPLE))]));
+function definition(w: Words, name: string, inner: z.ZodType): z.ZodType {
+  const schema = z.any().superRefine((v, ctx) => {
+    const found = [...takenWrongly(v), ...mistakesIn(inner, filled(v, SAMPLE))];
+    // If a verb has taken the sample's word, that is said where the verb is defined.
+    const sound = !found.length && !mistakesIn(w.schema.effects, DISTINCT.effects).length;
+    report(ctx, sound ? misplaced(v, mistakesIn(inner, filled(v, DISTINCT))) : found);
+  });
   shared.set(schema._zod.def, { name, schema: () => inner, choice: shared.get(inner._zod.def)?.choice });
   return schema;
+}
+
+/** Where `$cost` and the like stand in the place of something else: what is wrong there if they are what they say. */
+function misplaced(v: unknown, found: Mistake[]): Mistake[] {
+  const places = new Map<string, Mistake>();
+  for (const { path } of found) {
+    let at: any = v, depth = 0;
+    while (depth < path.length && !takenBy(at)) at = at?.[path[depth++]];
+    const what = takenBy(at), here = path.slice(0, depth);
+    if (what) places.set(here.join(), { path: here, message: `"$${what}" stands for ${A[what]}, and something else belongs here` });
+  }
+  return [...places.values()];
 }
 
 /** What a definition says of what its word takes, and doesn't mean. */
@@ -395,9 +415,9 @@ const rulesSchema = (w: Words) => {
       }),
       note,
     }),
-    keywords: names(definition("keyword", oneOf(w, "ability", KEYWORD)) as z.ZodType<WordDef>).optional()
+    keywords: names(definition(w, "keyword", oneOf(w, "ability", KEYWORD)) as z.ZodType<WordDef>).optional()
       .describe("The game's own words for cards: each stands for an ability or an extra cost"),
-    verbs: names(definition("verb", z.strictObject({
+    verbs: names(definition(w, "verb", z.strictObject({
       takes: z.enum(TAKES).optional().describe("What stands after it: `{ \"foresee\": 2 }`. In the definition, `$number` and the like stand for it"),
       alsoTakes: z.enum(["effects"]).optional().describe("What stands in a `do` beside it, `$effects` in the definition"),
       do: effects.describe("The effects that it stands for"),

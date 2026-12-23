@@ -62,7 +62,9 @@ export interface Block {
     | "you" | "new" | "stack" | "hand" | "nothing" | "same" | "inside";
   /** Effects: what a rule does for several cards happens for all of them at the same moment, not for one after another. */
   together?: true;
-  /** Effects: whether the player can do it now, if that takes more than something that it can deal with (for a `may`). */
+  /** Effects: whether it can do anything to this card now, if that takes more than `deals` says (for a `may`). */
+  reaches?(node: any, ref: Ref, f: Frame, s: BState, b: Battle): boolean;
+  /** Effects: whether the player can do it now, all choices included. Left out: if there is something to choose for it, or something that it can deal with. */
   can?(node: any, f: Frame, s: BState, b: Battle): boolean;
   /** Conditions: whether it is true. */
   holds?(node: any, f: Frame, s: BState, b: Battle): boolean;

@@ -28,17 +28,27 @@ export interface Frame {
   /** What the last effect or choice dealt with, and the number if it was one. */
   it: Ref[];
   n: number;
+  /** Who mustn't know what `it` is, because it held a card that they don't know: 1 for P1, 2 for P2. It stays so wherever that card goes, or they would see that it is this one. */
+  hidden: number;
   /** The targets chosen, for each of `Script.targets`; those that are gone are taken out as it happens. */
   targets: Ref[][];
   /** The cards settled so far for each of the `asks` of the effect that comes next, or of the cost being paid. */
   got: Ref[][];
-  /** The extra costs that were paid for its card, for an ability that something set off: the card may have left play since. */
+  /** The extra costs that were paid for its card: it may have left the stack or play since. */
   paid: string[];
   /** Whether the last effect happened. */
   did: boolean;
 }
 
-export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, targets: [], got: [], paid: [], did: false });
+export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, hidden: 0, targets: [], got: [], paid: [], did: false });
+
+/** Who mustn't know what "it" is if it becomes this. What is passed on as it was stays hidden from whom it was hidden. */
+export function hiddenFrom(s: BState, f: Frame, it: Ref[]): number {
+  if (it === f.it) return f.hidden;
+  let hidden = 0;
+  for (const ref of it) if (ref >= 0) hidden |= EVERYONE & ~s.cards[ref]!.known;
+  return hidden;
+}
 
 /**
  * A card outside the decks, or in a known place in one. It gets its id when it leaves the deck or is

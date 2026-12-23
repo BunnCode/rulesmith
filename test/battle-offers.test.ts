@@ -59,6 +59,24 @@ describe("an offer", () => {
     act(toll, { start, moves: ["play Mine > P2 Ash Guard", "discard Flare Up"], expect: { you: { life: 21, hand: ["Fire Dart"] }, opponent: { life: 20, hand: 1 } } });
     act(toll, { start, moves: ["play Mine > P2 Ash Guard", "no"], expect: { you: { life: 26 }, opponent: { life: 20, hand: ["Flare Up"] } } });
   });
+  it("is made if any of the cards named can be dealt with, though there is none to choose", () => {
+    const card = trick({ do: [{ destroy: { target: { of: "opponent" } } }, { may: [{ move: ["it", HAND({ type: "fighter" })], to: "exile" }], else: [{ gainLife: 1 }] }] });
+    const table = { opponent: { table: ["Ash Guard"] } }, none = { you: { hand: ["Mine", "Fire Dart"] }, ...table };
+    act(card, { start: none, moves: ["play Mine > P2 Ash Guard"], legal: ["yes", "no"] });
+    act(card, { start: none, moves: ["play Mine > P2 Ash Guard", "yes"], expect: { you: { hand: 1, life: 20 }, opponent: { exile: ["Ash Guard"] } } });
+    act(card, { start: { you: { hand: ["Mine", "Cinder Pup"] }, ...table }, moves: ["play Mine > P2 Ash Guard", "choose Cinder Pup"], expect: { you: { exile: ["Cinder Pup"] }, opponent: { exile: ["Ash Guard"] } } });
+    const two = trick({ do: [{ may: [{ destroy: [{ choose: { name: "Kiln Keeper" } }, { choose: { name: "Ash Guard" } }] }] }] });
+    act(two, { start: { you: { hand: ["Mine"] }, ...table }, moves: ["play Mine", "yes", "choose P2 Ash Guard"], expect: { opponent: { table: 0 } } });
+  });
+  it("can be to play a card from another zone", () => {
+    const dig = (to: object | string) => trick({ do: [{ move: { top: 1, of: "deck" }, to: "exile" }, { may: [{ give: { can: "be played" }, to, until: "endOfTurn" }], else: [{ gainLife: 1 }] }] });
+    const start = { you: { energy: 3, hand: ["Mine"], deck: ["Fire Dart"] } };
+    act(dig("it"), { start, moves: ["play Mine"], legal: ["yes", "no"] });
+    act(dig("it"), { start, moves: ["play Mine", "yes"], legal: ["play Fire Dart [from exile] > P2"], expect: { you: { life: 20 } } });
+    act(dig({ each: { zone: "exile" } }), { start, moves: ["play Mine", "no"], notLegal: ["play Fire Dart [from exile] > P2"], expect: { you: { life: 21 } } });
+    const none = trick({ do: [{ may: [{ give: { can: "be played" }, to: { each: { zone: "exile" } } }], else: [{ gainLife: 1 }] }] });
+    act(none, { start: { ...start, opponent: { exile: ["Fire Dart"] } }, moves: ["play Mine"], legal: ["end turn"], expect: { you: { life: 21 } } });
+  });
   it("asks nobody if there is no card whose player is meant", () =>
     act(trick({ do: [{ may: [{ gainLife: 2 }], who: { controllerOf: { choose: {} } }, else: [{ gainLife: 1 }] }] }), { start: { you: { hand: ["Mine"] } }, moves: ["play Mine"], legal: ["end turn"], expect: { you: { life: 21 }, opponent: { life: 20 } } }));
   it("can be a cost with several parts", () => {
@@ -85,6 +103,31 @@ describe("what the other player learns from an offer", () => {
     expect(g.logText!(asked, move(g, asked, "no"), 1)).toBe("no");
     expect(g.applyMove(asked, move(g, asked, "no")).steps).toBeGreaterThan(asked.steps);
   });
+  it.each<[string, object[]]>([
+    ["an offer", [{ may: [{ discard: 1 }], then: [{ may: [{ gainLife: 1 }], who: { controllerOf: "opponent" } }] }]],
+    ["an if", [{ if: { count: { of: "you" }, atLeast: 0 }, then: [{ discard: 1 }, { may: [{ gainLife: 1 }], who: { controllerOf: "opponent" } }] }]],
+    ["an offer about it", [{ may: [{ may: [{ discard: 1 }], then: [{ may: [{ gainLife: 1 }], who: { controllerOf: "opponent" } }] }], who: { controllerOf: "it" } }]],
+  ])("isn't whether the card that they discard within %s is the one that they have just taken", (name, inside) => {
+    const g = game({ Mine: trick({ do: [{ move: { top: 1, of: "deck" }, to: "hand" }, ...inside, { gainLife: 1 }] }) });
+    const deal = (first: string, next: string) => ({ you: { hand: ["Mine", first], deck: [next] } });
+    const moves = ["play Mine", ...(name === "an offer about it" ? ["yes"] : []), "discard Flare Up"];
+    const [taken, had] = [deal("Fire Dart", "Flare Up"), deal("Flare Up", "Fire Dart")].map((start) => at(g, start, ...moves));
+    expect([taken, had].map((s) => g.actor(s))).toEqual([1, 1]);
+    expect(plain(g.observe!(taken, 1))).toBe(plain(g.observe!(had, 1)));
+    expect(taken.queue.some((step) => step.t === "do" && step.frames[0].it.length > 0)).toBe(true);              // who took it still knows
+    expect(plain(g.observe!(taken, 0))).toContain('"it":[');
+  });
+  it("isn't whether a card in the hand could have gone along with one that everybody sees", () => {
+    const g = game({ Mine: trick({ do: [{ destroy: { target: { of: "opponent" } } }, { may: [{ move: ["it", HAND({ type: "fighter" })], to: "exile" }] }] }) });
+    const start = (other: string) => ({ you: both(other).you, opponent: { table: ["Ash Guard"] } });
+    const asked = ["Cinder Pup", "Fire Dart"].map((other) => at(g, start(other), "play Mine > P2 Ash Guard"));
+    const [had, never] = asked.map((s) => g.applyMove(s, move(g, s, "no")));
+    expect(plain(g.observe!(had, 1))).toBe(plain(g.observe!(never, 1)));
+    expect(asked.map((s) => g.logText!(s, move(g, s, "no"), 1))).toEqual(["", ""]);
+    const [card, question] = asked.map((s) => plain(g.view!(s, undefined, 1)));
+    expect(question).toBe(card);
+    expect(plain(g.view!(asked[1], undefined, 0))).toContain("yes or no");
+  });
   it("doesn't hang on who was asked", () => {
     // P1's card asks P2, who then answers with a hand of their own.
     const g = game({ Mine: trick({ do: [{ destroy: { target: { of: "opponent" } } }, { may: [{ move: HAND({ type: "fighter" }), to: "exile" }], who: { controllerOf: "it" }, else: [{ damage: 1, to: "opponent" }] }] }) });
@@ -98,6 +141,79 @@ describe("what the other player learns from an offer", () => {
     const view = (p?: 0 | 1) => plain((g.view!(asked, undefined, p) as ZonesView));
     expect(view(1)).not.toContain("Cinder Pup");
     expect(view(0)).toContain("Cinder Pup");
+  });
+});
+
+describe("a cost with several parts", () => {
+  const ANY = { sacrifice: { choose: {} } }, GUARD = { sacrifice: { choose: { name: "Ash Guard" } } };
+  const gain = { do: [{ gainLife: 5 }] };
+  it("takes a card of its own for each part, or can't be paid", () => {
+    const more = trick({ cost: { discard: 1 }, keywords: [{ extra: { discard: 1 } }], ...gain });
+    act(more, { start: { you: { hand: ["Mine", "Fire Dart"] } }, moves: [], legal: ["play Mine"], notLegal: ["play Mine [extra]"] });
+    act(more, { start: { you: { hand: ["Mine", "Fire Dart", "Flare Up"] } }, moves: ["play Mine [extra]", "discard Fire Dart", "discard Flare Up"], expect: { you: { hand: 0, life: 25 } } });
+    const offer = trick({ do: [{ may: [{ pay: [{ discard: 1 }, { discard: 1 }] }], then: [{ gainLife: 5 }] }] });
+    act(offer, { start: { you: { hand: ["Mine", "Fire Dart"] } }, moves: ["play Mine"], legal: ["end turn"], expect: { you: { life: 20, hand: 1 } } });
+    act(offer, { start: { you: { hand: ["Mine", "Fire Dart", "Flare Up"] } }, moves: ["play Mine", "discard Flare Up", "discard Fire Dart"], expect: { you: { life: 25, hand: 0 } } });
+  });
+  it.each<[string, object]>([["as it is played", { cost: [ANY, GUARD], ...gain }], ["in an offer", { do: [{ may: [{ pay: [ANY, GUARD] }], then: [{ gainLife: 5 }] }] }]])("lets nobody choose what a later part needs, %s", (_, card) => {
+    const start = (...table: string[]) => ({ you: { hand: ["Mine"], table } });
+    act(trick(card), { start: start("Ash Guard", "Cinder Pup"), moves: ["play Mine"], legal: ["sacrifice Cinder Pup"], notLegal: ["sacrifice Ash Guard"] });
+    act(trick(card), { start: start("Ash Guard", "Cinder Pup"), moves: ["play Mine", "sacrifice Cinder Pup", "sacrifice Ash Guard"], expect: { you: { life: 25, table: 0 } } });
+    act(trick(card), { start: start("Ash Guard", "Ash Guard", "Cinder Pup"), moves: ["play Mine"], legal: ["sacrifice Ash Guard", "sacrifice Cinder Pup"] });
+    act(trick(card), { start: start("Cinder Pup", "Cinder Pup"), moves: [], notLegal: ["sacrifice Cinder Pup"], legal: "cost" in card ? ["end turn"] : ["play Mine"] });
+  });
+  it("looks at all parts at once: what the first one leaves may still be too little for the other two", () => {
+    const kinds = [{ sacrifice: { choose: { name: ["Ash Guard", "Cinder Pup"] } } }, { sacrifice: { choose: { name: ["Ash Guard", "Cinder Pup"] } } }, ANY];
+    const card = trick({ cost: kinds, ...gain }), start = (...table: string[]) => ({ you: { hand: ["Mine"], table } });
+    act(card, { start: start("Ash Guard", "Kiln Keeper", "Kiln Keeper"), moves: [], notLegal: ["play Mine"] });
+    act(card, { start: start("Kiln Keeper", "Cinder Pup", "Ash Guard"), moves: ["play Mine", "sacrifice Ash Guard", "sacrifice Cinder Pup", "sacrifice Kiln Keeper"], expect: { you: { life: 25, table: 0 } } });
+    const last = trick({ cost: [ANY, ...kinds.slice(1)], ...gain });
+    act(last, { start: start("Ash Guard", "Cinder Pup", "Kiln Keeper"), moves: ["play Mine"], legal: ["sacrifice Ash Guard", "sacrifice Cinder Pup", "sacrifice Kiln Keeper"] });
+    act(trick({ cost: [ANY, GUARD, { sacrifice: { choose: { name: "Cinder Pup" } } }], ...gain }), { start: start("Ash Guard", "Cinder Pup", "Kiln Keeper"), moves: ["play Mine"], legal: ["sacrifice Kiln Keeper"], notLegal: ["sacrifice Ash Guard", "sacrifice Cinder Pup"] });
+  });
+  it("sacrifices this and another card at the same moment", () => {
+    const pair = fighter({ abilities: [{ pay: [{ sacrifice: "this" }, ANY], ...gain }, { when: "dies", do: [{ draw: 1 }] }] });
+    act(pair, { start: { you: { table: ["Mine", "Ash Guard"], deck: ["Fire Dart"] } }, moves: ["use Mine"], legal: ["sacrifice Ash Guard"], notLegal: ["sacrifice Mine"] });
+    act(pair, { start: { you: { table: ["Mine", "Ash Guard"], deck: ["Fire Dart"] } }, moves: ["use Mine", "sacrifice Ash Guard"], expect: { you: { life: 25, table: 0, hand: 1, discard: 2 } } });
+    act(pair, { start: { you: { table: ["Mine"] } }, moves: [], notLegal: ["use Mine"] });
+  });
+  it("can stand in a keyword's definition and on the card, both as lists", () => {
+    const swap = { swap: { takes: "cost", from: "hand", pay: ["$cost", { discard: 1 }], do: [{ move: "this", to: "exile" }, { gainLife: 3 }] } };
+    const card = fighter({ keywords: [{ swap: [{ energy: 1 }, ANY] }] }), start = { you: { energy: 1, hand: ["Mine", "Fire Dart"], table: ["Ash Guard"] } };
+    act(card, { start, moves: ["use Mine [from hand]", "sacrifice Ash Guard", "discard Fire Dart"], expect: { you: { life: 23, energy: 0, hand: 0, table: 0, exile: ["Mine"] } } }, { keywords: swap });
+    act(card, { start: { you: { ...start.you, table: [] } }, moves: [], notLegal: ["use Mine [from hand]"] }, { keywords: swap });
+    const also = trick({ keywords: [{ both: [{ energy: 1 }, ANY] }], do: [{ gainLife: { if: { paid: "both" }, then: 5, else: 1 } }] });
+    act(also, { start, moves: ["play Mine [both]", "sacrifice Ash Guard", "discard Fire Dart"], expect: { you: { life: 25, energy: 0 } } }, { keywords: { both: { takes: "cost", alsoPay: ["$cost", { discard: 1 }], optional: true } } });
+  });
+  it("of nothing at all can be paid", () => {
+    for (const pay of [{}, { energy: 0 }, { discard: 0 }, [{ discard: 0 }, {}]]) {
+      act(trick({ do: [{ may: [{ pay }], then: [{ gainLife: 5 }] }] }), { start: { you: { hand: ["Mine", "Fire Dart"] } }, moves: ["play Mine", "yes"], expect: { you: { life: 25, hand: 1 } } });
+    }
+  });
+  it("isn't paid with a card of the player who offers", () =>
+    act(fighter({ abilities: [{ when: "attacks", do: [{ may: [{ pay: { sacrifice: "this" } }], who: { controllerOf: "opponent" }, else: [{ gainLife: 5 }] }] }] }),
+      { start: { you: { table: ["Mine"] } }, moves: ["attack with Mine"], legal: ["end turn"], expect: { you: { life: 25, table: ["Mine"] } } }));
+  it("from the hand keeps this card out only of the cost, not of what happens", () => {
+    const card = (list: object[]) => fighter({ abilities: [{ pay: { energy: 1 }, from: "hand", timing: "main", do: list }] }), start = { you: { energy: 1, hand: ["Mine", "Fire Dart"] } };
+    act(card([{ discard: 1 }]), { start, moves: ["use Mine [from hand]", "discard Mine"], expect: { you: { hand: ["Fire Dart"] } } });
+    act(card([{ discard: "all" }]), { start, moves: ["use Mine [from hand]", "discard Fire Dart", "discard Mine"], expect: { you: { hand: 0, discard: 2 } } });
+  });
+});
+
+describe("whether an extra cost was paid", () => {
+  const start = { you: { energy: 2, hand: ["Mine"] } }, GAIN = { gainLife: { if: { paid: "extra" }, then: 5, else: 1 } }, keywords = [{ extra: { energy: 1 } }];
+  it("is still known after the card has moved, and so is a copy's", () => {
+    const moved = trick({ keywords, do: [{ move: "this", to: "exile" }, { if: { paid: "extra" }, then: [{ gainLife: 5 }], else: [{ gainLife: 1 }] }] });
+    act(moved, { start, moves: ["play Mine [extra]"], expect: { you: { life: 25 } } });
+    act(moved, { start, moves: ["play Mine"], expect: { you: { life: 21 } } });
+    const copied = trick({ keywords, do: [GAIN, { move: "this", to: "exile" }, { may: [{ pay: { energy: 1 } }], then: [{ copy: "this" }] }] });
+    act(copied, { start, moves: ["play Mine [extra]", "yes"], expect: { you: { life: 30 } } });
+  });
+  it("is still known to an ability whose cost or effect took the card out of play", () => {
+    act(fighter({ keywords, abilities: [{ pay: { sacrifice: "this" }, do: [GAIN] }] }), { start, moves: ["play Mine [extra]", "use Mine"], expect: { you: { life: 25 } } });
+    act(fighter({ keywords, abilities: [{ pay: {}, timing: "main", do: [{ move: "this", to: "exile" }, GAIN] }] }), { start, moves: ["play Mine [extra]", "use Mine"], expect: { you: { life: 25 } } });
+    act(fighter({ keywords, abilities: [{ asSoonAs: { each: { name: "Ash Guard" } }, do: [{ destroy: "it" }, { move: "this", to: "exile" }, GAIN] }] }),
+      { start: { you: { energy: 6, hand: ["Mine", "Ash Guard"] } }, moves: ["play Mine [extra]", "play Ash Guard"], expect: { you: { life: 25 } } });
   });
 });
 

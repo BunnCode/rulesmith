@@ -95,12 +95,15 @@ Beside it:
 {
   "Example": {
     "type": "figure", "cost": { "coin": 5 }, "power": 5, "health": 5,
-    "abilities": [{ "pay": { "coin": 1 }, "from": "hand", "do": [{ "move": "this", "to": "discard" }, { "draw": 1 }] }]
+    "abilities": [{
+      "pay": { "coin": 1 }, "from": "hand", "timing": "main",
+      "do": [{ "move": "this", "to": "discard" }, { "draw": 1 }]
+    }]
   }
 }
 ```
 
-> Example. Figure, cost 5, 5/5. From your hand, pay 1: put this into its owner's discard pile, then draw a card.
+> Example. Figure, cost 5, 5/5. From your hand, on your own turn with nothing waiting, pay 1: put this into its owner's discard pile, then draw a card.
 
 ### `while`
 

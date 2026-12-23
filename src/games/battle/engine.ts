@@ -10,7 +10,7 @@ import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logTe
 import { accept, refuse } from "./offers.js";
 import { pay } from "./pay.js";
 import {
-  change, copy, counted, doNext, emptyState, frame, holdsCards, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeOut, takeTop,
+  change, copy, counted, doNext, emptyState, frame, hiddenFrom, holdsCards, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeOut, takeTop,
   type BMove, type BState, type Frame, type Given, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
 import { abilitiesOf, amountOf, holds, isOwn, matches, optionsOf, refsOf, searchedBy } from "./values.js";
@@ -269,7 +269,12 @@ class Doing implements Run {
   }
 
   done(it: Ref[] | number, happened = typeof it === "number" ? it > 0 : it.length > 0, now?: (Ref | null)[]): void {
-    this.f = { ...this.f, ...(typeof it === "number" ? { it: [], n: it } : { it: there(now ?? it) }), did: happened };
+    const { s, f } = this;
+    if (typeof it === "number") this.f = { ...f, it: [], n: it, hidden: 0, did: happened };
+    else {
+      const refs = now ? there(now) : it;
+      this.f = { ...f, it: refs, hidden: hiddenFrom(s, f, refs), did: happened };
+    }
   }
 }
 
@@ -290,8 +295,8 @@ class DoingTogether extends Doing {
 
   override done(it: Ref[], _happened?: boolean, now: (Ref | null)[] = it): void {
     this.frames = this.frames.map((f, i) => {
-      const own = now.filter((_, k) => this.meant[i].includes(it[k]));
-      return { ...f, it: there(own), did: own.length > 0 };
+      const own = now.filter((_, k) => this.meant[i].includes(it[k])), refs = there(own);
+      return { ...f, it: refs, hidden: hiddenFrom(this.s, f, refs), did: own.length > 0 };
     });
   }
 }
@@ -306,12 +311,13 @@ function play(b: Battle, s: BState, where: Ref, targets: Ref[], paid: string[] =
   if (playedFrom(s, owner, where) === undefined) ref = takeFromHand(s, where);
   else takeOut(s, ref);
   change(s, ref, { given: [], paid });                                           // being allowed to play it is over
-  payFor(b, s, { script, f: { ...frame(owner, ref), targets: targets.map((t) => [t]) }, card: true }, cost);
+  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: true }, cost);
 }
 
 function use(b: Battle, s: BState, card: Ref, at: number, targets: Ref[]): void {
   const { cost, script, inHand } = abilitiesOf(b, s, card).flatMap((a) => a.uses)[at], [ref] = inHand ? show(s, [card]) : [card];
-  payFor(b, s, { script, f: { ...frame(s.cards[ref]!.owner, ref), targets: targets.map((t) => [t]) }, card: false }, cost);
+  const { owner, paid } = s.cards[ref]!;
+  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false }, cost);
 }
 
 /** At once, unless there is something to choose for it. */
@@ -468,7 +474,7 @@ function checkRules(b: Battle, s: BState): void {
   for (const rule of b.asSoonAs) queueStanding(b, s, rule, cards, players);       // in a rule of the game, "you" is the card's owner
   for (const source of cards) {
     for (const { asSoonAs } of abilitiesOf(b, s, source)) for (const rule of asSoonAs) {
-      const f = frame(s.cards[source]!.owner, source);
+      const { owner, paid } = s.cards[source]!, f = { ...frame(owner, source), paid };
       queueStanding(b, s, rule, cards, [f, f]);
     }
   }

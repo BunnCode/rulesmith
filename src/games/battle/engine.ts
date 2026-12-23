@@ -270,10 +270,10 @@ class Doing implements Run {
 
   done(it: Ref[] | number, happened = typeof it === "number" ? it > 0 : it.length > 0, now?: (Ref | null)[]): void {
     const { s, f } = this;
-    if (typeof it === "number") this.f = { ...f, it: [], n: it, hidden: 0, did: happened };
+    if (typeof it === "number") this.f = { ...f, it: [], n: it, did: happened };
     else {
       const refs = now ? there(now) : it;
-      this.f = { ...f, it: refs, hidden: hiddenFrom(s, f, refs), did: happened };
+      this.f = { ...f, it: refs, hidden: hiddenFrom(s, refs, f.hidden), did: happened };
     }
   }
 }
@@ -296,7 +296,7 @@ class DoingTogether extends Doing {
   override done(it: Ref[], _happened?: boolean, now: (Ref | null)[] = it): void {
     this.frames = this.frames.map((f, i) => {
       const own = now.filter((_, k) => this.meant[i].includes(it[k])), refs = there(own);
-      return { ...f, it: refs, hidden: hiddenFrom(this.s, f, refs), did: own.length > 0 };
+      return { ...f, it: refs, hidden: hiddenFrom(this.s, refs, f.hidden), did: own.length > 0 };
     });
   }
 }

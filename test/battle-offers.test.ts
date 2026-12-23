@@ -117,6 +117,22 @@ describe("what the other player learns from an offer", () => {
     expect(taken.queue.some((step) => step.t === "do" && step.frames[0].it.length > 0)).toBe(true);              // who took it still knows
     expect(plain(g.observe!(taken, 0))).toContain('"it":[');
   });
+  it.each<[string, object[], string[]]>([
+    ["put with another into the hand", [{ move: ["it", HAND()], to: "hand" }], ["choose Flare Up"]],
+    ["put into exile after another", [{ may: [{ move: HAND(), to: "exile" }] }, { move: ["it", HAND()], to: "exile" }], ["choose Flare Up", "choose Fire Dart"]],
+    ["discarded after another", [{ may: [{ discard: 1 }] }, { move: ["it", HAND()], to: "discard" }], ["discard Flare Up", "choose Fire Dart"]],
+  ])("isn't which card they had taken, though it is %s", (_, inside, moves) => {
+    const g = game({ Mine: trick({ do: [{ move: { top: 1, of: "deck" }, to: "hand" }, ...inside, { may: [{ damage: 1, to: "it" }], who: { controllerOf: "opponent" } }, { gainLife: 1 }] }) });
+    const deals = [["Fire Dart", "Flare Up"], ["Flare Up", "Fire Dart"]].map(([first, next]) => at(g, { you: { hand: ["Mine", first, "Ash Guard"], deck: [next] } }, "play Mine", ...moves));
+    expect(deals.map((s) => g.actor(s))).toEqual([1, 1]);
+    const [taken, had] = deals.map((s) => g.observe!(s, 1));
+    expect(plain(taken)).toBe(plain(had));
+    // Each still knows what "it" is in what is theirs: P1's card, and the player that P2 is asked about.
+    const its = (s: BState) => s.queue.flatMap((step) => (step.t === "do" ? step.frames : step.t === "offer" ? [step.f] : []).map((f) => f.it));
+    expect(its(taken)).toEqual([[-2], []]);
+    expect(its(g.observe!(deals[0], 0))).toEqual(its(deals[0]));
+    expect(its(deals[0])[1]).not.toEqual([]);
+  });
   it("isn't whether a card in the hand could have gone along with one that everybody sees", () => {
     const g = game({ Mine: trick({ do: [{ destroy: { target: { of: "opponent" } } }, { may: [{ move: ["it", HAND({ type: "fighter" })], to: "exile" }] }] }) });
     const start = (other: string) => ({ you: both(other).you, opponent: { table: ["Ash Guard"] } });

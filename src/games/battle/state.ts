@@ -28,7 +28,7 @@ export interface Frame {
   /** What the last effect or choice dealt with, and the number if it was one. */
   it: Ref[];
   n: number;
-  /** Who mustn't know what `it` is, because it held a card that they don't know: 1 for P1, 2 for P2. It stays so wherever that card goes, or they would see that it is this one. */
+  /** Who mustn't know what `it` is, because it held a card that they don't know: 1 for P1, 2 for P2. It stays so for the rest of the frame: wherever that card goes, and whatever "it" is made from it, they would see that it is this one. */
   hidden: number;
   /** The targets chosen, for each of `Script.targets`; those that are gone are taken out as it happens. */
   targets: Ref[][];
@@ -42,10 +42,8 @@ export interface Frame {
 
 export const frame = (you: Player, self: Ref): Frame => ({ you, self, that: null, it: [], n: 0, hidden: 0, targets: [], got: [], paid: [], did: false });
 
-/** Who mustn't know what "it" is if it becomes this. What is passed on as it was stays hidden from whom it was hidden. */
-export function hiddenFrom(s: BState, f: Frame, it: Ref[]): number {
-  if (it === f.it) return f.hidden;
-  let hidden = 0;
+/** Who mustn't know what "it" is if it becomes this, besides those from whom it was `hidden` before. */
+export function hiddenFrom(s: BState, it: Ref[], hidden: number): number {
   for (const ref of it) if (ref >= 0) hidden |= EVERYONE & ~s.cards[ref]!.known;
   return hidden;
 }

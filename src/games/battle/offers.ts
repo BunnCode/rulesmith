@@ -17,7 +17,8 @@ export function mayDo(r: Run): void {
   if (node.who) {
     const it = r.at("who");
     asked = it.length > 0;
-    f = { ...f, it, hidden: hiddenFrom(s, f, it), you: asked ? ownerOf(s, it[0]) : f.you };
+    // Only "it" itself is made from what was hidden; of anything else, who is asked may know what it is.
+    f = { ...f, it, hidden: it === f.it ? f.hidden : hiddenFrom(s, it, 0), you: asked ? ownerOf(s, it[0]) : f.you };
   }
   if (!asked || first === undefined || !canBegin(b, s, first, f)) instead(s, offered, f);
   else {

@@ -369,6 +369,21 @@ describe("app server: game folders, what could go wrong", () => {
     for (const name of ["local-z", "local-c", "local-d", "fine", "fine-zorpish"]) rmSync(dir(name), { recursive: true });
   });
 
+  it("takes a word of the format for no card, though a local card is called the same", async () => {
+    local(dir("local-w"), "Draw");                                                                 // an effect
+    local(dir("local-v"), "Fighter");                                                              // a type of the built-in game
+    local(dir("local-u"), "Luck");                                                                 // a field of experiments
+    const note = (text: string) => put("scenarios/more.json", `${JSON.stringify({ name: "x", moves: [], note: text })}\n`);
+    expect((await save("fine", files)).status).toBe(200);
+    expect((await call("PUT", "/api/experiments/z", { ...tiny, name: "z", luck: { seeds: 3, replicates: 2 } })).status).toBe(200);
+    // The card itself is found as before, under any capitals.
+    for (const body of [put("cards/own.json", card("Draw")), put("cards/own.json", card("draw")), note("play Draw > P2"), note("Draw")]) {
+      const { status, body: { error } } = await save("leak", body);
+      expect([status, error]).toEqual([422, expect.stringContaining('"Draw" comes from local-w')]);
+    }
+    for (const name of ["local-w", "local-v", "local-u", "fine"]) rmSync(dir(name), { recursive: true });
+  });
+
   it("opens and saves a game that is one file, and keeps it one file", async () => {
     const rules = (await call("GET", "/api/rulesets/battle/ember-arena")).body.rules;
     mkdirSync(dir(), { recursive: true });

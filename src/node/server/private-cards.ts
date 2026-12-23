@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { mergeFiles, type FileText } from "../../games/battle/files.js";
+import { schemaFiles } from "../../experiments/json-schemas.js";
 import { FAMILIES } from "../../games/registry.js";
 import { readFolder } from "../rulesets.js";
 
@@ -107,17 +108,37 @@ function textsIn(value: unknown): { texts: string[]; cards: string[] } {
   return { texts, cards };
 }
 
+let words: Set<string> | undefined;
+/**
+ * The words that our own files are written with, in small letters as they stand there: those of the schemas, and what the
+ * built-in games call their types, numbers and so on. A local card "Draw" isn't meant by them.
+ */
+function ownWords(): Set<string> {
+  if (words) return words;
+  const out: string[] = builtIn.flatMap((game) => textsIn(game).texts);
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!isObject(v)) return;
+    out.push(...namesUnder(v.properties), ...[v.enum, v.const].flat().filter((x) => typeof x === "string"));
+    Object.values(v).forEach(walk);
+  };
+  Object.values(schemaFiles()).forEach((text) => walk(JSON.parse(text)));
+  return words = new Set(out.filter((word) => /^\p{Ll}/u.test(word)));
+}
+
 /**
  * Why `value`, written under `names`, must stay out of git, else null. While a local file can't be
  * read, any card that no built-in game has may be one of its cards.
  */
 export function privateReason(root: string, value: unknown, names: string[]): string | null {
   const local = localCards(root);
-  const { texts, cards } = textsIn(value);
+  const { texts, cards } = textsIn(value), known = ownWords();
+  // "draw" is the effect, unless it stands where a card does.
+  const telling = [...texts.filter((text) => !known.has(text)), ...cards.map(tidy)];
   const written = names.map(spaced);
   for (const [name, from] of local.cards) {
     const inName = spaced(name);
-    if (texts.some(finder(name)) || (inName && written.some(finder(inName)))) return `"${name}" comes from ${from}, which must stay out of git.`;
+    if (telling.some(finder(name)) || (inName && written.some(finder(inName)))) return `"${name}" comes from ${from}, which must stay out of git.`;
   }
   const unknown = local.unreadable && cards.find((c) => c !== "$schema" && c !== "note" && !committed.has(key(bare(c))));
   return unknown ? `${local.unreadable} can't be read, so "${unknown}" may be one of its cards, which must stay out of git.` : null;

@@ -9,6 +9,7 @@ import { validateRules } from "../lib/engine.js";
 import { pct } from "../lib/format.js";
 import { href, type Route } from "../lib/router.js";
 import { BoardView } from "../ui/BoardView.js";
+import { CardArt } from "../ui/CardArt.js";
 import { Card, ErrorBox, Seg, SeatDot, useLoad, useTicker } from "../ui/common.js";
 import { MoveList } from "../runs/GameViewer.js";
 import type { BotReply, BotRequest } from "./bot.worker.js";
@@ -83,7 +84,7 @@ function Loader({ family, name, draft }: { family: string; name: string; draft: 
       </Card>
     );
   }
-  return <Session family={family} name={name} rules={data.rules} draft={data.draft} game={v.game} />;
+  return <CardArt family={family} ruleset={name}><Session family={family} name={name} rules={data.rules} draft={data.draft} game={v.game} /></CardArt>;
 }
 
 /** Bot choices offered in the seat menus (any agent spec can be typed under "other"). */
@@ -305,7 +306,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
       </Card>
 
       <Card>
-        <div className="play">
+        <div className={`play${view.kind === "zones" ? " cards" : ""}`}>
           <div className="board" style={view.kind === "grid" ? { maxWidth: Math.round((view.width + 0.4) * 84) } : undefined}>
             {cover
               ? (

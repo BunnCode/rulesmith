@@ -46,6 +46,8 @@ Random games: 200 of 200 finished and replayed the same (life 175, emptyDraw 25)
 
 The app shows them under **Rules**, **Cards**, **Decks** and **Problems** (the scenarios are at the bottom of that tab). It can change files, but not add, rename or remove them. Do that in the folder, then reload the page.
 
+**Pictures** are optional. Make a folder `art/` in `my-game/` and put one file in it for each card that should have a picture, named after the card in small letters, with `-` for spaces: `ash-guard.jpg` for "Ash Guard" (apostrophes and accents are left out; `.png` and `.webp` work too). About 600 × 340 pixels is enough. Reload the page to see them. A copy made with **Save as** starts without pictures: copy the `art/` folder, too.
+
 All files are written the same way, called JSON:
 
 - `{ }` holds **fields**: a name, a colon and a value, as in `"life": 20`.

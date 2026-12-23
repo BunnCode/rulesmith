@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compareReports } from "../../analysis/compare.js";
 import { summarizePlaytests } from "../../analysis/playtests.js";
 import type { SweepReport } from "../../analysis/report.js";
+import { listArt, sendArt } from "./card-art.js";
 import { HttpError, readJson, Router, sendJson } from "./http.js";
 import { Library } from "./library.js";
 import { RunsService } from "./runs-live.js";
@@ -26,6 +27,7 @@ import { SweepManager, type SweepRequest } from "./sweeps.js";
  *   GET  /api/library                      rulesets (presets + files), experiments, briefs
  *   GET|PUT|DELETE /api/rulesets/:family/:name   (a battle game also comes as `files`, a folder with its `problems`)
  *   PUT  /api/rulesets/:family/:name/files { files, base }   save a game's folder; base = the files as opened, null = new
+ *   GET  /api/rulesets/:family/:name/art   pictures of the cards, { picture name: address }; …/art/:file is one of them
  *   GET|PUT|DELETE /api/experiments/:name
  *   POST /api/experiments-validate         validate a definition without saving it
  *   GET|PUT /api/briefs/:name
@@ -127,6 +129,15 @@ export async function startAppServer(opts: AppServerOptions = {}): Promise<AppSe
     .on("GET", "/api/rulesets/:family/:name", ({ params }) => library.getRuleset(params.family, params.name))
     .on("PUT", "/api/rulesets/:family/:name", async ({ req, params }) => library.saveRuleset(params.family, params.name, await body(req)))
     .on("PUT", "/api/rulesets/:family/:name/files", async ({ req, params }) => library.saveFiles(params.family, params.name, await body(req)))
+    .on("GET", "/api/rulesets/:family/:name/art", ({ url, params }) => {
+      const folder = library.artFolder(params.family, params.name);
+      return folder ? listArt(folder, url.pathname) : {};
+    })
+    .on("GET", "/api/rulesets/:family/:name/art/:file", ({ res, params }) => {
+      const folder = library.artFolder(params.family, params.name);
+      if (!folder) throw new HttpError(404, "this ruleset has no pictures");
+      sendArt(res, folder, params.file);
+    })
     .on("DELETE", "/api/rulesets/:family/:name", ({ params }) => library.deleteRuleset(params.family, params.name))
     .on("GET", "/api/experiments/:name", ({ params }) => library.getExperiment(params.name))
     .on("PUT", "/api/experiments/:name", async ({ req, params }) => library.saveExperiment(params.name, await body(req)))

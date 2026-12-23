@@ -7,6 +7,7 @@ import { libraryApi } from "../lib/api.js";
 import { ago, pct } from "../lib/format.js";
 import { href, navigate, type Route } from "../lib/router.js";
 import { BoardView } from "../ui/BoardView.js";
+import { CardArt } from "../ui/CardArt.js";
 import { Card, Empty, ErrorBox, Seg, SeatDot, useLoad } from "../ui/common.js";
 import { MoveList } from "../runs/GameViewer.js";
 
@@ -153,7 +154,7 @@ function Replay({ p }: { p: Entry }) {
       {"error" in replay ? <ErrorBox error={`This game no longer replays with the current engine: ${replay.error!.message}`} /> : (
         <div className="viewer">
           <div className="board" style={replay.views[ply]?.kind === "grid" ? { maxWidth: 520 } : undefined}>
-            <BoardView view={replay.views[ply]} players={replay.game!.numPlayers} />
+            <CardArt family={p.family} ruleset={p.ruleset.replace(/ \(draft\)$/, "")}><BoardView view={replay.views[ply]} players={replay.game!.numPlayers} /></CardArt>
           </div>
           <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
             <div className="controls" style={{ margin: 0 }}>

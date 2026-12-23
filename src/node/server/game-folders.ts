@@ -6,6 +6,7 @@ import { checkBattle, issueText, type Issue } from "../../games/battle/check.js"
 import { layOut, mergeFiles, parseText, type FileText } from "../../games/battle/files.js";
 import { TEMPLATES } from "../../games/battle/templates.js";
 import { readFolder } from "../rulesets.js";
+import { isArtFile } from "./card-art.js";
 import { HttpError } from "./http.js";
 import { isLocalName, privateReason } from "./private-cards.js";
 
@@ -50,7 +51,9 @@ export const misnamed = (files: FileText[]): Issue[] => files.filter((f) => !PAT
   path: [f.path], place: f.path, message: "the game can't be saved while a file has this name: use letters, digits, _ . - only",
 }));
 
-export const builtInFiles = (name: string): FileText[] => readFolder(join(BUILT_IN, name));
+export const builtInFolder = (name: string): string => join(BUILT_IN, name);
+
+export const builtInFiles = (name: string): FileText[] => readFolder(builtInFolder(name));
 
 /** A folder's files as one ruleset, with everything that is wrong with the files and the game. */
 export function lookAt(files: FileText[]): { rules: any; problems: Issue[] } {
@@ -203,10 +206,11 @@ export function deleteFolder(root: string, name: string): void {
   const other = (path: string) => new HttpError(409, `${name} holds more than the game's files (${path}); delete the folder yourself`);
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isFile() && entry.name === "rules.json") files.push(entry.name);
-    else if (entry.isDirectory() && ["cards", "decks", "scenarios"].includes(entry.name)) {
+    else if (entry.isDirectory() && ["cards", "decks", "scenarios", "art"].includes(entry.name)) {
       folders.push(entry.name);
       for (const inner of readdirSync(join(dir, entry.name), { withFileTypes: true })) {
-        if (!inner.isFile() || !inner.name.endsWith(".json")) throw other(`${entry.name}/${inner.name}`);
+        const known = entry.name === "art" ? isArtFile(inner.name) : inner.name.endsWith(".json");
+        if (!inner.isFile() || !known) throw other(`${entry.name}/${inner.name}`);
         files.push(`${entry.name}/${inner.name}`);
       }
     } else throw other(entry.name);

@@ -1,5 +1,6 @@
 import type { CardFace, GameView, GridView, TrackView, ZonesView } from "../../core/game.js";
 import { esc, seatName } from "../lib/format.js";
+import { useCardArt } from "./CardArt.js";
 
 /**
  * Draws any GameView (plain data from `Game.view`) with no family code: grids, race
@@ -154,12 +155,15 @@ function Track({ view, cell, labels, players, interact }: { view: TrackView; cel
  * empty slot (dashed) that moves can target.
  */
 function Zones({ view, labels, interact }: { view: ZonesView; labels: boolean; interact?: Interact }) {
+  /** Neighbouring zones of one owner share lines where they are short. */
+  const sides: number[][] = [];
+  view.zones.forEach((z, i) => { if (i && view.zones[i - 1].owner === z.owner) sides.at(-1)!.push(i); else sides.push([i]); });
   return (
     <div className={`zones${labels ? "" : " small"}`}>
       {labels && view.phase ? <div className="zphase"><b>{view.phase.name}</b><span>{view.phase.text}</span></div> : null}
       {labels && view.info?.length ? <div className="zinfo">{view.info.join(" · ")}</div> : null}
-      {view.zones.map((z, zi) => {
-        const marked = new Set(z.marks ?? []);
+      {sides.map((side) => <div className="zside" key={side[0]}>{side.map((zi) => {
+        const z = view.zones[zi], marked = new Set(z.marks ?? []);
         return (
           <div className="zone" key={zi} style={z.owner === undefined ? undefined : { borderLeftColor: `var(--series-${(z.owner % 4) + 1})` }}>
             <div className="zname">{z.name}</div>
@@ -176,13 +180,14 @@ function Zones({ view, labels, interact }: { view: ZonesView; labels: boolean; i
             </div>
           </div>
         );
-      })}
+      })}</div>)}
     </div>
   );
 }
 
 function Face({ face, labels, cls, onClick }: { face: CardFace; labels: boolean; cls: string; onClick?: () => void }) {
   const tip = [face.name, face.cost && `cost ${face.cost}`, face.stats, face.text, face.tags?.join(", ")].filter(Boolean).join(" · ");
+  const art = useCardArt(face.name);
   if (!labels) return <span className={`pcard${face.dim ? " dim" : ""}${cls}`} title={tip}>{face.stats ?? face.name.slice(0, 3)}</span>;
   return (
     <div className={`fcard${face.dim ? " dim" : ""}${cls}`} onClick={onClick} title={tip}>
@@ -190,6 +195,7 @@ function Face({ face, labels, cls, onClick }: { face: CardFace; labels: boolean;
         {face.cost ? <span className="fc-cost">{face.cost}</span> : null}
         <span className="fc-name">{face.name}</span>
       </div>
+      {art ? <img className="fc-art" src={art} alt="" draggable={false} /> : null}
       {face.text ? <div className="fc-text">{face.text}</div> : <div className="fc-text" />}
       {face.tags?.length ? <div className="fc-tags">{face.tags.map((t) => <span key={t} className="fc-tag">{t}</span>)}</div> : null}
       {face.stats ? <div className="fc-stats">{face.stats}</div> : null}

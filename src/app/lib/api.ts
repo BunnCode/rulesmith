@@ -111,6 +111,7 @@ export const libraryApi = {
   list: () => api.get<LibraryList>("/api/library"),
   ruleset: (family: string, name: string) =>
     api.get<{ rules: Record<string, unknown>; preset: boolean; files?: FileText[]; problems?: Issue[] }>(`/api/rulesets/${enc(family)}/${enc(name)}`),
+  art: (family: string, name: string) => api.get<Record<string, string>>(`/api/rulesets/${enc(family)}/${enc(name)}/art`),
   saveFiles: (family: string, name: string, files: FileText[], base: FileText[] | null) =>
     api.put<{ name: string; files: FileText[] }>(`/api/rulesets/${enc(family)}/${enc(name)}/files`, { files, base }),
   saveRuleset: (family: string, name: string, rules: unknown) => api.put<{ family: string; name: string }>(`/api/rulesets/${enc(family)}/${enc(name)}`, rules),

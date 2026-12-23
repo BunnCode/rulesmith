@@ -8,7 +8,7 @@ import { FAMILIES, getFamily, makeGame, parseRules } from "../../games/registry.
 import { PlaytestSchema, type Playtest } from "../../sim/playtest.js";
 import { replayMoves } from "../../sim/replay.js";
 import { readFolder } from "../rulesets.js";
-import { builtInFiles, checkGameName, deleteFolder, folderSummary, isBuiltIn, isFile, isFolder, lookAt, misnamed, saveFolder, singleFile } from "./game-folders.js";
+import { builtInFiles, builtInFolder, checkGameName, deleteFolder, folderSummary, isBuiltIn, isFile, isFolder, lookAt, misnamed, saveFolder, singleFile } from "./game-folders.js";
 import { HttpError } from "./http.js";
 import { isLocalName, privateReason } from "./private-cards.js";
 
@@ -139,6 +139,12 @@ export class Library {
     const preset = getFamily(family).presets[name];
     if (preset) return { rules: preset, preset: true, ...(family === "battle" && { files: builtInFiles(name) }) };
     throw new HttpError(404, `no ${family} ruleset "${name}"`);
+  }
+
+  /** The folder of a game that may have pictures of its cards. */
+  artFolder(family: string, name: string): string | null {
+    const { preset } = this.getRuleset(family, name);
+    return preset && family === "battle" ? builtInFolder(name) : this.gameFolder(family, name);
   }
 
   saveRuleset(family: string, name: string, rules: unknown): { family: string; name: string } {

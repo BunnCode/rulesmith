@@ -9,6 +9,7 @@ import { Card, ErrorBox, Tabs, useLoad } from "../ui/common.js";
 import { BattleEditor } from "./battle/BattleEditor.js";
 import { EditorHead, type SaveMessage } from "./EditorHead.js";
 import { PiecePreview } from "./PiecePreview.js";
+import { CardArt } from "../ui/CardArt.js";
 import { RuleChecks, ValidNote } from "./RuleChecks.js";
 import { SchemaForm } from "./SchemaForm.js";
 
@@ -74,7 +75,7 @@ function Editor(props: EditorProps) {
   if (loadError) return <Card title={`${family} / ${name}`}><ErrorBox error={loadError} /></Card>;
   if (!loaded) return <Card title={`${family} / ${name}`}><p className="muted">Loading…</p></Card>;
   return loaded.files
-    ? <BattleEditor name={name} preset={loaded.preset} files={loaded.files} problems={loaded.problems ?? []} onSaved={onSaved} />
+    ? <CardArt family={family} ruleset={name}><BattleEditor name={name} preset={loaded.preset} files={loaded.files} problems={loaded.problems ?? []} onSaved={onSaved} /></CardArt>
     : <SingleEditor {...props} loaded={loaded} />;
 }
 

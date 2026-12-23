@@ -243,7 +243,7 @@ Fixes from the review (none started):
 - **Grade C is too easy for game values.** It accepts two budgets of one bot as agreement (`gradeFinding`, `src/analysis/evidence.ts`). It should need a second kind of bot, as validation rule 4 already says.
 - **Drama numbers** need phase A follow-up 1 (below) before anyone relies on them.
 - **research.md** rests on chess-like evidence only and predates phase A. Add the card-game lessons; that Ludi fitted its measures to human rankings, while ours were never compared with anyone's opinion; and the 2026 papers listed under Sources.
-- **Small:** default to about 8 workers (`src/node/pool.ts`); start Quick check from the family's own brief (`src/app/ui/QuickCheck.tsx` always starts at `default`); larger cards in Play; split this file into a short status and a history.
+- **Small:** default to about 8 workers (`src/node/pool.ts`); start Quick check from the family's own brief (`src/app/ui/QuickCheck.tsx` always starts at `default`); larger cards in Play (done 2026-12-23, with optional card pictures); split this file into a short status and a history.
 
 Parked until a design needs them: M5, M6, the mechanics vocabulary, and phase B except the search for each deck's earliest possible win.
 

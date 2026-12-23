@@ -205,26 +205,29 @@ svg text.trk-dice .die { font-weight: 700; }
 .zones { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .zones.small { font-size: 10px; gap: 2px; width: 104px; }
 .zone { border-left: 3px solid var(--border); padding: 2px 0 2px 8px; }
-.zname { font-size: 11px; color: var(--text-secondary); }
-.zcards { display: flex; flex-wrap: wrap; gap: 3px; }
+.zside { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.zones.small .zside { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+.zname { font-size: 12.5px; color: var(--text-secondary); }
+.zcards { display: flex; flex-wrap: wrap; gap: 5px; }
 .pcard { display: inline-block; min-width: 22px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-1); text-align: center; font-variant-numeric: tabular-nums; }
 .zones.small .pcard { min-width: 0; padding: 0 2px; }
 .pcard.down { background: var(--wash); min-height: 1.3em; }
 .pcard.mark { border-color: var(--series-4); box-shadow: 0 0 0 1px var(--series-4); }
-.pcard.slot { background: transparent; border-style: dashed; min-width: 96px; min-height: 70px; }
+.pcard.slot { background: transparent; border-style: dashed; min-width: 176px; min-height: 96px; }
 .zones.small .pcard.slot { min-width: 14px; min-height: 1.3em; }
 .pcard.dim { opacity: 0.55; }
 /* Card faces (duel): cost, name, rules text, state badges, stats. */
-.fcard { display: flex; flex-direction: column; gap: 2px; width: 96px; min-height: 70px; padding: 3px 5px 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); font-size: 11px; line-height: 1.25; box-sizing: border-box; }
-.fcard.dim { opacity: 0.55; }
+.fcard { display: flex; flex-direction: column; gap: 5px; width: 176px; min-height: 96px; padding: 7px 9px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); font-size: 14px; line-height: 1.35; box-sizing: border-box; }
+.fcard.dim { opacity: 0.6; }
 .fcard.mark { border-color: var(--series-4); box-shadow: 0 0 0 1px var(--series-4); }
-.fc-top { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
-.fc-cost { flex: none; min-width: 10px; padding: 0 4px; border-radius: 8px; background: var(--wash); font-weight: 600; font-size: 10px; text-align: center; }
-.fc-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fc-text { flex: 1; color: var(--text-secondary); font-size: 10px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.fc-tags { display: flex; flex-wrap: wrap; gap: 2px; }
-.fc-tag { font-size: 9px; padding: 0 3px; border-radius: 3px; background: var(--wash); color: var(--text-secondary); }
-.fc-stats { align-self: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fc-top { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; min-width: 0; }
+.fc-cost { flex: none; padding: 0 6px; border-radius: 9px; background: var(--wash); font-weight: 600; font-size: 12.5px; text-align: center; }
+.fc-name { font-weight: 650; overflow-wrap: anywhere; }
+.fc-art { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; background: var(--wash); }
+.fc-text { flex: 1; font-size: 13px; }
+.fc-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.fc-tag { font-size: 12px; padding: 0 5px; border-radius: 4px; background: var(--wash); color: var(--text-secondary); }
+.fc-stats { align-self: flex-end; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .zphase { display: grid; gap: 2px; padding: 6px 10px; border-radius: 6px; background: var(--wash); font-size: 13px; line-height: 1.4; }
 .zphase span { color: var(--text-secondary); }
 .zinfo { font-size: 12px; color: var(--text-secondary); }
@@ -341,7 +344,11 @@ textarea.in.code.short { min-height: 64px; }
 
 /* Play. */
 .play { display: grid; grid-template-columns: minmax(320px, 600px) minmax(280px, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 900px) { .play { grid-template-columns: 1fr; } }
+.play.cards { grid-template-columns: minmax(0, 1fr) 340px; }
+main:has(.play.cards) { max-width: 1800px; }
+/* A long board scrolls; the moves stay in sight. */
+@media (min-width: 901px) { .play.cards > :last-child { position: sticky; top: 64px; } }
+@media (max-width: 900px) { .play, .play.cards { grid-template-columns: 1fr; } }
 .sq-sel { fill: rgba(37, 125, 224, 0.35); }
 .sq-target { fill: rgba(37, 125, 224, 0.55); }
 svg .clickable { cursor: pointer; }

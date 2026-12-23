@@ -1024,6 +1024,26 @@ Undo the Knot. Charm, cost 1 any + 1 moon. The player of target card being playe
 
 ## Part 1c: two Flesh and Blood decks
 
+### Before part 1c
+
+From the review of part 1b (2026-12-23). Read this before Task 20, and again before each task that it names. It replaces "Before part 1b".
+
+1. **One helper for every frame that waits (first of all).** They are walked by hand in `seenStep` (`hidden.ts`), `uncover` (`state.ts`, only `do` steps) and `waitingFrames` (`values.ts`). `later`, `random` and face-down cards (20, 23) add places where frames wait: one that is forgotten is a leak or a wrong card.
+2. **One home for "which cards are alike" (20, before cards pay with cards).** Now it is decided in `distinct` and `othersLike` (`values.ts`), `isFirst` and the loop over other zones (`ways.ts`), and `notWaiting` (`moves.ts`). This settles three open cases: like cards are merged as targets though only one of them may be played; playing or discarding by name may pick the copy whose ability waits; an ability from the hand that doesn't move its card shows a second copy.
+3. **Ids (20).** A card that comes into play from a zone that everybody sees needs a new id, or waiting effects still mean it. Like cards in a discard pile count as alike though one of them has an ability waiting.
+4. **Combat (21).** `Combat.cards`, `isHeld` and "defence from the hand" assume one round with one attacker. A chain needs its own steps and a place for weapons and gear. Decide this in `combat.ts` before writing Task 21's rules.
+5. **Still open from "Before part 1b":** 7 (listeners by event, 22), 8 (changes to cards not in play; `endOfTheirNextTurn`, 22), 9 (numbers at the time of an event, 22), 11 (measure the bot steps and the search hint again, 24 and 25) and of 12 that a dead link in place of a `cards/` folder counts as empty. Items 10 and 13 are never done: they are standing rules for every new word. For Task 20, 13 also asks that the warning about a missing `cost` leaves out heroes, gear and weapons.
+6. **Places that a new word must reach, besides those of items 10 and 13:** `ways.ts` (how a card may be played), `canBegin` in `offers.ts` with `Block.can` and `Block.reaches` (whether an effect can be done at all), `unused.ts` (settings that change nothing), `crosschecks.ts` (words that don't go together), `phases.ts` (what the box above the board says), and `staysInPhase` in `engine.ts` with `listMoves` in `moves.ts` (who is asked in a phase, and for what).
+7. **`paying: "chosen"` (20)** uses the queued `pay` step. Today `paymentOf` settles the payment before any choice is made.
+8. **The search for a payment stops after 2,000 attempts** (`pay.ts`). That matters only for cards that give "two of this or one of that": treat alike paying cards as one before a game uses them.
+9. **Small, each with its task:**
+   - `if` beside `when` that the event itself makes false gets no warning (22).
+   - Imagined deals can put an unknown card left of one that was already chosen, and hide a later public "it" (23).
+   - An offer to the opponent to "sacrifice this" is never asked, and gets no warning.
+   - "Its player", said of cards of both players, asks only the first card's player.
+   - In turn 1, a draw that is left out drops the rest of its offer.
+   - A damage test inside `not` in a damage rule isn't seen by `"any"`.
+
 ### Task 20: Heroes, gear, a reserve, and paying with cards
 
 **Files:**

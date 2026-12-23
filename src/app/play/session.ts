@@ -54,6 +54,11 @@ export function playMove(l: Line, game: AnyGame, m: unknown, seed: number): Line
   return resolveChance(out, game, seed);
 }
 
+/** Play a whole declaration (all attackers, all blockers): the chosen parts in any order. */
+export function playDeclaration(l: Line, game: AnyGame, parts: Choice[], seed: number): Line {
+  return game.declare!(current(l), parts.map((c) => c.move)).reduce<Line>((line, m) => playMove(line, game, m, seed), l);
+}
+
 export function moveByText(game: AnyGame, s: unknown, text: string): unknown {
   const found = game.legalMoves(s).filter((m) => game.moveToString(s, m) === text);
   if (found.length !== 1) throw new Error(`"${text}" is ${found.length ? "ambiguous" : "not a legal move"} here`);
@@ -62,11 +67,11 @@ export function moveByText(game: AnyGame, s: unknown, text: string): unknown {
 
 /**
  * Undo back to before the last move a person made (bot replies and chance after it go
- * too). Null when no person has moved yet.
+ * too), or before all of a declaration. Null when no person has moved yet.
  */
-export function undoLine(l: Line, humans: ReadonlySet<number>): Line | null {
+export function undoLine(l: Line, humans: ReadonlySet<number>, game?: AnyGame): Line | null {
   for (let i = l.texts.length - 1; i >= 0; i--) {
-    if (humans.has(l.actors[i])) {
+    if (humans.has(l.actors[i]) && !game?.declaring?.(l.states[i])) {
       return { states: l.states.slice(0, i + 1), played: l.played.slice(0, i), texts: l.texts.slice(0, i), actors: l.actors.slice(0, i) };
     }
   }
@@ -99,6 +104,45 @@ export interface Choice { move: unknown; text: string; anchors: MoveAnchors }
 export function choicesAt(game: AnyGame, s: unknown): Choice[] {
   return game.legalMoves(s).map((move) => ({ move, text: game.moveToString(s, move), anchors: game.moveAnchors?.(s, move) ?? {} }));
 }
+
+/** The parts of a decision that people make as a whole (`Game.declaration`), and what they have chosen of it. */
+export interface Group { verb: string; parts: Choice[]; none?: Choice }
+
+export function groupAt(game: AnyGame, s: unknown): Group | null {
+  const d = game.declaration?.(s);
+  if (!d?.parts.length) return null;
+  const choice = (move: unknown): Choice => ({ move, text: game.moveToString(s, move), anchors: game.moveAnchors?.(s, move) ?? {} });
+  return { verb: d.verb, parts: d.parts.map(choice), ...(d.none !== undefined && { none: choice(d.none) }) };
+}
+
+const cardOf = (c: Choice) => cardKey(c.anchors.card!);
+
+/** Adds a part, in place of another one of the same card; a part that is already chosen is taken back. */
+export function toggle(chosen: Choice[], part: Choice): Choice[] {
+  const others = chosen.filter((c) => cardOf(c) !== cardOf(part));
+  return chosen.some((c) => c.text === part.text) ? others : [...others, part];
+}
+
+/**
+ * A click on a card while a group is being chosen. A card with one possible target is chosen or taken back
+ * at once, one with several waits for its target (`first`). Null: the click is not about the group.
+ */
+export function clickGroup(parts: Choice[], chosen: Choice[], first: CardRef | null, ref: CardRef): { chosen: Choice[]; first: CardRef | null } | null {
+  if (first && !sameCard(first, ref)) {
+    const part = parts.find((c) => sameCard(c.anchors.card!, first) && c.anchors.targets?.some((t) => sameCard(t, ref)));
+    if (part) return { chosen: toggle(chosen, part), first: null };
+  }
+  if (first && sameCard(first, ref)) return { chosen, first: null };
+  const own = parts.filter((c) => c.anchors.card && sameCard(c.anchors.card, ref));
+  if (!own.length) return null;
+  const before = chosen.find((c) => cardOf(c) === cardKey(ref));
+  if (before) return { chosen: toggle(chosen, before), first: null };
+  return own.length === 1 ? { chosen: toggle(chosen, own[0]), first: null } : { chosen, first: ref };
+}
+
+/** The cards to highlight: those that can be chosen, and the targets of the one that waits for its target. */
+export const groupTargets = (parts: Choice[], first: CardRef | null): string[] => parts.flatMap((c) =>
+  [cardOf(c), ...(first && sameCard(c.anchors.card!, first) ? (c.anchors.targets ?? []).map(cardKey) : [])]);
 
 /** What is clickable on the board, given the cell picked so far (if any). */
 export interface ClickModel {

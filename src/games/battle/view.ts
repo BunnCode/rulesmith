@@ -134,9 +134,9 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   /** What is being chosen, for whoever may know that it is. */
   function choiceInfo(s: BState, viewer?: PlayerId): string[] {
     const head = s.queue[0];
-    if (head?.t === "attack") return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} chooses the cards that attack.` : "Choose the next card that attacks, from left to right."];
+    if (head?.t === "attack") return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} chooses the cards that attack.` : "Choose the cards that attack."];
     if (head?.t === "defend" && b.combat!.blockers) {
-      return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} chooses the cards that defend.` : "Choose a card that defends and what it defends against, from left to right."];
+      return [viewer !== undefined && viewer !== head.p ? `P${head.p + 1} chooses the cards that defend.` : "Choose the cards that defend, and what each defends against."];
     }
     // Only the player who defends from the hand is told: whether they are asked at all depends on it.
     if (head?.t === "defend" && (viewer === undefined || viewer === head.p)) return ["Choose from left to right."];

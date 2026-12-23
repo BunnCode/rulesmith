@@ -362,6 +362,7 @@ svg .clickable:hover { opacity: 0.85; }
 .movebuttons { display: flex; flex-wrap: wrap; gap: 4px; max-height: 220px; overflow-y: auto; }
 .movebuttons button { font: inherit; font-size: 12.5px; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; font-variant-numeric: tabular-nums; }
 .movebuttons button:hover { background: var(--select); }
+.movebuttons button.on { border-color: var(--series-1); background: var(--select); font-weight: 650; }
 .movebuttons button.hl { border-color: var(--series-1); }
 .status-line { font-size: 14px; font-weight: 600; padding: 8px 10px; border-radius: 6px; background: var(--wash); }
 .status-line.over { background: var(--select); }

@@ -119,6 +119,23 @@ export interface Game<S, M, Obs = S> {
    * Moves without anchors are still playable from the move list.
    */
   moveAnchors?(s: S, m: M): MoveAnchors;
+  /**
+   * Where several moves in a row are really one decision (all attackers, all blockers): its parts, for people to
+   * choose in any order (app "Play"). `declare` gives the legal moves that make up the chosen parts. Bots don't use this.
+   */
+  declaration?(s: S): Declaration<M> | null;
+  declare?(s: S, parts: M[]): M[];
+  /** Whether such a decision is half made here, so that undo goes back to before it. */
+  declaring?(s: S): boolean;
+}
+
+export interface Declaration<M> {
+  /** What the cards do, e.g. "attack". */
+  verb: string;
+  /** Every part that can be chosen, at most one for each card (the first in its anchors). */
+  parts: M[];
+  /** The legal move that declares nothing, if that is a move of its own. */
+  none?: M;
 }
 
 /** A card (or empty slot) in a zones view: the zone's index and the card's index within it. */

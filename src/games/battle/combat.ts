@@ -9,8 +9,8 @@ import { isInPlay } from "./zones.js";
  * for it and lets the players answer; then it takes the next step. Without rules for combat nothing here is reached.
  */
 
-/** Every attack that the active player can declare: together with others, by none further left than the last. Cards that are alike are offered once. */
-export function attackMoves(b: Battle, s: BState): BMove[] {
+/** Every attack that the active player can declare: together with others, by none further left than the last. Cards that are alike are offered once, or `each` of them. */
+export function attackMoves(b: Battle, s: BState, each = false): BMove[] {
   const { together, who, opponent, cards } = b.combat!, you = s.active, other = 1 - you as Player, f = frame(you, playerRef(you));
   const { table } = s.sides[you], more = s.queue[0]?.t === "attack";
   if (together && s.attacked && !more) return [];
@@ -18,12 +18,12 @@ export function attackMoves(b: Battle, s: BState): BMove[] {
   const attackers = table.filter((ref, i) => i >= from && matches(b, s, ref, who, f));
   if (!attackers.length) return [];
   const attacked = s.sides[other].table.filter((ref) => cards.some((filter) => matches(b, s, ref, filter, f)));
-  const targets = [...(opponent ? [playerRef(other)] : []), ...distinct(b, s, attacked, [])];
-  return distinct(b, s, attackers, []).flatMap((ref) => targets.map((target): BMove => ({ k: "attack", ref, target })));
+  const targets = [...(opponent ? [playerRef(other)] : []), ...(each ? attacked : distinct(b, s, attacked, []))];
+  return (each ? attackers : distinct(b, s, attackers, [])).flatMap((ref) => targets.map((target): BMove => ({ k: "attack", ref, target })));
 }
 
 /** What the defender can choose next: none further left than the last. */
-export const defenceMoves = (b: Battle, s: BState): BMove[] => (b.combat!.blockers ? blocks(b, s) : fromHand(b, s));
+export const defenceMoves = (b: Battle, s: BState, each = false): BMove[] => (b.combat!.blockers ? blocks(b, s, each) : fromHand(b, s));
 
 /** The cards in the hand that can defend, each name once. */
 function fromHand(b: Battle, s: BState): BMove[] {
@@ -34,13 +34,13 @@ function fromHand(b: Battle, s: BState): BMove[] {
 }
 
 /** The cards on the table that can defend, each with every attacker that it can defend against. */
-function blocks(b: Battle, s: BState): BMove[] {
+function blocks(b: Battle, s: BState, each: boolean): BMove[] {
   const p = 1 - s.active as Player, { table } = s.sides[p], { attacks } = s.combat!, f = frame(p, playerRef(p));
   const from = Math.max(-1, ...attacks.flatMap(({ defenders }) => defenders.map((ref) => table.indexOf(ref)))) + 1;
   const able = table.filter((ref, i) => i >= from && matches(b, s, ref, b.combat!.blockers!, f));
   if (!able.length) return [];
-  const attackers = distinct(b, s, attacks.map(({ attacker }) => attacker), []);
-  return distinct(b, s, able, []).flatMap((ref) => attackers.filter((attacker) => canDefend(b, s, ref, attacker)).map((target): BMove => ({ k: "defend", ref, target })));
+  const all = attacks.map(({ attacker }) => attacker), attackers = each ? all : distinct(b, s, all, []);
+  return (each ? able : distinct(b, s, able, [])).flatMap((ref) => attackers.filter((attacker) => canDefend(b, s, ref, attacker)).map((target): BMove => ({ k: "defend", ref, target })));
 }
 
 /** Whether nothing says that this card can't defend against that attacker. */

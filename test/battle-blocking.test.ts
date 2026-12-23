@@ -347,8 +347,8 @@ describe("what is shown of an attack", () => {
   });
   it("what is being chosen", () => {
     const info = (viewer: 0 | 1, ...texts: string[]) => (game.view!(at(game, start, ...texts).state, undefined, viewer) as ZonesView).info;
-    expect([info(0, moves[0]), info(1, moves[0])]).toEqual([["Choose the next card that attacks, from left to right."], ["P1 chooses the cards that attack."]]);
-    expect([info(0, ...moves.slice(0, 2)), info(1, ...moves.slice(0, 2))]).toEqual([["P2 chooses the cards that defend."], ["Choose a card that defends and what it defends against, from left to right."]]);
+    expect([info(0, moves[0]), info(1, moves[0])]).toEqual([["Choose the cards that attack."], ["P1 chooses the cards that attack."]]);
+    expect([info(0, ...moves.slice(0, 2)), info(1, ...moves.slice(0, 2))]).toEqual([["P2 chooses the cards that defend."], ["Choose the cards that defend, and what each defends against."]]);
   });
   it("in the text about the phase", () => {
     const s = startPosition(game, { phase: "combat", you: { table: ["Ox"] } });

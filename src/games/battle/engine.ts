@@ -4,6 +4,7 @@ import { ask, choose, chooseNoMore, find } from "./choices.js";
 import { attackersChosen, attackMoves, attackWith, defendersChosen, defendWith, endCombat, isHeld, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type Cost, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
 import { estimate } from "./estimate.js";
+import { declaration, declare, declaring } from "./declare.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
 import { actions, actorOf, answerer, chanceKey, chanceWeights, endsOf, legalMoves, logText, moveText, picksOf, targetsFor } from "./moves.js";
@@ -52,6 +53,9 @@ export function createBattle(rules: BattleRules): BattleGame {
     search: { rollout: 2, explore: 0.18 },                                       // a compromise between 100 and 400 iterations of ISMCTS, tuned on one pair of decks
     moveToString: (s, m) => moveText(b, s, m),
     logText: (s, m, viewer) => logText(b, s, m, viewer),
+    declaration: (s) => declaration(b, s),
+    declare: (s, parts) => declare(b, s, parts, (t, m) => applyMove(b, t, m)),
+    declaring: (s) => declaring(b, s),
     ...viewsOf(b, rules),
   };
 }

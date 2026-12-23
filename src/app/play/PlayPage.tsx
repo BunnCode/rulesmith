@@ -14,7 +14,7 @@ import { Card, ErrorBox, Seg, SeatDot, useLoad, useTicker } from "../ui/common.j
 import { MoveList } from "../runs/GameViewer.js";
 import type { BotReply, BotRequest } from "./bot.worker.js";
 import {
-  askedInSecret, choicesAt, cardKey, clickCell, clickModel, clickOnCard, current, logOf, moveByText, playMove, startLine, undoLine,
+  askedInSecret, choicesAt, cardKey, clickCell, clickGroup, clickModel, clickOnCard, current, groupAt, groupTargets, logOf, moveByText, playDeclaration, playMove, startLine, toggle, undoLine,
   type Choice, type Line,
 } from "./session.js";
 
@@ -128,6 +128,9 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   const [pending, setPending] = useState<Choice[] | null>(null);
   /** Cards clicked so far for a move that needs several clicks (attacker, then target). */
   const [picked, setPicked] = useState<CardRef[]>([]);
+  /** Attackers or blockers chosen so far, to be declared together, and a card of them that waits for its target. */
+  const [chosen, setChosen] = useState<Choice[]>([]);
+  const [first, setFirst] = useState<CardRef | null>(null);
   const [undos, setUndos] = useState(0);
   const [startedAt, setStartedAt] = useState(Date.now);
   const [endedAt, setEndedAt] = useState<number | null>(null);
@@ -193,8 +196,15 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
 
   // ---- people -------------------------------------------------------------------------
   const cover = hidden && humans.length > 1 && humanToAct && revealed !== actor;
-  const choices = useMemo(() => (humanToAct ? choicesAt(game, s) : []), [line, humanToAct]);
+  const group = useMemo(() => (humanToAct ? groupAt(game, s) : null), [line, humanToAct]);
+  const choices = useMemo(() => {
+    const all = humanToAct ? choicesAt(game, s) : [], own = new Set(group ? [...group.parts, ...(group.none ? [group.none] : [])].map((c) => c.text) : []);
+    return all.filter((c) => !own.has(c.text));
+  }, [line, humanToAct, group]);
+  useEffect(() => { setChosen([]); setFirst(null); }, [line]);
   const model = clickModel(choices, selected, picked);
+  if (group) for (const k of groupTargets(group.parts, first)) model.cardTargets.add(k);
+  const declareGroup = () => setLine((l) => playDeclaration(l, game, chosen, seed));
   const view = useMemo(() => viewOf(game, s, line.played[line.played.length - 1], viewer), [line, viewer]);
 
   const play = (c: Choice) => {
@@ -211,6 +221,9 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     else { setSelected(null); setPending(null); }
   };
   const onCard = (zone: number, index: number) => {
+    const g = group && !picked.length ? clickGroup(group.parts, chosen, first, { zone, index }) : null;
+    if (g) { setChosen(g.chosen); setFirst(g.first); setPending(null); return; }
+    setFirst(null);
     const r = clickOnCard(choices, picked, { zone, index });
     setSelected(null);
     setPicked(r.picked);
@@ -219,7 +232,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   };
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setSelected(null); setPending(null); setPicked([]); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setSelected(null); setPending(null); setPicked([]); setFirst(null); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
@@ -232,7 +245,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     setBotError(null); setPaused(false); setRevealed(null); setSaveState(null);
   };
   const undo = () => {
-    const back = undoLine(line, humanSet);
+    const back = undoLine(line, humanSet, game);
     if (!back) return;
     setLine(back);
     setUndos((u) => u + 1);
@@ -318,7 +331,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
               )
               : (
                 <BoardView view={view} players={game.numPlayers} cell={56}
-                  interact={humanToAct ? { selected, targets: model.targets, clickable: model.clickable, onCell, cardTargets: model.cardTargets, cardPicked: new Set(picked.map(cardKey)), onCard } : undefined} />
+                  interact={humanToAct ? { selected, targets: model.targets, clickable: model.clickable, onCell, cardTargets: model.cardTargets, cardPicked: new Set([...picked, ...chosen.map((c) => c.anchors.card!), ...(first ? [first] : [])].map(cardKey)), onCard } : undefined} />
               )}
           </div>
           <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
@@ -329,7 +342,7 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
             {botError && <div className="errors">{botError} <button className="link" onClick={() => { setBotError(null); setPaused(false); }}>retry</button></div>}
             {evalNow && <div className="small">Bot evaluation: {evalNow.map((v, i) => <span key={i} style={{ marginRight: 10 }}><SeatDot p={i} /> {pct(v)}</span>)}</div>}
             <div className="row-gap">
-              <button className="btn" disabled={!undoLine(line, humanSet)} onClick={undo} title="Take back your last move (and the replies after it)">Undo</button>
+              <button className="btn" disabled={!undoLine(line, humanSet, game)} onClick={undo} title="Take back your last move (and the replies after it)">Undo</button>
               {seats.some((x) => x !== HUMAN) && !outcome && (
                 <button className="btn" title={paused ? undefined : "Stops the bots before their own moves. A bot may still answer yours."}
                   onClick={() => { setPaused((p) => !p); setBotError(null); }}>{paused ? "Resume bots" : "Pause bots"}</button>
@@ -343,7 +356,25 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
                 <div className="movebuttons">{pending.map((c) => <button key={c.text} className="hl" onClick={() => play(c)}>{c.text}</button>)}</div>
               </div>
             )}
-            {humanToAct && !cover && (
+            {humanToAct && !cover && group && (
+              <div className="notice">
+                <div className="small" style={{ marginBottom: 6 }}>
+                  {first ? `Now click what it should ${group.verb}.` : `Click all cards that should ${group.verb}, in any order. They ${group.verb} together.`}
+                </div>
+                <div className="movebuttons" style={{ marginBottom: 8 }}>
+                  {group.parts.map((c) => {
+                    const on = chosen.some((x) => x.text === c.text);
+                    return <button key={c.text} className={on ? "on" : ""} aria-pressed={on} onClick={() => { setFirst(null); setChosen((xs) => toggle(xs, c)); }}>{c.text}</button>;
+                  })}
+                </div>
+                <div className="row-gap">
+                  <button className="btn primary" disabled={!chosen.length} onClick={declareGroup}>Declare {chosen.length} {group.verb}er{chosen.length === 1 ? "" : "s"}</button>
+                  {group.none && <button className="btn" onClick={() => play(group.none!)}>Don't {group.verb}</button>}
+                  {chosen.length > 0 && <button className="link" onClick={() => { setChosen([]); setFirst(null); }}>clear</button>}
+                </div>
+              </div>
+            )}
+            {humanToAct && !cover && choices.length > 0 && (
               <div>
                 <div className="row-gap" style={{ marginBottom: 4 }}>
                   <span className="small muted">{choices.length} legal move{choices.length === 1 ? "" : "s"}{model.unanchored.length ? ` (${model.unanchored.map((c) => c.text).join(", ")} only from this list)` : ""}</span>

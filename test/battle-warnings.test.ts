@@ -4,7 +4,7 @@ import { mergePatch } from "../src/experiments/experiment.js";
 import { BLOCKS, blocksOf } from "../src/games/battle/blocks/block.js";
 import { exampleGame } from "../src/games/battle/blocks/example.js";
 import { checkBattle, issueText } from "../src/games/battle/check.js";
-import { runScenario } from "../src/games/battle/scenario.js";
+import { runScenario, startPosition } from "../src/games/battle/scenario.js";
 import { createBattle } from "../src/games/battle/engine.js";
 import type { Scenario } from "../src/games/battle/format.js";
 import { readFolder } from "../src/node/rulesets.js";
@@ -205,6 +205,33 @@ describe("other warnings about cards", () => {
     const missing = 'cards › Mine: no "cost", so it is free to play; if you mean that, write "cost": {}';
     for (const card of [trick({ cost: null }), fighter({ cost: null })]) expect(warnings(mine(card))).toEqual([missing]);
     for (const more of [{ cost: {} }, { cost: null, token: true }]) expect(warnings(mine(fighter(more)))).toEqual([]);
+  });
+
+  describe("goes by all words of the rule that destroys what is damaged", () => {
+    const beast = (more: object) => ({ type: "beast", cost: {}, power: 1, health: 2, ...more }), stats = ["power", "health"];
+    const both = (each: object, card: object, combat: object = {}) => mine(card, {
+      types: { beast: { play: "main", goesTo: "table", stats }, relic: { stats: ["health"] } }, combat, gameRules: [{ asSoonAs: { each }, do: [{ destroy: "it" }] }],
+    });
+    const lost = 'cards › Mine: no "health", so damage never destroys it', zero = 'cards › Mine: no "health": it counts as 0, and no filter that asks for it finds this card', weak = 'cards › Mine: no "power", so its attacks do no damage', damage = { atLeast: "health" };
+    const dart = (patch: object) => {
+      const g = createBattle(checkBattle(mergePatch(ember(), patch)).battle!), s = startPosition(g, { you: { energy: 9, hand: ["Fire Dart"], table: ["Mine"] } });
+      return g.legalMoves(s).some((m) => g.moveToString(s, m) === "play Fire Dart > Mine");
+    };
+    it.each<[string, object, object, string[], boolean]>([
+      ["a list of types", { type: ["fighter", "beast"], damage }, beast({ power: null, health: null }), [lost, weak], true],
+      ["a type that is left out", { not: { type: "relic" }, damage }, relic({}), [], false],
+      ["one that isn't", { not: { type: "relic" }, damage }, beast({ health: null }), [lost], true],
+      ["a tag", { tag: "Brittle", damage }, beast({ health: null, tag: ["Brittle"] }), [lost], true],
+      ["another tag", { tag: "Brittle", damage }, relic({ tag: ["Hard"] }), [], false],
+      ["a name", { name: ["Mine", "Ash Guard"], damage }, beast({ health: null }), [lost], true],
+      ["one of several filters", { anyOf: [{ type: "relic" }, { type: ["fighter", "beast"], damage }] }, beast({ health: null }), [lost], true],
+      ["none of them", { anyOf: [{ type: "fighter", damage }, { type: "trick", damage }] }, relic({}), [], false],
+      ["two numbers, of which one is enough", { anyOf: [{ damage }, { damage: { atLeast: "power" } }] }, beast({ health: null }), [zero], true],
+    ])("%s", (_, each, card, said, isTarget) => {
+      const patch = mergePatch(both(each, card, { who: { type: ["fighter", "beast"] } }), { cards: { "Ash Guard": { tag: ["Brittle"] } } }) as object;
+      expect(warnings(patch).filter((w) => w.startsWith("cards › Mine:")).sort()).toEqual([...said].sort());
+      expect(dart(patch)).toBe(isTarget);
+    });
   });
 
   it("asks for the numbers of a card that can attack, but not for the one that defends", () => {

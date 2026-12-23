@@ -162,6 +162,8 @@ describe("battle: cards as sentences", () => {
     [{ move: { top: { count: { of: "you", type: "fighter" } }, of: "deck" }, to: "discard" }, "put the top card of your deck for each fighter you have into your discard pile"],
     [{ tap: { choose: { ready: true } }, count: { upTo: 1 } }, "tap up to 1 ready card"],
     [{ destroy: { choose: { of: "you" } }, count: { count: { of: "opponent" } } }, "destroy a card you have for each card the opponent has"],
+    [{ destroy: { choose: { of: "you", other: true } } }, "destroy another card you have"],
+    [{ tap: { choose: { type: "fighter", other: true, ready: true } } }, "tap another ready fighter"],
     [{ damage: { count: { zone: "any", name: "Owl" } }, to: "opponent" }, "deal 1 damage to the opponent for each card named Owl anywhere in sight"],
     [{ discard: "all" }, "discard your hand"], [{ discard: 1 }, "discard a card"], [{ discard: { upTo: 2 } }, "discard up to 2 cards"], [{ discard: { downTo: 1 } }, "discard down to 1 card"],
     [{ create: "Ember", count: { count: { zone: "embers", of: "you" } } }, "create an Ember for each card you have in the embers"],

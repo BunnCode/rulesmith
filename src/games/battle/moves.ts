@@ -80,17 +80,18 @@ function targetChoices(b: Battle, s: BState, script: number, f: Frame): Ref[][] 
   let out: Ref[][] = [[]];
   for (const pick of b.scripts[script].targets) {
     const options = optionsOf(pick, f, s, b);
-    out = out.flatMap((chosen) => distinct(b, s, chosen.length ? stillFree(s, options, chosen) : options, [f.self, ...chosen]).map((ref) => [...chosen, ref]));
+    out = out.flatMap((chosen) => stillFree(b, s, options, f, chosen).map((ref) => [...chosen, ref]));
   }
   return out;
 }
 
-/** Out of play, cards of a name are alike, so the one that is offered must be one that isn't chosen yet. */
-const stillFree = (s: BState, options: Ref[], chosen: Ref[]): Ref[] => options.filter((ref) => ref < 0 || !chosen.includes(ref) || isInPlay(s, ref));
+/** What the next target could be after these. A card in play can be chosen again for the next effect, one that isn't is taken once. */
+const stillFree = (b: Battle, s: BState, options: Ref[], { self }: Frame, chosen: Ref[]): Ref[] =>
+  distinct(b, s, chosen.length ? options.filter((ref) => ref < 0 || !chosen.includes(ref) || isInPlay(s, ref)) : options, [self, ...chosen]);
 
 /** What the next target of a trigger could be. */
-function targetsFor(b: Battle, s: BState, { script, f }: StackItem): Ref[] {
-  return distinct(b, s, optionsOf(b.scripts[script].targets[f.targets.length], f, s, b), []);
+export function targetsFor(b: Battle, s: BState, { script, f }: StackItem): Ref[] {
+  return stillFree(b, s, optionsOf(b.scripts[script].targets[f.targets.length], f, s, b), f, f.targets.flat());
 }
 
 /** How often each outcome of a chance step comes up: a card as often as the deck holds it. */

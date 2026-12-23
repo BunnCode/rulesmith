@@ -9,9 +9,9 @@ import { amountOf, distinct, lookedAt, optionsOf } from "./values.js";
 
 type StepOf<T extends Step["t"]> = Extract<Step, { t: T }>;
 
-/** Every card that could be chosen for an ask, from left to right. A card isn't discarded to pay for itself. */
+/** Every card that could be chosen for an ask, from left to right: none that was chosen for the one before. A card isn't discarded to pay for itself. */
 const optionsFor = (b: Battle, s: BState, { how, pick }: AskDef, f: Frame): Ref[] =>
-  optionsOf(pick, f, s, b).filter((ref) => how !== "discard" || ref !== f.self);
+  optionsOf(pick, f, s, b).filter((ref) => (how !== "discard" || ref !== f.self) && !f.got.some((refs) => refs.includes(ref)));
 
 /** Whether there are as many cards as a cost asks for. */
 export const canAnswer = (b: Battle, s: BState, ask: number, f: Frame): boolean =>
@@ -52,8 +52,8 @@ export function choose(s: BState, ref: Ref): void {
   const head = s.queue[0];
   if (head.t === "look") putDown(s, head, ref);
   else if (head.t === "choose") {
-    const inHand = s.sides[head.f.you].hand.includes(ref);
-    s.queue[0] = { ...head, chosen: [...head.chosen, inHand ? show(s, ref) : ref] };
+    const shown = show(s, [ref]);                                                // first, because it may change the queue
+    s.queue[0] = { ...head, chosen: [...head.chosen, ...shown] };
   }
 }
 

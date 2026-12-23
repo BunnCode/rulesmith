@@ -679,7 +679,7 @@ Who or what is meant: after `to`, `destroy`, `move`, `ready` and `tap`. A list m
 
 ### `target`
 
-One that the player chooses. `"any"` offers both players and every card that damage can destroy. For a card in hand or an ability with `pay`, the player chooses first: if there is nothing to choose, the card can't be played or the ability used. An ability with `when` asks once it is set off: if there is nothing to choose, it does nothing.
+One that the player chooses. `"any"` offers both players and every card that damage can destroy. For a card in hand or an ability with `pay`, the player chooses first: if there is nothing to choose, the card can't be played or the ability used. An ability with `when` asks once it is set off: an effect for which there is nothing to choose is left out, and if that is so for all that ask, the ability does nothing. A card that isn't in play can be chosen for one effect only.
 
 ```json
 {

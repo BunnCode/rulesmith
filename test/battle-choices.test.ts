@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { makeRng } from "../src/core/rng.js";
+import { sampleChance } from "../src/core/game.js";
+import { makeRng, pick } from "../src/core/rng.js";
 import { checkBattle, issueText } from "../src/games/battle/check.js";
 import { createBattle, type BattleGame } from "../src/games/battle/engine.js";
 import { battleJsonSchemas } from "../src/games/battle/format.js";
@@ -108,6 +109,23 @@ describe("choices", () => {
     act(trick({ do: [{ discard: "all" }, { gainLife: 1 }] }), { start: { you: { hand: ["Mine", "Fire Dart", "Fire Dart"] } }, moves: ["play Mine", "discard Fire Dart", "discard Fire Dart"], expect: { you: { hand: 0, life: 21 } } });
     act(trick({ do: [{ discard: 3 }, { gainLife: 1 }] }), { start: { you: { hand: ["Mine"] } }, moves: ["play Mine"], expect: { you: { life: 21 } } });
     act(trick({ do: [{ tap: { choose: {} }, count: { upTo: 3 } }] }), { start: { you: { hand: ["Mine"], table: ["Cinder Pup", "Cinder Pup"] } }, moves: ["play Mine", "choose Cinder Pup", "choose Cinder Pup #2"], legal: ["end turn"], expect: { cards: { "Cinder Pup #2": { ready: false } } } });
+  });
+  it("take each card once, also if two of them stand in one list", () => {
+    const start = { you: { hand: ["Mine"], table: ["Cinder Pup", "Ash Guard"] } }, card = trick({ do: [{ destroy: [{ choose: {} }, { choose: {} }] }] });
+    act(card, { start, moves: ["play Mine", "choose Cinder Pup"], legal: ["choose Ash Guard"], notLegal: ["choose Cinder Pup"] });
+    act(card, { start, moves: ["play Mine", "choose Cinder Pup", "choose Ash Guard"], expect: { you: { table: 0 } } });
+    act(card, { start: { you: { hand: ["Mine"], table: ["Cinder Pup"] } }, moves: ["play Mine", "choose Cinder Pup"], legal: ["end turn"], expect: { you: { table: 0 } } });
+  });
+  it("move every one of several cards that the other player doesn't know", () => {
+    const peek = trick({ do: [{ look: 1, of: "deck", put: "any to the bottom" }] }), grab = trick({ do: [{ move: { top: 2, of: "deck" }, to: "hand" }, { move: "it", to: "exile" }] });
+    const start = { you: { hand: ["Peek", "Mine"], deck: ["Cinder Pup", "Fire Dart"] } };
+    act(grab, { start, moves: ["play Peek", "P1 finds Cinder Pup on top", "choose Cinder Pup", "play Mine"], expect: { you: { hand: 0, exile: ["Fire Dart", "Cinder Pup"] } } }, { cards: { Peek: peek } });
+  });
+  it('leave "it" as it was while a card is chosen from the hand', () => {
+    const card = trick({ do: [{ move: { top: 1, of: "deck" }, to: "hand" }, { move: ["it", { choose: { of: "you", zone: "hand" } }], to: "exile" }] });
+    const start = { you: { hand: ["Mine", ...THREE], deck: ["Ash Guard"] } };
+    act(card, { start, moves: ["play Mine", "choose Flare Up"], expect: { you: { hand: ["Cinder Pup", "Fire Dart"], exile: ["Ash Guard", "Flare Up"] } } });
+    act(card, { start, moves: ["play Mine", "choose Ash Guard"], expect: { you: { hand: THREE, exile: ["Ash Guard"] } } });
   });
   it('are what "it" means next', () => {
     const start = { you: { hand: ["Mine", ...THREE], table: ["Ash Guard"] } };
@@ -235,6 +253,61 @@ describe("what players know", () => {
   });
 });
 
+/**
+ * The state after this move. The other player isn't told whether a defender could put more cards before the
+ * attack: so the one who can says no here, as if they couldn't.
+ */
+const afterText = (g: BattleGame, s: BState, text: string): BState => {
+  const next = g.applyMove(s, move(g, s, text));
+  return next.queue[0]?.t === "defend" ? g.applyMove(next, move(g, next, "done")) : next;
+};
+
+describe("a card that leaves the hand", () => {
+  const veil = trick({ do: [{ gainLife: 1 }] }), hand = { choose: { of: "you", zone: "hand" } };
+  const g = createBattle(withRules({ responses: false, zones: EXILE, cards: {
+    Veil: veil, Back: trick({ do: [{ move: { target: { of: "you", zone: "discard" } }, to: "hand" }] }), Drop: trick({ do: [{ discard: 1 }] }), Price: trick({ cost: { discard: 1 } }),
+    Stow: trick({ do: [{ move: hand, to: "exile" }] }),
+  } }));
+  // P1 has a Veil that P2 knows, and one that P2 doesn't.
+  const back = (...more: string[]) => ({ hand: ["Back", "Veil", "Fire Dart", ...more], discard: ["Veil"] });
+  it.each<[string, object, string[], string]>([
+    ["played", { you: back() }, ["play Back > Veil"], "play Veil"],
+    ["discarded", { you: back("Drop") }, ["play Back > Veil", "play Drop"], "discard Veil"],
+    ["discarded for a cost", { you: back("Price") }, ["play Back > Veil", "play Price"], "discard Veil"],
+    ["chosen", { you: back("Stow") }, ["play Back > Veil", "play Stow"], "choose Veil"],
+    ["put before an attack", { you: back(), opponent: { table: ["Ash Guard"] } }, ["play Back > Veil", "end turn", "attack with Ash Guard"], "defend with Veil"],
+  ])("is the one that the other player knows, if it is %s", (_, start, moves, last) => {
+    const s = playTexts(g, moves, 1, startPosition(g, start)).state, seen = g.observe!(s, 1), after = (at: BState) => afterText(g, at, last);
+    const then = after(s), next = plain(g.observe!(then, 1)), { hand: left } = then.sides[0];
+    expect(zoneNames(g, then, `P1 hand (${left.length})`, 1)).toEqual(left.map(() => null));
+    // The same move in any hand that P2 imagines, with a second Veil or without, tells them the same.
+    for (let seed = 0; seed < 20; seed++) expect(plain(g.observe!(after(g.determinize!(seen, 1, makeRng(seed))), 1)), `deal ${seed}`).toBe(next);
+  });
+});
+
+it("tells the other player nothing by a move that they would also see in a hand that they imagine", () => {
+  const g = only(BUSY_DECK, { ...BUSY, responses: false });
+  let compared = 0;
+  for (let game = 0; game < 12; game++) {
+    const rng = makeRng(game);
+    let s = g.initialState();
+    for (let i = 0; i < 200 && g.actor(s) !== null; i++) {
+      const p = g.actor(s), m = p === "chance" ? sampleChance(g, s, rng) : pick(rng, g.legalMoves(s)), text = g.moveToString(s, m);
+      if (typeof p === "number" && g.logText!(s, m, 1 - p) === text) {
+        const viewer = 1 - p as 0 | 1, seen = g.observe!(s, viewer);
+        for (const seed of [1, 2]) {
+          const other = g.determinize!(seen, viewer, makeRng(i * 7 + seed));
+          if (!g.legalMoves(other).some((x) => g.moveToString(other, x) === text)) continue;             // they learn that this card was there
+          compared++;
+          expect(plain(g.observe!(afterText(g, other, text), viewer)), `game ${game}, move ${i}: ${text}`).toBe(plain(g.observe!(afterText(g, s, text), viewer)));
+        }
+      }
+      s = g.applyMove(s, m);
+    }
+  }
+  expect(compared).toBeGreaterThan(500);
+});
+
 it("plays games full of these words: texts, clicks, observations and views hold, and all games end", () => {
   const g = only(BUSY_DECK, BUSY), states = statesOf(g, 3, 150);
   checkTexts(g, states); checkNoLeak(g, states); checkClicks(g, states);
@@ -270,3 +343,21 @@ it.each<[string, object]>([
   ['zones › energy: "energy" is a resource already, so it can\'t name a zone', { zones: { energy: { label: "Energy", seenBy: "everyone" } } }],
   ['cards › Mine › effect 1: unknown zone "exil". Did you mean "exile"?', { zones: EXILE, cards: { Mine: trick({ do: [{ move: "this", to: "exil" }, { move: "it", to: "exile" }] }) } }],
 ])("says what is wrong elsewhere: %s", (message, patch) => expect(problemsOf(patch)).toEqual([message]));
+
+describe("an ability with two targets that is set off", () => {
+  const pile = { move: { target: { of: "you", zone: "discard" } }, to: "hand" }, enters = (...list: object[]) => fighter({ abilities: [{ when: "enters", do: list }] });
+  const act = (card: object, you: object, moves: string[], rest: object) => expectScenarios(withRules({ zones: EXILE, cards: { Mine: card } }), [{ name: "x", start: { you: { hand: ["Mine"], ...you } }, moves: ["play Mine", ...moves], ...rest } as any]);
+  it("takes two cards out of play, not one twice", () => {
+    act(enters(pile, pile), { discard: ["Fire Dart", "Fire Dart"] }, ["choose Fire Dart", "choose Fire Dart"], { expect: { you: { hand: ["Fire Dart", "Fire Dart"], discard: 0 } } });
+    act(enters(pile, pile), { discard: ["Fire Dart", "Flare Up"] }, ["choose Flare Up"], { legal: ["choose Fire Dart"], notLegal: ["choose Flare Up"] });
+  });
+  it("does what it can if there is no target for one of them", () => {
+    act(enters(pile, pile, { gainLife: 1 }), { discard: ["Fire Dart"] }, ["choose Fire Dart"], { legal: ["end turn"], expect: { you: { hand: ["Fire Dart"], discard: 0, life: 21 } } });
+    act(enters({ destroy: { target: { of: "opponent" } } }, pile), { discard: ["Fire Dart"] }, ["choose Fire Dart"], { expect: { you: { hand: ["Fire Dart"] } } });
+    act(enters(pile, pile, { gainLife: 1 }), {}, [], { legal: ["end turn"], expect: { you: { life: 20 } } });
+  });
+  it("still can't be played or paid for without a target for each", () => {
+    const start = { you: { hand: ["Mine"], table: ["Payer"], discard: ["Fire Dart"] } }, rules = withRules({ cards: { Mine: trick({ do: [pile, pile] }), Payer: fighter({ abilities: [{ pay: { tap: "this" }, do: [pile, pile] }] }) } });
+    expectScenarios(rules, [{ name: "x", start, moves: [], legal: ["end turn"], notLegal: ["play Mine > Fire Dart", "play Mine > Fire Dart > Fire Dart", "use Payer > Fire Dart > Fire Dart"] }]);
+  });
+});

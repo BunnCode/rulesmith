@@ -1,6 +1,7 @@
 import { blockOf, blocksOf, type Block } from "./blocks/block.js";
 import { isCardEvent } from "./blocks/events.js";
 import { article, joined, said } from "./blocks/words.js";
+import { damageRules, fits } from "./fits.js";
 import type { BattleRules } from "./format.js";
 import type { Path } from "./mistakes.js";
 
@@ -52,17 +53,8 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   const isNumber = (word: string) => Object.values(types).some(({ stats }) => stats?.includes(word));
 
-  /** Whether a card can be like this; or `surely`, whatever happens. A number that a card doesn't have passes no test. */
-  const fits = (name: string, filter: any, surely = false): boolean => said(filter).every((field) => {
-    const value = filter[field], any = [value].flat();
-    switch (field) {
-      case "type": return any.includes(cards[name].type);
-      case "name": return any.includes(name);
-      case "tag": return any.some((tag) => cards[name].tag?.includes(tag));
-      case "not": return !fits(name, value, !surely);
-      case "anyOf": return any.some((one) => fits(name, one, surely));
-    }
-    if (surely) return false;
+  /** Whether a card can be like this. A number that a card doesn't have passes no test. */
+  const canBe = (name: string, filter: any): boolean => fits(cards, name, filter, false, (field, value) => {
     const bounds = value !== null && typeof value === "object" ? said(value).map((k) => value[k]) : [value];
     return !(isNumber(field) || field === "damage" || field === "cost") || [field, ...bounds].every((w) => typeof w !== "string" || !isNumber(w) || has(name, w));
   });
@@ -70,7 +62,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
   const PLACES: Record<string, Cards> = { "in play": inPlay, any: inPlay, table: onTable, combat: defenders };
   /** The cards that a filter can find in play. */
   const found = (filter: any): Cards =>
-    new Set([filter.zone ?? "in play"].flat().flatMap((zone: string) => [...(PLACES[zone] ?? NONE)]).filter((n) => fits(n, filter)));
+    new Set([filter.zone ?? "in play"].flat().flatMap((zone: string) => [...(PLACES[zone] ?? NONE)]).filter((n) => canBe(n, filter)));
   /** What a filter can find. */
   function like(filter: any): Meant {
     const zones = [filter.zone ?? "in play"].flat(), some = found(filter);
@@ -80,8 +72,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
   }
   const attackers = who.of === "opponent" || who.attacking === true ? NONE : new Set([...found(who)].filter((n) => onTable.has(n)));
   /** Those that damage can destroy, which `"target": "any"` offers. */
-  const damaged = gameRules.flatMap((r) => (r.asSoonAs?.each.damage !== undefined ? [r.asSoonAs.each] : []));
-  const hurt = new Set([...inPlay].filter((n) => damaged.some(({ type }) => type === undefined || [type].flat().includes(cards[n].type))));
+  const hurt = new Set([...inPlay].filter((n) => damageRules(rules, n).length));
 
   // ---- effects, one after another -----------------------------------------------------------
 

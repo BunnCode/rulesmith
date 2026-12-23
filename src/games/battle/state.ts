@@ -80,7 +80,7 @@ export interface BSide {
   /** The cards on top of the deck that somebody has seen there, the next one first, and those put at the bottom, the last one last. */
   top: Ref[];
   bottom: Ref[];
-  /** In the order of the files; in an observation the unknown cards come first. */
+  /** In file order (`inFileOrder`); in an observation the unknown cards come first. */
   hand: Ref[];
   /** In order of arrival, like the discard pile. */
   table: Ref[];
@@ -257,32 +257,57 @@ export function newCard(s: BState, owner: Player, def: number, known: number): R
 }
 
 export function putInHand(s: BState, p: Player, ref: Ref): void {
-  s.sides[p].hand = inFileOrder(s, [...s.sides[p].hand, ref]);
-}
-
-export function inFileOrder(s: BState, refs: Ref[]): Ref[] {
-  return refs.sort((x, y) => s.cards[x]!.def - s.cards[y]!.def || x - y);
+  const { hand } = s.sides[p], next = hand.findIndex((r) => inOrder(s, ref, r) < 0), at = next < 0 ? hand.length : next;
+  s.sides[p].hand = [...hand.slice(0, at), ref, ...hand.slice(at)];
 }
 
 /**
- * Shows a card in a hand to everybody, and gives its id from now on. Ids say when a card was drawn, and
- * the other player mustn't learn which draw this one was: so it takes the lowest id among the cards of
- * this hand that they don't know.
+ * The order of the cards in a hand. Of cards with one name, those that the other player knows come
+ * first: a move offers the first of them, and if that weren't the one they know, they would see that
+ * there is another.
  */
-export function show(s: BState, ref: Ref): Ref {
-  const card = s.cards[ref]!, side = s.sides[card.owner], other = 2 - card.owner;           // the other player's bit in `known`
-  const hidden = card.known & other ? [ref] : side.hand.filter((r) => !(s.cards[r]!.known & other));
-  const id = Math.min(...hidden);
+const inOrder = (s: BState, x: Ref, y: Ref): number => {
+  const one = s.cards[x]!, two = s.cards[y]!;
+  return one.def - two.def || two.known - one.known || x - y;                     // their owner knows them all
+};
+
+export const inFileOrder = (s: BState, refs: Ref[]): Ref[] => refs.sort((x, y) => inOrder(s, x, y));
+
+/**
+ * Everybody sees this card in a hand from now on; gives its id from now on. Ids say when a card was
+ * drawn, and the other player mustn't learn which draw this one was: so it takes the lowest id among the
+ * cards of this hand that they don't know. The hand still has to be put in order.
+ */
+function uncover(s: BState, ref: Ref): Ref {
+  const card = s.cards[ref]!, other = 2 - card.owner;                             // the other player's bit in `known`
+  if (card.known & other) return ref;
+  const id = Math.min(...s.sides[card.owner].hand.filter((r) => !(s.cards[r]!.known & other)));
   s.cards[ref] = s.cards[id];
   s.cards[id] = { ...card, known: EVERYONE };
-  if (id !== ref) side.hand = inFileOrder(s, side.hand.slice());
+  if (id !== ref) s.queue = s.queue.map((step) => (step.t === "do" ? { ...step, frames: step.frames.map((f) => ({ ...f, it: swapped(f.it, ref, id) })) } : step));
   return id;
+}
+
+const swapped = (refs: Ref[], a: Ref, b: Ref): Ref[] => refs.map((r) => (r === a ? b : r === b ? a : r));
+
+/** Shows those of these cards that are in a hand to everybody, and gives the ids of all from now on. */
+export function show(s: BState, refs: Ref[]): Ref[] {
+  let out = refs;
+  for (let i = 0; i < refs.length; i++) {
+    const ref = out[i], side = s.sides[s.cards[ref]!.owner];
+    if (!side.hand.includes(ref)) continue;
+    const id = uncover(s, ref);
+    if (id !== ref) out = swapped(out, ref, id);
+    side.hand = inFileOrder(s, side.hand.slice());
+  }
+  return out;
 }
 
 /** Takes a card that everybody sees from now on out of its owner's hand, and gives its id. */
 export function takeFromHand(s: BState, ref: Ref): Ref {
-  const id = show(s, ref), side = s.sides[s.cards[id]!.owner];
+  const id = uncover(s, ref), side = s.sides[s.cards[id]!.owner];
   side.hand = side.hand.filter((r) => r !== id);
+  if (id !== ref) inFileOrder(s, side.hand);
   return id;
 }
 
@@ -351,6 +376,8 @@ export function moveTo(b: Battle, s: BState, ref: Ref, to: string): Ref | null {
 // ---------------------------------------------------------------------------------------------
 // Decks
 
+export const holdsCards = ({ deck, top, bottom }: BSide): boolean => top.length > 0 || bottom.length > 0 || deck.some((n) => n > 0);
+
 export const deckSize = ({ deck, top, bottom }: BSide): number => deck.reduce((sum, n) => sum + n, top.length + bottom.length);
 
 /** The card that is number `at` from the top, if that is settled: chance decides about all others. */
@@ -368,6 +395,19 @@ export function settleAt(s: BState, p: Player, at: number, def: number, known: n
     side.bottom = side.bottom.filter((r) => r !== ref);
   }
   change(s, ref, { known: s.cards[ref]!.known | known });
+  return ref;
+}
+
+/** p takes this card, the next one, off their deck, and knows it. */
+export function takeTop(s: BState, p: Player, def: number): Ref {
+  const side = s.sides[p], ref = settledAt(side, 0), knows = 1 << p;
+  if (ref === undefined) {
+    side.deck = counted(side.deck, def, -1);
+    return newCard(s, p, def, knows);
+  }
+  if (side.top.length) side.top = side.top.slice(1);
+  else side.bottom = side.bottom.slice(1);
+  if (!(s.cards[ref]!.known & knows)) change(s, ref, { known: s.cards[ref]!.known | knows });
   return ref;
 }
 

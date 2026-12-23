@@ -1,5 +1,6 @@
 import { blockOf, type Block, type Compiler } from "./blocks/block.js";
 import { canStillHappen } from "./blocks/events.js";
+import { damageRules } from "./fits.js";
 import type { BattleRules, CardRules } from "./format.js";
 import { BUILT_IN, IN_PLAY, seenByAll } from "./zones.js";
 
@@ -281,11 +282,9 @@ export function compileBattle(rules: BattleRules): Battle {
 
   const keywords = keywordNames.map((name) => abilitiesOf([r.keywords![name]]));
   const { triggers, asSoonAs } = abilitiesOf(r.gameRules ?? []);
-  const damaged = (r.gameRules ?? []).flatMap(({ asSoonAs }) => (asSoonAs?.each.damage !== undefined ? [asSoonAs.each] : []));
 
   const cardOf = (name: string, card: CardRules): CardDef => {
-    const type = r.types[card.type], known = placesOf(card.keywords);
-    const limits = damaged.filter((each) => each.type === undefined || [each.type].flat().includes(card.type)).map(({ damage }) => damage.atLeast ?? damage.exactly ?? damage);
+    const type = r.types[card.type], known = placesOf(card.keywords), limits = damageRules(r, name);
     const cost = costOf(card.cost ?? {});
     return {
       name, type: card.type, tags: card.tag ?? [],

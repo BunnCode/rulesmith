@@ -1,4 +1,5 @@
 import { BattleSchema, scenarioMistakes, type BattleRules } from "./format.js";
+import { damageRules, fits } from "./fits.js";
 import { inPlaces, type Mistake, type Path } from "./mistakes.js";
 import { neverHappens } from "./never.js";
 
@@ -95,17 +96,15 @@ function warningsOf(rules: BattleRules, origin?: Origin): Issue[] {
   const warn = (path: (string | number)[], message: string) => out.push({ path, place: placeOf(path, rules, origin), message });
 
   // Rules such as "as soon as the damage on a card reaches this number, destroy it".
-  const deadly = (rules.gameRules ?? []).flatMap((r) => {
-    const { type, damage } = r.asSoonAs?.each ?? {}, number = typeof damage === "string" ? damage : damage?.atLeast;
-    return typeof number === "string" && r.do.some((e: any) => e.destroy === "it") ? [{ type, number }] : [];
-  });
+  const deadly = { ...rules, gameRules: rules.gameRules?.filter((r) => r.do.some((e: any) => e.destroy === "it")) };
   const { tapToAttack, who, damage: { power }, defence } = rules.combat;
   for (const [name, card] of Object.entries(rules.cards)) {
     const { goesTo, stats = [] } = rules.types[card.type], path = ["cards", name];
     if (!card.token && card.cost === undefined) warn(path, 'no "cost", so it is free to play; if you mean that, write "cost": {}');
-    const vital = new Set(deadly.filter(({ type }) => (type === undefined ? goesTo === "table" : type === card.type)).map(({ number }) => number));
-    for (const number of vital) if (card[number] === undefined) warn(path, `no "${number}", so damage never destroys it`);
-    if (goesTo !== "table" || (who.type !== undefined && who.type !== card.type)) continue;                       // it can't attack
+    if (goesTo !== "table") continue;                                            // it can't attack, and no damage stays on it
+    const bounds = damageRules(deadly, name), vital = new Set(bounds.some((n) => typeof n !== "string" || card[n] !== undefined) ? [] : bounds);
+    for (const number of vital) warn(path, `no "${number}", so damage never destroys it`);
+    if (!fits(rules.cards, name, who)) continue;                                 // it can't attack
     for (const number of stats) {
       if (card[number] !== undefined || vital.has(number)) continue;
       if (number === power) warn(path, `no "${number}", so its attacks do no damage`);

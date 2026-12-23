@@ -6,10 +6,10 @@ import { compileBattle, type Battle, type Cost, type PhaseDef, type StandingDef,
 import { estimate } from "./estimate.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
-import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logText, moveText } from "./moves.js";
+import { actions, actorOf, answerer, chanceKey, chanceWeights, legalMoves, logText, moveText, targetsFor } from "./moves.js";
 import { pay } from "./pay.js";
 import {
-  change, copy, counted, deckSize, emptyState, frame, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, settleAt, takeFromHand,
+  change, copy, counted, emptyState, frame, holdsCards, moveTo, playerOf, playerRef, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeTop,
   type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
 import { abilitiesOf, amountOf, holds, isOwn, matches, optionsOf, refsOf, searchedBy, usesOf } from "./values.js";
@@ -83,9 +83,8 @@ export function applyMove(b: Battle, before: BState, m: BMove): BState {
     case "keep": s.queue.shift(); break;
     case "redraw": redraw(s); break;
     case "draw": {
-      const p = takeDraw(s), ref = settleAt(s, p, 0, m.def, 1 << p);
-      s.sides[p].top = s.sides[p].top.slice(1);
-      putInHand(s, p, ref);
+      const p = takeDraw(s);
+      putInHand(s, p, takeTop(s, p, m.def));
     }
   }
   settle(b, s, m.k !== "pass");
@@ -133,7 +132,7 @@ export function settle(b: Battle, s: BState, changed = true): void {
 
 const needsSomebody = (b: Battle, s: BState, head: Step): boolean =>
   head.t === "mulligan" || head.t === "target" || isOpenChoice(b, s, head)
-    || (head.t === "defend" && defenceMoves(b, s).length > 0) || (head.t === "draw" && deckSize(s.sides[head.p]) > 0);
+    || (head.t === "defend" && defenceMoves(b, s).length > 0) || (head.t === "draw" && holdsCards(s.sides[head.p]));
 
 /** A second phase for playing cards offers nothing new if nothing has happened since the first. As the turn ends there is no phase. */
 const canAct = (phase: PhaseDef | undefined, s: BState): boolean => !!phase && (phase.combat || (phase.act && !s.quiet));
@@ -220,7 +219,7 @@ class Doing implements Run {
       if (dies && (leaves || isInPlay(s, ref))) this.happens(leaves ? ["dies", "leaves"] : ["dies"], ref);
       else if (leaves) this.happens(["leaves"], ref);
     }
-    return cards.map((ref) => moveTo(b, s, ref, to));
+    return (to === "hand" ? cards : show(s, cards)).map((ref) => moveTo(b, s, ref, to));
   }
 
   emit(event: string, who: Ref, more: { amount?: number; other?: Ref } = {}): void {
@@ -321,16 +320,22 @@ function lineUp(b: Battle, s: BState): void {
   const place = ({ f, order }: Trigger) => (f.you === s.active ? 0 : 1e9) + order;
   const first = s.triggers.reduce((best, t) => (place(t) < place(best) ? t : best));
   s.triggers = s.triggers.filter((t) => t !== first);
-  const { script, f } = first, { targets } = b.scripts[script], item = { script, f, card: false };
-  if (!targets.length) putOnStack(s, item);
-  else if (targets.every((pick) => optionsOf(pick, f, s, b).length)) s.queue.push({ t: "target", item });
+  const { script, f } = first;
+  askForTarget(b, s, { script, f, card: false });
+}
+
+/** Asks for the next target of an ability that was set off; an effect for which there is none does without. With the last one it goes on the stack, unless there is a target for none of them. */
+function askForTarget(b: Battle, s: BState, item: StackItem): void {
+  const { f } = item, { targets } = b.scripts[item.script];
+  if (f.targets.length < targets.length) {
+    if (targetsFor(b, s, item).length) s.queue.unshift({ t: "target", item });
+    else askForTarget(b, s, { ...item, f: { ...f, targets: [...f.targets, []] } });
+  } else if (!targets.length || f.targets.some((refs) => refs.length)) putOnStack(s, item);
 }
 
 function chooseTarget(b: Battle, s: BState, ref: Ref): void {
   const { item } = s.queue.shift() as Extract<Step, { t: "target" }>;
-  const next = { ...item, f: { ...item.f, targets: [...item.f.targets, [ref]] } };
-  if (next.f.targets.length < b.scripts[item.script].targets.length) s.queue.unshift({ t: "target", item: next });
-  else putOnStack(s, next);
+  askForTarget(b, s, { ...item, f: { ...item.f, targets: [...item.f.targets, [ref]] } });
 }
 
 /** Finds the next player who can answer what is on the stack, or the attack; false if there is none (any more). */

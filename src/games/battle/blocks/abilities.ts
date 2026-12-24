@@ -229,6 +229,42 @@ export const abilities: Block[] = [
     say: (node, t) => `as soon as there is ${article(t.filter(node.asSoonAs.each))}, ${t.effects(node.do)}`,
   },
   {
+    group: "ability", word: "enters", text: "How this card comes into play, from wherever: `\"tapped\"`, so it was never ready there",
+    value: () => z.literal("tapped"),
+    examples: [{
+      card: { type: "figure", cost: { coin: 1 }, power: 3, health: 3, abilities: [{ enters: "tapped" }, { pay: { tap: "this" }, do: [{ gainLife: 1 }] }] },
+      reads: "This enters tapped. Tap this: gain 1 life.",
+      scenarios: [
+        {
+          name: "Not ready for a moment", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example"], notLegal: ["use Example"],
+          expect: { cards: { Example: { ready: false } } },
+        },
+        { name: "Ready in your next turn", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example", "end turn", "end turn"], legal: ["use Example"] },
+      ],
+    }],
+    say: () => "this enters tapped",
+  },
+  {
+    group: "ability", word: "leavesTo", text: "Whatever would put this card from the table into another zone puts it into this one instead. So it doesn't die, though it does leave",
+    value: (w) => w.schema.ownZone,
+    examples: [{
+      card: { type: "figure", cost: { coin: 1 }, power: 2, health: 1, abilities: [{ leavesTo: "exile" }, { when: "dies", do: [{ draw: 1 }] }, { when: "leaves", do: [{ gainLife: 1 }] }] },
+      reads: "If this would leave the table, it goes to exile instead.",
+      scenarios: [
+        {
+          name: "Destroyed", start: { turn: 2, you: { table: ["Example"] }, opponent: { table: ["Boulder"] } }, moves: ["attack with Boulder > P1 Example"],
+          expect: { you: { table: 0, discard: 0, exile: ["Example"], hand: 0, life: 21 } },
+        },
+        {
+          name: "Returned to the hand", start: { you: { coin: 1, hand: ["Recall"], table: ["Example"] } }, moves: ["play Recall > Example"],
+          expect: { you: { hand: 0, exile: ["Example"] } },
+        },
+      ],
+      cards: { Recall: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { target: { type: "figure" } }, to: "hand" }] } },
+    }],
+    say: (node, t) => `if this would leave the table, it goes to ${t.zone(node.leavesTo)} instead`,
+  },
+  {
     group: "play", word: "alsoPay", text: "An extra cost of the card. If it is `optional`, playing the card with it is a move of its own, and `paid` tells later whether it was paid",
     value: (w) => w.schema.cost,
     fields: () => ({ optional: z.literal(true).describe("The player needn't pay it") }),

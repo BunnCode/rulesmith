@@ -1,6 +1,6 @@
 import { drawOutcome, winOutcome, type Game } from "../../core/game.js";
 import type { Run } from "./blocks/block.js";
-import { ask, choose, chooseNoMore, find, take } from "./choices.js";
+import { ask, choose, chooseNoMore, find, hit, take } from "./choices.js";
 import { attackersChosen, attackMoves, attackWith, defendersChosen, defendWith, endCombat, isHeld, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type Cost, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
 import { estimate } from "./estimate.js";
@@ -8,10 +8,10 @@ import { declaration, declare, declaring } from "./declare.js";
 import type { BattleRules } from "./format.js";
 import { determinize, observe } from "./hidden.js";
 import { actions, actorOf, answerer, chanceKey, chanceWeights, endsOf, legalMoves, logText, moveText, picksOf, targetsFor } from "./moves.js";
-import { accept, refuse } from "./offers.js";
+import { accept, refuse, takeOption } from "./offers.js";
 import { pay, paymentOf } from "./pay.js";
 import {
-  change, copy, counted, doNext, emptyState, frame, hiddenFrom, holdsCards, moveTo, NONE_PLAYED, playerOf, playerRef, putBack, putInHand, putOnStack, putOnTable, queueDraws, show, takeFromHand, takeOut, takeTop,
+  change, copy, counted, doNext, emptyState, enter, frame, hiddenFrom, holdsCards, moveTo, NONE_PLAYED, playerOf, playerRef, putBack, putInHand, putOnStack, queueDraws, show, takeFromHand, takeOut, takeTop,
   type BMove, type BState, type Frame, type Given, type Payment, type Player, type Ref, type StackItem, type Step, type Trigger,
 } from "./state.js";
 import { abilitiesOf, amountOf, holds, isOwn, matches, optionsOf, refsOf, searchedBy } from "./values.js";
@@ -100,6 +100,8 @@ export function applyMove(b: Battle, before: BState, m: BMove, unanswered?: { le
       else if (s.queue[0].t === "putBack") putBack(s, m.ref);
       else choose(s, m.ref);
       break;
+    case "option": takeOption(s, m.at); break;
+    case "hit": hit(s, m.ref); break;
     case "take": take(s, m.def); break;
     case "find": find(s, m.def); break;
     case "keep": keep(s); break;
@@ -159,7 +161,7 @@ export function settle(b: Battle, s: BState, changed = true, unanswered?: { left
 function needsSomebody(b: Battle, s: BState, head: Step): boolean {
   switch (head.t) {
     case "mulligan": return mayRedraw(b, s, head);
-    case "putBack": case "target": case "offer": case "find": case "search": return true;
+    case "putBack": case "target": case "offer": case "find": case "search": case "random": case "option": return true;
     case "draw": return holdsCards(s.sides[head.p]);
     case "choose": case "look": case "attack": case "defend": {
       const picks = picksOf(b, s, head);
@@ -278,12 +280,13 @@ class Doing implements Run {
 
   move(cards: Ref[], to: string, dies = false): (Ref | null)[] {
     const { b, s } = this;
-    for (const ref of cards) {                                                   // before they lose the keywords that they were given
+    const goals = cards.map((ref) => (b.redirects && s.sides[s.cards[ref]!.owner].table.includes(ref) && abilitiesOf(b, s, ref).find((a) => a.leavesTo !== undefined)?.leavesTo) || to);
+    for (const [i, ref] of cards.entries()) {                                    // before they lose the keywords that they were given
       const leaves = s.sides[s.cards[ref]!.owner].table.includes(ref);
-      if (dies && (leaves || isInPlay(s, ref))) this.happens(leaves ? ["dies", "leaves"] : ["dies"], ref);
+      if (dies && goals[i] === to && (leaves || isInPlay(s, ref))) this.happens(leaves ? ["dies", "leaves"] : ["dies"], ref);
       else if (leaves) this.happens(["leaves"], ref);
     }
-    return (to === "hand" ? cards : show(s, cards)).map((ref) => moveTo(b, s, ref, to));
+    return (to === "hand" ? cards : show(s, cards)).map((ref, i) => moveTo(b, s, ref, goals[i]));
   }
 
   emit(event: string, who: Ref, more: { amount?: number; other?: Ref } = {}): void {
@@ -391,7 +394,7 @@ function play(b: Battle, s: BState, where: Ref, targets: Ref[], paid: string[] =
 function use(b: Battle, s: BState, card: Ref, at: number, targets: Ref[]): void {
   const { cost, script, from, atOnce } = abilitiesOf(b, s, card).flatMap((a) => a.uses)[at], [ref] = from === "hand" ? show(s, [card]) : [card];
   const { owner, paid } = s.cards[ref]!;
-  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false, ...(from && { from }), ...(atOnce && { atOnce }) }, cost, paymentOf(b, s, owner, cost, frame(owner, ref)));
+  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false, ...(from && !cost.discard && { from }), ...(atOnce && { atOnce }) }, cost, paymentOf(b, s, owner, cost, frame(owner, ref)));
 }
 
 /** At once, unless there is something to choose for it. */
@@ -423,8 +426,8 @@ function lineUp(b: Battle, s: BState): void {
   const place = ({ f, order }: Trigger) => (f.you === s.active ? 0 : 1e9) + order;
   const first = s.triggers.reduce((best, t) => (place(t) < place(best) ? t : best));
   s.triggers = s.triggers.filter((t) => t !== first);
-  const { script, f } = first;
-  askForTarget(b, s, { script, f, card: false });
+  const { script, f, follows } = first;
+  askForTarget(b, s, { script, f, card: false, ...(follows && { follows }) });
 }
 
 /** Asks for the next target of an ability that was set off; an effect for which there is none does without. With the last one it goes on the stack, unless there is a target for none of them. */
@@ -479,7 +482,7 @@ function resolve(b: Battle, s: BState, item: StackItem): void {
   }
   const f = { ...item.f, targets: left };
   if (item.card && !staysUntilDone) {
-    putOnTable(s, self);
+    enter(b, s, self);
     new Doing(b, s, f).emit("enters", self);
   }
   s.queue.push(...stepsOf(b, item.script, f));
@@ -536,6 +539,11 @@ function nextPhase(b: Battle, s: BState): void {
     }
     startTurn(b, s);
   } else s.phase++;
+  const due = s.later.filter(({ phase }) => phase === s.phase);
+  if (due.length) {
+    s.later = s.later.filter(({ phase }) => phase !== s.phase);
+    s.triggers = [...s.triggers, ...due.map(({ script, f }): Trigger => ({ script, f, order: 0, follows: true }))];
+  }
   const { script, first = script } = b.phases[s.phase];
   s.queue.push(...stepsOf(b, s.turn === 1 ? first : script, frame(s.active, playerRef(s.active))));
 }

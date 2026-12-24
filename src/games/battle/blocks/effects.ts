@@ -5,10 +5,10 @@ import { HAND, type Battle, type Filter } from "../compile.js";
 import type { Words } from "../format.js";
 import { mayDo } from "../offers.js";
 import { canPay, pay } from "../pay.js";
-import { change, EVERYONE, frame, hurt, newCard, playerRef, putOnTable, queueDraws, type BState, type Frame, type Ref } from "../state.js";
+import { change, enter, EVERYONE, frame, hurt, newCard, playerRef, queueDraws, type BState, type Frame, type Ref } from "../state.js";
 import { holds, matches } from "../values.js";
 import { playedFrom } from "../ways.js";
-import { isAnywhere, isInPlay, zoneOf } from "../zones.js";
+import { isAnywhere, isInPlay, seenByAll, zoneOf } from "../zones.js";
 import type { Block, Run, Teller, Voice } from "./block.js";
 import { gets, isMany, THEM } from "./changes.js";
 import { pays } from "./costs.js";
@@ -28,8 +28,8 @@ const cardsAnywhere = (r: Run, field: string): Ref[] => r.at(field).filter((ref)
 
 /** "return target figure to its owner's hand", "put the top card of your deck into exile". */
 function moves({ move: pick, to, count: n, tapped, attacking }: any, t: Teller): string {
-  const { top, target, each, choose } = pick, search = typeof pick === "object" && Object.hasOwn(pick, "search"), returns = to === "hand" && top === undefined;
-  const { your } = t.voice, yours = top !== undefined || [target, each, choose].some((filter) => filter?.of === "you");
+  const { top, target, each, choose, random } = pick, search = typeof pick === "object" && Object.hasOwn(pick, "search"), returns = to === "hand" && top === undefined;
+  const { your } = t.voice, yours = top !== undefined || [target, each, choose, random].some((filter) => filter?.of === "you");
   if (search) {
     const many = isMany(pick, n), how = tapped || attacking ? `, ${joined([...(tapped ? ["tapped"] : []), ...(attacking ? ["attacking"] : [])])},` : "";
     return `${t.does("search")} ${your} deck for ${t.pick(pick, n).replace(/ from \S+ deck$/, "")}, put ${many ? THEM : "it"} ${to === "table" ? "onto the" : to === "hand" || to === "discard" ? `into ${your}` : "into"} ${t.zone(to)}${how} and shuffle`;
@@ -188,7 +188,7 @@ export const effects: Block[] = [
     compile: (node, c) => ({ create: c.card(node.create), count: c.amount(node.count ?? 1) }),
     run: (r) => {
       const refs = Array.from({ length: r.num("count") }, () => newCard(r.s, r.f.you, r.node.create, EVERYONE));
-      for (const ref of refs) putOnTable(r.s, ref);
+      for (const ref of refs) enter(r.b, r.s, ref);
       for (const ref of refs) r.emit("enters", ref);
       r.done(refs);
     },
@@ -602,6 +602,67 @@ export const effects: Block[] = [
       const { node, f, s, b } = r;
       r.next(holds(node.if, f, s, b) ? node.then : node.else);
       r.done(f.it, false);
+    },
+  },
+  {
+    group: "effect", word: "chooseOne", deals: "inside",
+    text: "The player chooses one of these by its name as the effect happens, and only that happens. A `target` within is chosen beforehand, whichever of them it is for",
+    value: (w) => z.record(z.string(), w.schema.effects).superRefine((v, ctx) => {
+      if (Object.keys(v).length < 2) ctx.addIssue({ code: "custom", message: "needs two or more to choose from, each a name and its list of effects" });
+    }),
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ chooseOne: { life: [{ gainLife: 3 }], cards: [{ draw: 1 }] } }] },
+      reads: "Choose one: life (gain 3 life) or cards (draw a card).",
+      scenarios: [
+        { name: "Life", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example", "choose life"], expect: { you: { life: 23, hand: 0 } } },
+        { name: "Cards", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example"], legal: ["choose life", "choose cards"], notLegal: ["done", "no"] },
+      ],
+    }],
+    say: (node, t) => `${t.does("choose")} one: ${joined(Object.entries<any[]>(node.chooseOne).filter(([name]) => name !== "note").map(([name, list]) => `${name} (${t.effects(list)})`), "or")}`,
+    sentence: () => true,
+    compile: (node, c) => ({ options: Object.entries<any[]>(node.chooseOne).map(([name, list]) => ({ name, effects: c.effects(list) })) }),
+    run: (r) => {
+      r.s.queue.unshift({ t: "option", f: { ...r.f, got: [] }, options: r.node.options });
+      r.done(r.f.it, false);
+    },
+  },
+  {
+    group: "effect", word: "atNext", deals: "inside",
+    text: "Put this off until this phase starts next. Then it is an ability that players can answer, though its card may be gone. `it` means the same cards as now, without those that have left their zone by then; `this` is its card, wherever that is then",
+    value: (w) => w.schema.phase,
+    fields: (w) => ({ do: w.schema.effects.describe("What happens then, in order") }),
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ create: "Helper" }, { atNext: "end", do: [{ destroy: "it" }] }] },
+      reads: "Create a Helper. As the next phase \"end\" starts, destroy it.",
+      scenarios: [
+        { name: "Not yet", start: { you: { coin: 1, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { table: ["Helper"] } } },
+        { name: "At the end of the turn", start: { you: { coin: 1, hand: ["Example"], table: ["Helper"] } }, moves: ["play Example", "end turn"], expect: { you: { table: ["Helper"] } } },
+      ],
+    }, {
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 1,
+        do: [{ move: { top: 2, of: "deck" }, to: "exile" }, { give: { can: "be played" }, to: "it", until: "endOfTurn" }, { atNext: "end", do: [{ move: "it", to: "discard" }, { create: "Helper", count: { count: "it" } }] }],
+      },
+      reads: "Put the top 2 cards of your deck into exile. You can play them until end of turn. As the next phase \"end\" starts, put them into their owners' discard pile, then create a Helper for each of them.",
+      scenarios: [
+        {
+          name: "One was played, one is left", start: { you: { coin: 2, hand: ["Example"], deck: ["Scout", "Boulder", "Shelter"] } },
+          moves: ["play Example", "P1 finds Scout on top", "P1 finds Boulder on top", "play Scout [from exile]", "end turn"],
+          expect: { you: { table: ["Scout", "Helper"], discard: ["Example", "Boulder"], exile: 0 } },
+        },
+        {
+          name: "Only those cards", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder", "Shelter"], exile: ["Shelter"] } },
+          moves: ["play Example", "P1 finds Scout on top", "P1 finds Boulder on top", "end turn"], expect: { you: { table: ["Helper", "Helper"], exile: ["Shelter"] } },
+        },
+      ],
+    }],
+    say: (node, t) => `as the next phase "${node.atNext}" starts, ${t.effects(node.do)}`,
+    sentence: () => true,
+    compile: (node, c) => ({ phase: c.phase(node.atNext), script: c.script(node.do) }),
+    run: (r) => {
+      const { b, s, f, node: { phase, script } } = r, inSight = seenByAll(b.zones), seen = (ref: Ref) => ref < 0 || inSight.includes(zoneOf(s, ref) ?? "");
+      s.later = [...s.later, { phase, script, f: { ...f, it: f.it.filter(seen), that: f.that !== null && seen(f.that) ? f.that : null, targets: [], got: [] } }];
+      r.done(f.it, true);
     },
   },
   {

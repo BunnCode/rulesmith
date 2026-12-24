@@ -1,6 +1,6 @@
 import { paying, type Battle, type Cost, type PlayingDef, type Way } from "./compile.js";
 import { canPay } from "./pay.js";
-import { frame, type BState, type Frame, type Player, type Ref } from "./state.js";
+import { frame, isAwaited, type BState, type Frame, type Player, type Ref } from "./state.js";
 import { holds } from "./values.js";
 
 /**
@@ -18,9 +18,10 @@ export function playable(b: Battle, s: BState, p: Player, answering: boolean): P
   if (!b.playsElsewhere) return out;
   for (const [, refs] of elsewhere(s, p)) {
     const open = refs.filter((ref) => lasts(b, s, ref) > 0);
-    // Of two with one name, the move means the one that can't be played for as long.
-    for (const def of new Set(open.map((ref) => s.cards[ref]!.def))) {
-      addWays(b, s, p, open.filter((ref) => s.cards[ref]!.def === def).reduce((x, y) => (lasts(b, s, y) < lasts(b, s, x) ? y : x)), answering, out);
+    // Of two with one name, the move means the one that can't be played for as long. One that something waits for is a move of its own.
+    for (const def of new Set(open.map((ref) => s.cards[ref]!.def))) for (const awaited of [false, true]) {
+      const alike = open.filter((ref) => s.cards[ref]!.def === def && isAwaited(s, ref) === awaited);
+      if (alike.length) addWays(b, s, p, alike.reduce((x, y) => (lasts(b, s, y) < lasts(b, s, x) ? y : x)), answering, out);
     }
   }
   return out;

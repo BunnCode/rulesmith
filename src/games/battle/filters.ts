@@ -7,7 +7,7 @@ import { BUILT_IN } from "./zones.js";
  */
 
 /** The words that filters stand after. `count` can also hold a number of cards to choose. */
-const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack", "unless", "by", "search", "forEachPlayed"];
+const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack", "unless", "by", "search", "random", "forEachPlayed"];
 
 /** What is done to the cards that are chosen for a cost, by its word. */
 const PAID: Record<string, string> = { sacrifice: "sacrificed", return: "returned" };
@@ -27,8 +27,8 @@ export function misplacedFilters(rules: Record<string, unknown>): Mistake[] {
     else if (paid && zones.length) say(`only cards in play can be ${paid}, so there is no "zone" to name${paid === "sacrificed" ? '; "discard" is for cards in the hand' : ""}`);
     else if (hidden === "deck") say('nobody can choose cards in a deck like this; { "search": … } finds some in yours, and { "top": 1, "of": "deck" } means those on top');
     else if (hidden && (role !== "choose" || f.of !== "you")) say('only their player sees the cards in a hand, so only { "choose": { "of": "you", "zone": "hand" } } can look there');
-    else if ((role === "target" || role === "choose") && (zones.length > 1 || zones[0] === "any")) {
-      say(`a player can "${role}" from one zone only; several are for "each" and "count"`);
+    else if ((role === "target" || role === "choose" || role === "random") && (zones.length > 1 || zones[0] === "any")) {
+      say(`${role === "random" ? '"random" chooses' : `a player can "${role}"`} from one zone only; several are for "each" and "count"`);
     }
     if (paid && f.of === "opponent") out.push({ path: [...path, "of"], message: `only your own cards can be ${paid}` });
     if (inside && f.other !== undefined) {

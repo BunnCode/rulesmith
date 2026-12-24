@@ -43,8 +43,8 @@ export interface Block {
   sentence?(node: any): boolean;
   /** A pick that the player makes beforehand: as the card is played, the ability used or the trigger lined up. */
   chosen?: true;
-  /** A pick that is settled just before its effect: the player chooses then, chance finds the cards, or the player looks for them in their deck. */
-  settled?: "choose" | "find" | "search";
+  /** A pick that is settled just before its effect: the player chooses then, chance finds or chooses the cards, or the player looks for them in their deck. */
+  settled?: "choose" | "find" | "search" | "random";
   /**
    * Translates the node once, before play, into what the functions below get. Left out: it stays as
    * it is. Notes are gone already.
@@ -88,6 +88,10 @@ export interface Compiler {
   condition(node: any): Compiled;
   /** Effects inside this one: their places in `Battle.effects`. */
   effects(list: any[]): number[];
+  /** Effects that happen later, with targets of their own: their place in `Battle.scripts`. */
+  script(list: any[]): number;
+  /** The place of a phase in `Battle.phases`. */
+  phase(name: string): number;
   /** A cost that is paid as the effect happens. */
   cost(written: any): Cost;
   /** The place of a card in `Battle.cards`. */

@@ -15,6 +15,7 @@ import { inPlayOf, isInPlay } from "./zones.js";
 export function canPay(b: Battle, s: BState, p: Player, cost: Cost, f: Frame): boolean {
   if ((cost.tap || cost.sacrifice) && (f.self < 0 || s.cards[f.self]!.owner !== p || !isInPlay(s, f.self))) return false;
   if (cost.tap && !s.cards[f.self]!.ready) return false;
+  if (cost.discard && !s.sides[p].hand.includes(f.self)) return false;
   return isPayable(b, s, p, cost, f) && enoughForAll(b, s, cost.asks, f);
 }
 
@@ -24,7 +25,7 @@ export function pay(r: Run, cost: Cost, payment = paymentOf(r.b, r.s, r.f.you, c
   if (cost.resources.length) s.sides[f.you].resources = payment.left;
   for (const ref of payment.tapped) change(s, ref, { ready: false });
   if (cost.tap) change(s, f.self, { ready: false });
-  if (cost.asks.length) r.move(chosenFor(r, cost, "discard"), "discard");
+  if (cost.asks.length || cost.discard) r.move([...(cost.discard ? [f.self] : []), ...chosenFor(r, cost, "discard")], "discard");
   const sacrificed = [...(cost.sacrifice ? [f.self] : []), ...(cost.asks.length ? chosenFor(r, cost, "sacrifice") : [])];
   if (sacrificed.length) r.move(sacrificed, "discard", true);                    // all die at the same moment
   const returned = cost.asks.length ? chosenFor(r, cost, "return") : [];

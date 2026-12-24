@@ -33,7 +33,9 @@ type SchemaName =
   /** One event's name; conditions on a player; and the names of things the game defines. */
   | "event" | "player" | "card" | "keyword" | "type" | "tag" | "number" | "kind" | "deck" | "phase"
   /** Where a filter looks, and where a card can be put. */
-  | "zone" | "place";
+  | "zone" | "place"
+  /** A zone that the game adds. */
+  | "ownZone";
 
 /** The game's own words, and the schemas that refer to each other. */
 export interface Words {
@@ -115,7 +117,8 @@ function makeWords(raw: unknown, open: boolean, defining = false): Words {
   s.condition = oneOf(w, "condition");
   const one = z.union([whole, counted]);
   const either = z.strictObject({ if: s.condition.describe("What decides"), then: one.describe("The number if it is true"), else: one.describe("The number if it isn't"), note });
-  const worked = chosenBy("worked out", (v) => (["if", "then", "else"].some((k) => Object.hasOwn(obj(v), k)) ? either : counted), () => [counted, either]);
+  const those = z.strictObject({ count: z.literal("it").describe("One for each card that the last effect or choice dealt with"), note });
+  const worked = chosenBy("worked out", (v) => (["if", "then", "else"].some((k) => Object.hasOwn(obj(v), k)) ? either : obj(v).count === "it" ? those : counted), () => [counted, those, either]);
   s.whole = whole;
   s.amount = named("amount", z.union([whole, worked, ...taken("number")]));
   s.count = named("count", z.union([whole, counted, upTo]));
@@ -127,6 +130,7 @@ function makeWords(raw: unknown, open: boolean, defining = false): Words {
   s.tag = own("tag", "cards", w.tags);
   s.zone = own("zone", "zones", [...PLACES, "deck", ...searched(w.zones)]);
   s.place = own("zone", "zones", ["hand", "table", "discard", ...w.zones]);
+  s.ownZone = own("zone", "zones", w.zones);
   s.number = own("number", "types", w.numbers);
   s.kind = own("resource", "resources", w.kinds);
   s.keyword = own("keyword", "keywords", Object.keys(w.keywords));

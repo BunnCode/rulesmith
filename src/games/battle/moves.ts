@@ -1,12 +1,12 @@
 import type { Battle } from "./compile.js";
 import { attackMoves, defenceMoves } from "./combat.js";
-import { choosable, lookable, mayStop, isSecret, takeable } from "./choices.js";
+import { choosable, hittable, lookable, mayStop, isSecret, takeable } from "./choices.js";
 import { mayRefuse } from "./offers.js";
 import { canPay } from "./pay.js";
-import { frame, settledAt, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type UsedFrom } from "./state.js";
+import { frame, isAwaited, settledAt, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type UsedFrom } from "./state.js";
 import { abilitiesOf, distinct, optionsOf } from "./values.js";
 import { isFirst, playable, playedFrom } from "./ways.js";
-import { inPlayOf, isInPlay } from "./zones.js";
+import { inPlayOf, isInPlay, refsIn } from "./zones.js";
 
 /** Who acts, what they can do, and how moves are written. All but `legalMoves` are plain reads. */
 
@@ -17,7 +17,7 @@ export function actorOf(s: BState): Player | "chance" | null {
   switch (head.t) {
     case "mulligan": case "putBack": case "attack": case "defend": case "look": return head.p;
     case "target": return head.item.f.you;
-    case "choose": case "offer": case "search": return head.f.you;
+    case "choose": case "offer": case "search": case "option": return head.f.you;
     default: return "chance";
   }
 }
@@ -43,6 +43,8 @@ function listMoves(b: Battle, s: BState): BMove[] {
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
   if (head.t === "offer") return [{ k: "yes" }, { k: "no" }];
+  if (head.t === "option") return head.options.map((_, at) => ({ k: "option", at }));
+  if (head.t === "random") return hits(b, s, head).map(({ ref }) => ({ k: "hit", ref }));
   if (head.t === "search") return [...takeable(b, s, head).map((def): BMove => ({ k: "take", def })), { k: "done" }];
   if (head.t === "choose" || head.t === "look" || head.t === "attack" || head.t === "defend") return [...picksOf(b, s, head), ...endsOf(head)];
   if (head.t !== "draw" && head.t !== "find") throw new Error(`battle: nobody can act on "${head.t}"`);
@@ -128,16 +130,28 @@ export function targetsFor(b: Battle, s: BState, { script, f }: StackItem): Ref[
   return stillFree(b, s, optionsOf(b.scripts[script].targets[f.targets.length], f, s, b), f, f.targets.flat());
 }
 
-/** How often each outcome of a chance step comes up: a card as often as the deck holds it. */
+/** What chance can choose next: cards that no text could tell apart come once, with how many they are. */
+function hits(b: Battle, s: BState, head: Extract<Step, { t: "random" }>): { ref: Ref; n: number }[] {
+  const out = new Map<string, { ref: Ref; n: number }>();
+  for (const ref of hittable(b, s, head)) {
+    const text = refText(b, s, ref), same = out.get(text);
+    if (same) same.n++;
+    else out.set(text, { ref, n: 1 });
+  }
+  return [...out.values()];
+}
+
+/** How often each outcome of a chance step comes up: a card as often as the deck holds it, or as there are cards like it to choose from. */
 export function chanceWeights(b: Battle, s: BState): number[] {
+  if (s.queue[0].t === "random") return hits(b, s, s.queue[0]).map(({ n }) => n);
   const { deck } = s.sides[drawer(s)], moves = legalMoves(b, s);
   return moves.length === 1 ? [1] : moves.map((m) => deck[(m as { def: number }).def]);
 }
 
-/** Streams of their own for each player's draws and for what is found on top of their deck, so that a seed fixes them whatever else happens. */
-export const chanceKey = (s: BState): string => `${s.queue[0].t === "find" ? "top" : "draw"}:${drawer(s)}`;
+/** Streams of their own for each player's draws, for what is found on top of their deck and for their choices at random, so that a seed fixes them whatever else happens. */
+export const chanceKey = (s: BState): string => `${s.queue[0].t === "find" ? "top" : s.queue[0].t === "random" ? "random" : "draw"}:${drawer(s)}`;
 
-/** Whose deck it is, at a chance step. */
+/** Whose deck or effect it is, at a chance step. */
 const drawer = (s: BState): Player => (s.queue[0] as { p: Player }).p;
 
 export function moveText(b: Battle, s: BState, m: BMove): string {
@@ -145,7 +159,7 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
   switch (m.k) {
     case "keep": case "redraw": case "pass": case "done": case "yes": case "no": return m.k;
     case "leave": return b.phases[s.phase].leave;
-    case "play": return `play ${refText(b, s, m.ref, p)}${marks(from(playedFrom(s, p, m.ref)), ...(m.paid ?? []))}${targetTexts(b, s, m.targets, p)}`;
+    case "play": return `play ${refText(b, s, m.ref, p)}${marks(from(playedFrom(s, p, m.ref)), hasTwin(s, p, m.ref) ? "marked" : "", ...(m.paid ?? []))}${targetTexts(b, s, m.targets, p)}`;
     case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${marks(from((["hand", "discard"] as const).find((zone) => s.sides[p][zone].includes(m.ref))))}${targetTexts(b, s, m.targets, p)}`;
     case "attack": return `attack with ${refText(b, s, m.ref, p)}${m.target < 0 ? "" : targetTexts(b, s, [m.target], p)}`;
     case "defend": return `${m.target === undefined ? "defend" : "block"} with ${refText(b, s, m.ref, p)}${m.target === undefined ? "" : targetTexts(b, s, [m.target], p)}`;
@@ -153,10 +167,19 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
       const head = s.queue[0];
       return `${head.t === "choose" ? b.asks[head.ask].how : head.t === "putBack" ? "put back" : "choose"} ${refText(b, s, m.ref, p)}`;
     }
+    case "option": return `choose ${(s.queue[0] as Extract<Step, { t: "option" }>).options[m.at].name}`;
+    case "hit": return `${refText(b, s, m.ref)} is chosen at random`;
     case "take": return `find ${b.cards[m.def].name}`;
     case "draw": return `P${drawer(s) + 1} draws ${b.cards[m.def].name}`;
     case "find": return `P${drawer(s) + 1} finds ${b.cards[m.def].name} on top`;
   }
+}
+
+/** Whether something waits for this card, but not for another one of its name in the same zone: only then the text must tell them apart. */
+function hasTwin(s: BState, p: Player, ref: Ref): boolean {
+  if (!isAwaited(s, ref)) return false;
+  const { def } = s.cards[ref]!, zone = playedFrom(s, p, ref);
+  return zone !== undefined && refsIn(s, p, zone).some((other) => s.cards[other]!.def === def && !isAwaited(s, other));
 }
 
 /** What makes a move another one than usual: " [from exile] [extra]". */
@@ -183,8 +206,8 @@ function targetTexts(b: Battle, s: BState, targets: Ref[], p: Player): string {
   return out;
 }
 
-/** A card or a player, as p's moves write it: p's own cards stand bare. */
-export function refText(b: Battle, s: BState, ref: Ref, p: Player): string {
+/** A card or a player, as p's moves write it: p's own cards stand bare. Without p, none does. */
+export function refText(b: Battle, s: BState, ref: Ref, p?: Player): string {
   if (ref < 0) return `P${-ref}`;
   const { def, owner, nr } = s.cards[ref]!;
   return `${owner === p ? "" : `P${owner + 1} `}${b.cards[def].name}${nr > 1 ? ` #${nr}` : ""}`;

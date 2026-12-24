@@ -105,7 +105,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
   };
   /** Cards are chosen and found while effects happen. */
   const unsettled = (path: Path, picks: unknown) => {
-    const word = ["choose", "top", "search"].find((w) => [picks].flat().some((pick) => Object.hasOwn(obj(pick), w)));
+    const word = ["choose", "random", "top", "search"].find((w) => [picks].flat().some((pick) => Object.hasOwn(obj(pick), w)));
     if (word) out.push({ path, message: `"${word}" is settled as an effect happens, and this ability has no effects; "each" means all cards like this` });
   };
   const forCards = (path: Path, node: any) => {
@@ -136,13 +136,13 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       return;
     }
     const own = (field: string) => (verb ? at : [...at, field]);
-    const type = playedAs(obj(r.cards)[node.create]), { count, may: _, then: __, else: ___, ...rest } = node, picks = Object.values(rest).flat();
+    const type = playedAs(obj(r.cards)[node.create]), { count, may: _, then: __, else: ___, chooseOne: ____, atNext: _____, do: ______, ...rest } = node, picks = Object.values(rest).flat();
     if (obj(obj(r.types)[type]).goesTo === "discard") out.push({ path: at, message: `"${node.create}" can't come into play: cards of type "${type}" go to the discard pile` });
     if (!where.asked) unasked(at, [...picks, ...[obj(node.who).controllerOf].flat()]);
     else if (where.others && picks.some((pick) => Object.hasOwn(obj(pick), "target"))) {
       out.push({ path: at, message: '"target" is chosen beforehand, by the player whose card this is; "choose" asks the player who may do this' });
     }
-    if (count !== undefined && !Object.hasOwn(node, "removeCounters") && !picks.some((pick) => Object.hasOwn(obj(pick), "choose") || Object.hasOwn(obj(pick), "search")) && !Object.hasOwn(node, "create")) {
+    if (count !== undefined && !Object.hasOwn(node, "removeCounters") && !picks.some((pick) => ["choose", "search", "random"].some((word) => Object.hasOwn(obj(pick), word))) && !Object.hasOwn(node, "create")) {
       out.push({ path: at, message: '"count" says how many cards to "choose", and this effect lets nobody choose' });
     }
     forCards(at, node);
@@ -155,6 +155,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     }
     if (Object.hasOwn(node, "pay") && !where.anywhere && !(may && i === 0)) out.push({ path: at, message: '"pay" stands first in a "may", so that the player can refuse' });
     if (where.noCard && ["tap", "sacrifice"].some((word) => ofCost(node.pay, word) === "this")) out.push({ path: at, message: '"tap" and "sacrifice" mean the card with the ability by "this", and here is none' });
+    if (ofCost(node.pay, "discard") === "this") out.push({ path: at, message: '"discard": "this" is for the cost of an ability with "from": "hand"' });
     if (Object.hasOwn(node, "copy") && !where.anywhere && !where.copies) out.push({ path: at, message: '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile, or of an ability with "when": "played"' });
     const { controllerOf = "this" } = obj(node.who);
     if (!Array.isArray(controllerOf) && isMany(controllerOf)) out.push({ path: at, message: '"controllerOf" asks one player, so one card or player stands there' });
@@ -163,6 +164,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     if (Object.hasOwn(node, "may")) effects(own("may"), node.may, asks, true, verb);
     effects(own("then"), node.then, Object.hasOwn(node, "may") ? asks : where, false, verb);
     effects(own("else"), node.else, where, false, verb);
+    for (const name of keysOf(node.chooseOne)) effects(verb ? at : [...at, "chooseOne", name], node.chooseOne[name], where, false, verb);
+    // By then its card is no longer being played, and nobody has just paid. It is an ability, so its player is asked for targets.
+    if (Object.hasOwn(node, "atNext")) effects(own("do"), node.do, { ...where, asked: true, copies: false, joins: false, others: undefined }, false, verb);
   });
   /** Whether these are effects that the format or the game knows, and all of them come to nothing but `gain`. */
   const onlyGains = (written: unknown[]): boolean | undefined => {
@@ -191,6 +195,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     if (from === "hand" || from === "discard") for (const [word, done] of [["tap", "tapped"], ["sacrifice", "sacrificed"]]) {
       if (ofCost(pay, word) === "this") out.push({ path, message: `a card in the ${from === "hand" ? "hand" : "discard pile"} can't be ${done}` });
     }
+    if (from !== "hand" && ofCost(pay, "discard") === "this") out.push({ path, message: 'only a card in the hand can be discarded, so "discard": "this" needs "from": "hand"' });
     const ofPlayer = who === undefined ? undefined : [when].flat().find((event) => typeof event === "string" && w.schema.event.safeParse(event).success && !isCardEvent(event));
     if (ofPlayer !== undefined) out.push({ path, message: `"${ofPlayer}" happens to a player, and "who" says which cards something happens to` });
     if (who !== undefined && on.noCard) out.push({ path, message: '"who" needs a card in play that waits for others, and a rule of the game stands on none' });
@@ -213,6 +218,7 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
       return alsoPay === undefined ? [] : [filled(alsoPay, { [takes]: obj(k)[keywords[i]] })];
     });
     for (const [cost, at] of [[card.cost, [...path, "cost"]], ...extra.map((one) => [one, path])] as [unknown, Path][]) {
+      if (ofCost(cost, "discard") === "this") out.push({ path: at, message: 'a card that is played can\'t be discarded for that; "discard" with a number is for other cards in the hand' });
       if (ofCost(cost, "tap") === "this") out.push({ path: at, message: "a card is played from the hand, where it can't be tapped" });
       if (ofCost(cost, "sacrifice") === "this") out.push({ path: at, message: 'a card is played from the hand, where it can\'t be sacrificed; "discard" is for cards in the hand' });
     }
@@ -229,6 +235,9 @@ function neverPlayable(r: Record<string, any>, w: Words): Mistake[] {
     if (Object.hasOwn(obj(rule), "pay")) out.push({ path, message: '"pay" needs a card whose player pays; a rule of the game stands on none' });
     for (const word of ["while", "always"]) {
       if (Object.hasOwn(obj(rule), word)) out.push({ path, message: `"${word}" lasts as long as its card is in play, and a rule of the game stands on none` });
+    }
+    for (const word of ["enters", "leavesTo"]) {
+      if (Object.hasOwn(obj(rule), word)) out.push({ path, message: `"${word}" is about the card that has it, and a rule of the game stands on none` });
     }
     ability(path, rule, { noCard: true });
   });

@@ -1,5 +1,5 @@
 import type { Abilities, Amount, Battle, ChangeDef, Compiled, Filter, OngoingDef, PickDef, Test } from "./compile.js";
-import { frame, playerOf, playerRef, type BCard, type BState, type Frame, type Like, type Now, type Player, type Ref } from "./state.js";
+import { frame, isAwaited, playerOf, playerRef, type BCard, type BState, type Frame, type Like, type Now, type Player, type Ref } from "./state.js";
 import { inPlay, inPlayOf, refsIn, zoneOf } from "./zones.js";
 
 /** What holds in a state: current numbers, filters, conditions, and what picks point at. */
@@ -27,7 +27,7 @@ export const num = (b: Battle, s: BState, ref: Ref, name: string): number => num
 
 /** An amount as it is now, for the player and the card of this frame. */
 export const amountOf = (a: Amount, f: Frame, s: BState, b: Battle): number => 
-  (typeof a === "number" ? a : "count" in a ? countLike(b, s, a.count, f) : amountOf(holds(a.when, f, s, b) ? a.then : a.else, f, s, b));
+  (typeof a === "number" ? a : "those" in a ? f.it.length : "count" in a ? countLike(b, s, a.count, f) : amountOf(holds(a.when, f, s, b) ? a.then : a.else, f, s, b));
 
 /** A number that `ref` doesn't have passes no test, on either side. */
 export function passes(b: Battle, s: BState, ref: Ref, value: number | undefined, { how, than }: Test, f: Frame): boolean {
@@ -254,7 +254,7 @@ export function othersLike(b: Battle, s: BState, ref: Ref): Ref[] {
   if (kinds.has(ref)) return inPlayOf(s, owner).filter((r) => r !== ref && kinds.get(r) === kinds.get(ref));
   const zone = zoneOf(s, ref), chosen = chosenNow(s);
   if (zone === "stack") return [];
-  return (zone ? refsIn(s, owner, zone) : lookedAt(s)).filter((r) => r !== ref && s.cards[r]!.def === def && !chosen.includes(r));
+  return (zone ? refsIn(s, owner, zone) : lookedAt(s)).filter((r) => r !== ref && s.cards[r]!.def === def && !chosen.includes(r) && isAwaited(s, r) === isAwaited(s, ref));
 }
 
 /** Whether two of these cards are p's and have the same name. */
@@ -317,9 +317,9 @@ function rowOf(rows: Rows, like: number | string): number {
 
 /** What waits to happen: on the stack, before it, and in the queue, where a choice is made for some of it. */
 function waitingFrames(s: BState): Frame[] {
-  const waiting = [...s.stack, ...s.triggers].map(({ f }) => f);
+  const waiting = [...s.stack, ...s.triggers, ...s.later].map(({ f }) => f);
   if (!s.queue.length) return waiting;
-  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" || step.t === "offer" || step.t === "search" ? [step.f] : [])));
+  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" || step.t === "offer" || step.t === "search" || step.t === "random" || step.t === "option" ? [step.f] : [])));
 }
 
 /** The cards on top of a deck that its player can choose while they look at them. */

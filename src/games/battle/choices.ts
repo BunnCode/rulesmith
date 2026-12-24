@@ -69,6 +69,12 @@ export function ask(b: Battle, s: BState, place: number, f: Frame, to: number): 
     return;
   }
   const there = optionsFor(b, s, def, f).length;
+  if (def.how === "random") {
+    const left = how === "all" ? there : Math.min(wanted, there);
+    if (left) s.queue.unshift({ t: "random", p: f.you, ask: place, f, to, left, chosen: [] });
+    else answer(s, to, []);
+    return;
+  }
   const most = how === "all" ? there : how === "downTo" ? Math.max(0, there - wanted) : Math.min(wanted, there);
   if (most) s.queue.unshift({ t: "choose", ask: place, f, to, least: how === "upTo" ? 0 : most, most, chosen: [] });
   else answer(s, to, []);
@@ -140,6 +146,19 @@ export function take(s: BState, def: number): void {
   side.top = [...side.top, newCard(s, head.f.you, def, EVERYONE)];
   s.queue[0] = { ...head, left: head.left - 1 };
   if (head.left === 1) chooseNoMore(s);
+}
+
+/** The cards that chance can choose next. */
+export const hittable = (b: Battle, s: BState, { ask, f, chosen }: StepOf<"random">): Ref[] => optionsFor(b, s, b.asks[ask], f).filter((ref) => !chosen.includes(ref));
+
+/** Chance has chosen this card. */
+export function hit(s: BState, ref: Ref): void {
+  const head = s.queue[0] as StepOf<"random">, chosen = [...head.chosen, ref];
+  if (head.left > 1) s.queue[0] = { ...head, left: head.left - 1, chosen };
+  else {
+    s.queue.shift();
+    answer(s, head.to, chosen);
+  }
 }
 
 /** Chance has found this card. */

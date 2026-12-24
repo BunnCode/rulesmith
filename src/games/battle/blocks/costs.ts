@@ -55,7 +55,8 @@ export const costs: Block[] = [
     say: () => "tap this",
   },
   {
-    group: "cost", word: "discard", text: "Discard this many cards from your hand; you choose them. A card can't pay for itself", value: (w) => w.schema.whole,
+    group: "cost", word: "discard", text: "Discard this many cards from your hand; you choose them. A card can't pay for itself. `\"this\"` is the card itself, for an ability with `\"from\": \"hand\"`",
+    value: (w) => z.union([w.schema.whole, z.literal("this")]),
     examples: [{
       card: {
         type: "figure", cost: { coin: 2 }, power: 1, health: 2,
@@ -76,8 +77,22 @@ export const costs: Block[] = [
         { name: "Another card", start: { you: { coin: 1, hand: ["Example", "Scout"] } }, moves: ["play Example", "discard Scout"], expect: { you: { hand: 0, life: 24 } } },
         { name: "It can't pay for itself", start: { you: { coin: 1, hand: ["Example"] } }, moves: [], notLegal: ["play Example"] },
       ],
+    }, {
+      card: { type: "figure", cost: { coin: 5 }, power: 5, health: 5, abilities: [{ pay: { coin: 1, discard: "this" }, from: "hand", do: [{ draw: 1 }] }] },
+      reads: "From your hand, pay 1 and discard this: draw a card.",
+      scenarios: [
+        {
+          name: "It is gone before anybody can answer", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout"] }, opponent: { coin: 1, hand: ["Look"] } },
+          moves: ["use Example [from hand]"], legal: ["play Look > P1 Example", "pass"], expect: { you: { coin: 0, hand: ["Scout"], discard: ["Example"] } },
+        },
+        {
+          name: "Whatever becomes of it, you draw", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout"] }, opponent: { coin: 1, hand: ["Look"] } },
+          moves: ["use Example [from hand]", "play Look > P1 Example"], expect: { you: { hand: ["Scout"], exile: ["Example"] } },
+        },
+      ],
+      cards: { Look: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { target: { zone: "discard" } }, to: "exile" }] } },
     }],
-    say: (node, t) => `discard ${t.amount(node.discard, "card")}`,
+    say: (node, t) => `discard ${node.discard === "this" ? "this" : t.amount(node.discard, "card")}`,
   },
   {
     group: "cost", word: "sacrifice", text: "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",

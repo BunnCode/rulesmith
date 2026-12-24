@@ -61,7 +61,7 @@ export function plainEffects(verbs: Record<string, WordDef> | undefined, list: a
 
 /** Whether any of these effects draws, or could: one inside another, too. */
 export const canDraw = (verbs: Record<string, WordDef> | undefined, effects: any[]): boolean =>
-  plainEffects(verbs, effects).some(({ node }) => Object.hasOwn(node, "draw") || ["may", "then", "else"].some((k) => canDraw(verbs, list(node[k]))));
+  plainEffects(verbs, effects).some(({ node }) => Object.hasOwn(node, "draw") || [...["may", "then", "else"].map((k) => node[k]), ...Object.values(obj(node.chooseOne))].some((inner) => canDraw(verbs, list(inner))));
 
 /** Whether this card can be tapped to pay for others, by its own text or a keyword of its own. */
 export const paysForOthers = ({ keywords }: BattleRules, card: BattleRules["cards"][string]): boolean =>

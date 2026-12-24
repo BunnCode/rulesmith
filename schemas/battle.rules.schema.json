@@ -824,10 +824,18 @@
               "const": "this"
             },
             "discard": {
-              "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself",
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
+              "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself. `\"this\"` is the card itself, for an ability with `\"from\": \"hand\"`",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                {
+                  "type": "string",
+                  "const": "this"
+                }
+              ]
             },
             "sacrifice": {
               "description": "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",
@@ -889,10 +897,18 @@
                     "const": "this"
                   },
                   "discard": {
-                    "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself",
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 1000
+                    "description": "Discard this many cards from your hand; you choose them. A card can't pay for itself. `\"this\"` is the card itself, for an ability with `\"from\": \"hand\"`",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "string",
+                        "const": "this"
+                      }
+                    ]
                   },
                   "sacrifice": {
                     "description": "Put a card of your own from play on your discard pile: `\"this\"`, or one that you choose. It dies",
@@ -1414,6 +1430,12 @@
         },
         {
           "$ref": "#/$defs/ability.asSoonAs"
+        },
+        {
+          "$ref": "#/$defs/ability.enters"
+        },
+        {
+          "$ref": "#/$defs/ability.leavesTo"
         }
       ]
     },
@@ -1526,6 +1548,12 @@
         },
         {
           "$ref": "#/$defs/effect.if"
+        },
+        {
+          "$ref": "#/$defs/effect.chooseOne"
+        },
+        {
+          "$ref": "#/$defs/effect.atNext"
         },
         {
           "$ref": "#/$defs/effect.cancel"
@@ -1648,6 +1676,9 @@
           "$ref": "#/$defs/pick.choose"
         },
         {
+          "$ref": "#/$defs/pick.random"
+        },
+        {
           "$ref": "#/$defs/pick.top"
         },
         {
@@ -1714,6 +1745,23 @@
       "additionalProperties": false,
       "description": "Cards that the player chooses as the effect happens, one after another from left to right: `count` beside it says how many. Unlike a `target`, they are chosen last, and if there are none, the rest still happens. Only this can look in your own hand: `{ \"of\": \"you\", \"zone\": \"hand\" }`"
     },
+    "pick.random": {
+      "type": "object",
+      "properties": {
+        "random": {
+          "$ref": "#/$defs/filter"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "random"
+      ],
+      "additionalProperties": false,
+      "description": "A card like this that chance chooses as the effect happens, or as many as `count` beside it says. Each has the same chance. If there are none, the rest still happens"
+    },
     "pick.top": {
       "type": "object",
       "properties": {
@@ -1747,6 +1795,24 @@
             "count": {
               "$ref": "#/$defs/filter",
               "description": "One for each of these cards"
+            },
+            "note": {
+              "description": "Anything you want to remember; the game ignores it",
+              "type": "string"
+            }
+          },
+          "required": [
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "string",
+              "const": "it",
+              "description": "One for each card that the last effect or choice dealt with"
             },
             "note": {
               "description": "Anything you want to remember; the game ignores it",
@@ -2465,6 +2531,75 @@
       "additionalProperties": false,
       "description": "If this is true as the effect happens, do that"
     },
+    "effect.chooseOne": {
+      "type": "object",
+      "properties": {
+        "chooseOne": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/effect"
+                }
+              },
+              {
+                "type": "string",
+                "const": "$effects",
+                "description": "What the word takes: \"takes\": \"effects\""
+              }
+            ]
+          }
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chooseOne"
+      ],
+      "additionalProperties": false,
+      "description": "The player chooses one of these by its name as the effect happens, and only that happens. A `target` within is chosen beforehand, whichever of them it is for"
+    },
+    "effect.atNext": {
+      "type": "object",
+      "properties": {
+        "atNext": {
+          "type": "string"
+        },
+        "do": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/effect"
+              }
+            },
+            {
+              "type": "string",
+              "const": "$effects",
+              "description": "What the word takes: \"takes\": \"effects\""
+            }
+          ],
+          "description": "What happens then, in order"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "atNext",
+        "do"
+      ],
+      "additionalProperties": false,
+      "description": "Put this off until this phase starts next. Then it is an ability that players can answer, though its card may be gone. `it` means the same cards as now, without those that have left their zone by then; `this` is its card, wherever that is then"
+    },
     "effect.cancel": {
       "type": "object",
       "properties": {
@@ -2516,7 +2651,7 @@
       "type": "object",
       "minProperties": 1,
       "propertyNames": {
-        "pattern": "^(?!(damage|gainLife|gain|draw|create|destroy|move|discard|look|give|ready|tap|removeCounters|may|pay|if|cancel|copy)$).+$"
+        "pattern": "^(?!(damage|gainLife|gain|draw|create|destroy|move|discard|look|give|ready|tap|removeCounters|may|pay|if|chooseOne|atNext|cancel|copy)$).+$"
       },
       "description": "A verb that the game defines"
     },
@@ -2679,6 +2814,41 @@
       "additionalProperties": false,
       "description": "As soon as this is true of a card, do that to it"
     },
+    "ability.enters": {
+      "type": "object",
+      "properties": {
+        "enters": {
+          "type": "string",
+          "const": "tapped"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enters"
+      ],
+      "additionalProperties": false,
+      "description": "How this card comes into play, from wherever: `\"tapped\"`, so it was never ready there"
+    },
+    "ability.leavesTo": {
+      "type": "object",
+      "properties": {
+        "leavesTo": {
+          "type": "string"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "leavesTo"
+      ],
+      "additionalProperties": false,
+      "description": "Whatever would put this card from the table into another zone puts it into this one instead. So it doesn't die, though it does leave"
+    },
     "verb": {
       "type": "object",
       "properties": {
@@ -2741,6 +2911,12 @@
         },
         {
           "$ref": "#/$defs/keyword.asSoonAs"
+        },
+        {
+          "$ref": "#/$defs/keyword.enters"
+        },
+        {
+          "$ref": "#/$defs/keyword.leavesTo"
         },
         {
           "$ref": "#/$defs/keyword.alsoPay"
@@ -3018,6 +3194,61 @@
       ],
       "additionalProperties": false,
       "description": "As soon as this is true of a card, do that to it"
+    },
+    "keyword.enters": {
+      "type": "object",
+      "properties": {
+        "enters": {
+          "type": "string",
+          "const": "tapped"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enters"
+      ],
+      "additionalProperties": false,
+      "description": "How this card comes into play, from wherever: `\"tapped\"`, so it was never ready there"
+    },
+    "keyword.leavesTo": {
+      "type": "object",
+      "properties": {
+        "leavesTo": {
+          "type": "string"
+        },
+        "takes": {
+          "description": "What cards give it: `{ \"extra\": { \"coin\": 1 } }`. In the definition, `$cost` and the like stand for it",
+          "type": "string",
+          "enum": [
+            "cost",
+            "effects",
+            "number",
+            "player"
+          ]
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "leavesTo"
+      ],
+      "additionalProperties": false,
+      "description": "Whatever would put this card from the table into another zone puts it into this one instead. So it doesn't die, though it does leave"
     },
     "keyword.alsoPay": {
       "type": "object",

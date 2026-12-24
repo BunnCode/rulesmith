@@ -85,7 +85,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   function cardFace(s: BState, ref: Ref): CardFace {
     const { def, owner } = s.cards[ref]!, { name, numbers } = b.cards[def];
     const now = Object.fromEntries([...numbers.keys()].map((n) => [n, num(b, s, ref, n)]));
-    const stats = numbersText(rules, { ...rules.cards[name], ...now }), tags = [...(chosenNow(s).includes(ref) ? ["chosen"] : []), ...s.cards[ref]!.paid, ...(s.cards[ref]!.given.some(({ change }) => b.changes[change].playable) ? ["can be played"] : [])];
+    const stats = numbersText(rules, { ...rules.cards[name], ...now }), tags = [...(chosenNow(s).includes(ref) ? ["chosen"] : []), ...s.cards[ref]!.paid, ...(s.cards[ref]!.given.some(({ change }) => b.changes[change].playable) ? ["can be played"] : []), ...s.later.flatMap(({ phase, f }) => (f.it.includes(ref) ? [`marked for: ${b.phases[phase].name}`] : []))];
     // The name as moves write it, with "#2" for the second card of a name in play.
     return { name: refText(b, s, ref, owner), ...(printed[def] ??= printedFace(def)), ...(stats && { stats }), ...(tags.length && { tags }) };
   }
@@ -152,6 +152,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
       const next = s.queue[1], text = next.t === "do" ? `: ${effectsText(rules, [b.effects[next.effects[next.at]].written])}` : "";
       return [`${viewer === head.f.you ? "Look through your deck" : `P${head.f.you + 1} looks through their deck`} for ${sourceOf(s, head.f, viewer)}${text}.`];
     }
+    if (head?.t === "option") return [`${viewer === head.f.you ? "Choose" : `P${head.f.you + 1} chooses`} one for ${sourceOf(s, head.f, viewer)}.`];
     if (head?.t === "offer") return isSecret(b, head) && viewer !== undefined && viewer !== head.f.you ? [] : [`${viewer === head.f.you ? "Choose" : `P${head.f.you + 1} chooses`} yes or no for ${sourceOf(s, head.f, viewer)}: ${effectsText(rules, [head.offer.written])}.`];
     if (head?.t !== "target") return [];
     const { script, f } = head.item, { targets, written } = b.scripts[script];
@@ -174,7 +175,7 @@ export function viewsOf(b: Battle, rules: BattleRules) {
   }
 
   function moveAnchors(s: BState, m: BMove): MoveAnchors {
-    if (!("ref" in m)) return {};
+    if (!("ref" in m) || m.k === "hit") return {};
     const zones = layout(s, actorOf(s) as PlayerId);                               // where the player who moves sees the cards
     const place = (ref: Ref): CardRef | undefined => {
       for (const [zone, { refs, items }] of zones.entries()) {

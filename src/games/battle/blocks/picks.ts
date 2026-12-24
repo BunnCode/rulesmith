@@ -112,6 +112,33 @@ export const picks: Block[] = [
     refs: ({ choose }, f, s, b) => found(b, s, choose, f),
   },
   {
+    group: "pick", word: "random", settled: "random",
+    text: "A card like this that chance chooses as the effect happens, or as many as `count` beside it says. Each has the same chance. If there are none, the rest still happens",
+    value: (w) => w.schema.filter,
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { random: { of: "you", zone: "discard", type: "figure" } }, to: "hand" }, { gainLife: 1 }] },
+      reads: "Return a random figure in your discard pile to your hand, then gain 1 life.",
+      scenarios: [
+        {
+          name: "Chance chooses", start: { you: { coin: 1, hand: ["Example"], discard: ["Scout", "Shelter", "Boulder"] } },
+          moves: ["play Example", "P1 Boulder is chosen at random"], expect: { you: { hand: ["Boulder"], discard: ["Scout", "Shelter", "Example"] } },
+        },
+        { name: "The only one", start: { you: { coin: 1, hand: ["Example"], discard: ["Scout", "Shelter"] } }, moves: ["play Example"], expect: { you: { hand: ["Scout"], life: 21 } } },
+        { name: "None", start: { you: { coin: 1, hand: ["Example"], discard: ["Shelter"] } }, moves: ["play Example"], expect: { you: { hand: 0, life: 21 } } },
+      ],
+    }, {
+      card: { type: "order", cost: { coin: 2 }, defence: 1, do: [{ destroy: { random: { type: "figure" } }, count: 2 }] },
+      reads: "Destroy 2 random figures.",
+      scenarios: [{
+        name: "Two different ones", start: { you: { coin: 2, hand: ["Example"], table: ["Scout"] }, opponent: { table: ["Boulder", "Boulder"] } },
+        moves: ["play Example", "P2 Boulder #2 is chosen at random", "P1 Scout is chosen at random"], expect: { you: { table: 0 }, opponent: { table: ["Boulder"] } },
+      }],
+    }],
+    say: ({ random, count = 1 }, t) => (count === 1 || count.count ? `${article(`random ${t.filter(random)}`)}${t.each(count)}` : `${t.amount(count)} random ${t.filter(random, count.upTo === 1 ? false : "some")}`),
+    compile: (node, c) => ({ random: c.filter(node.random) }),
+    refs: ({ random }, f, s, b) => found(b, s, random, f),
+  },
+  {
     group: "pick", word: "top", settled: "find", text: "This many cards from the top of your deck; if it holds fewer, all of them",
     value: (w) => w.schema.amount,
     fields: () => ({ of: z.enum(["deck"]).describe("Where they are") }),

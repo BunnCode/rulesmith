@@ -23,7 +23,7 @@ export function mayDo(r: Run): void {
   if (!asked || first === undefined || !canBegin(b, s, first, f)) instead(s, offered, f);
   else {
     const [place] = b.effects[first].asks;
-    if (place === undefined || b.asks[place].how === "find" || b.asks[place].how === "search" || !enoughFor(b, s, place, { ...f, got: [] })) s.queue.unshift({ t: "offer", ...offered, f });
+    if (place === undefined || ["find", "search", "random"].includes(b.asks[place].how) || !enoughFor(b, s, place, { ...f, got: [] })) s.queue.unshift({ t: "offer", ...offered, f });
     else {
       doNext(s, may, f);
       ask(b, s, place, { ...f, got: [] }, 0);
@@ -31,6 +31,12 @@ export function mayDo(r: Run): void {
     }
   }
   r.done(r.f.it, false);
+}
+
+/** The player takes one of the options that the queue's head offers. */
+export function takeOption(s: BState, at: number): void {
+  const { f, options } = s.queue.shift() as Extract<Step, { t: "option" }>;
+  doNext(s, options[at].effects, f);
 }
 
 export function accept(s: BState): void {

@@ -136,6 +136,10 @@ export type Step =
   | { t: "look"; p: Player; n: number; down: number; placed?: number; discards?: true }
   /** The player of `f` looks through their deck and takes cards out that fit an ask, `left` more at the most. They lie on top until the frame number `to` of the step behind this gets them. */
   | { t: "search"; ask: number; f: Frame; to: number; left: number }
+  /** Chance chooses `left` more cards for an ask of p's frame `f`, for the frame number `to` of the step behind this. */
+  | { t: "random"; p: Player; ask: number; f: Frame; to: number; left: number; chosen: Ref[] }
+  /** The player of `f` chooses one of these, and its effects (places in `Battle.effects`) happen. */
+  | { t: "option"; f: Frame; options: Option[] }
   /** What was played or used goes on the stack once its cost is paid; `payment`: the resources of it, settled when nothing had changed yet. */
   | { t: "pay"; item: StackItem; cost: Cost; payment: Payment }
   /** The player of `f` may do this. */
@@ -146,6 +150,9 @@ export type Step =
    * before the next effect does.
    */
   | { t: "do"; effects: number[]; at: number; frames: Frame[]; turn: number };
+
+/** One of several things that an effect lets a player choose from. */
+export interface Option { name: string; effects: number[] }
 
 /** What a player may do or refuse, and whose effect says so. */
 export interface Offered { offer: Offer; by: Player }
@@ -161,13 +168,18 @@ export interface StackItem {
   from?: UsedFrom;
   /** An ability that nobody can answer: it never waits on the stack. */
   atOnce?: true;
+  /** It comes from `BState.later`: "it" goes on meaning only cards that haven't left their zone. */
+  follows?: true;
 }
+
+/** What an effect has put off until a phase starts next. "It" are the cards that haven't left their zone since; everybody sees them. */
+export interface Later { phase: number; script: number; f: Frame }
 
 /** The zones out of play in which abilities can be used. */
 export type UsedFrom = "hand" | "discard";
 
 /** An ability that was set off and isn't on the stack yet. */
-export interface Trigger { script: number; f: Frame; order: number }
+export interface Trigger { script: number; f: Frame; order: number; follows?: true }
 
 /** A card that attacks. */
 export interface Attack {
@@ -233,6 +245,8 @@ export interface BState {
   /** What waits to happen, the latest last. Without `responses` the first happens first. */
   stack: StackItem[];
   triggers: Trigger[];
+  /** What waits for a phase, in the order in which it was put off. */
+  later: Later[];
   combat: Combat | null;
   /** The active player has attacked in this phase. Where cards attack together, that was their one chance. */
   attacked: boolean;
@@ -273,6 +287,10 @@ export type BMove =
   | { k: "no" }
   /** The next target of a trigger, or the next card that the queue's head asks for. */
   | { k: "choose"; ref: Ref }
+  /** The option number `at` that the queue's head offers. */
+  | { k: "option"; at: number }
+  /** Chance: this card is the next one chosen at random. */
+  | { k: "hit"; ref: Ref }
   /** Take this card (its place in `Battle.cards`) out of the deck. */
   | { k: "take"; def: number }
   /** Chance: this card (its place in `Battle.cards`) is drawn. */
@@ -290,7 +308,7 @@ export function emptyState(b: Battle): BState {
     piles: Object.fromEntries(b.zones.map((zone) => [zone, []])),
   });
   return {
-    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], combat: null, attacked: false, passes: 0,
+    turn: 0, active: 0, phase: -1, sides: [side(0), side(1)], cards: [], queue: [], stack: [], triggers: [], later: [], combat: null, attacked: false, passes: 0,
     happened: [], quiet: false, steps: 0, outcome: null,
   };
 }
@@ -403,6 +421,24 @@ export function putOnTable(s: BState, ref: Ref): void {
   side.table = [...side.table, ref];
 }
 
+/** A card comes onto the table as it says itself: tapped or not. */
+export function enter(b: Battle, s: BState, ref: Ref): void {
+  putOnTable(s, ref);
+  if (b.cards[s.cards[ref]!.def].entersTapped) change(s, ref, { ready: false });
+}
+
+/** Whether something that waits for a phase means this card. */
+export const isAwaited = (s: BState, ref: Ref): boolean => s.later.some(({ f }) => f.it.includes(ref));
+
+/** A card leaves its zone, so what was put off doesn't mean it any more. */
+function stopFollowing(s: BState, ref: Ref): void {
+  const lost = <T extends { f: Frame }>(one: T): T =>
+    (one.f.it.includes(ref) || one.f.that === ref ? { ...one, f: { ...one.f, it: without(one.f.it, ref), that: one.f.that === ref ? null : one.f.that } } : one);
+  if (s.later.length) s.later = s.later.map(lost);
+  if (s.triggers.some((one) => one.follows)) s.triggers = s.triggers.map((one) => (one.follows ? lost(one) : one));
+  if (s.stack.some((one) => one.follows)) s.stack = s.stack.map((one) => (one.follows ? lost(one) : one));
+}
+
 export function putOnStack(s: BState, item: StackItem): void {
   const { self } = item.f;
   if (item.card) change(s, self, { nr: freeNumber(s, self, s.stack.flatMap(({ card, f }) => (card ? [f.self] : []))) });
@@ -424,6 +460,7 @@ function leaveCombat(s: BState, { step, attacks, cards }: Combat, ref: Ref): voi
 /** Takes a card out of whatever zone it is in, except a hand. */
 export function takeOut(s: BState, ref: Ref): void {
   const side = s.sides[s.cards[ref]!.owner];
+  stopFollowing(s, ref);
   if (s.combat && isInPlay(s, ref)) leaveCombat(s, s.combat, ref);
   if (side.table.includes(ref)) side.table = without(side.table, ref);
   else if (s.stack.some(({ card, f }) => card && f.self === ref)) s.stack = s.stack.filter(({ card, f }) => !card || f.self !== ref);
@@ -447,7 +484,7 @@ export function moveTo(b: Battle, s: BState, ref: Ref, to: string): Ref | null {
   if (toHand) {
     if (!fromDeck) ref = newCard(s, owner, def, known);
     putInHand(s, owner, ref);
-  } else if (to === "table") putOnTable(s, ref);
+  } else if (to === "table") enter(b, s, ref);
   else if (to === "discard") side.discard = [...side.discard, ref];
   else side.piles = { ...side.piles, [to]: [...side.piles[to], ref] };
   return ref;

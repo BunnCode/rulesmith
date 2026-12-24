@@ -20,15 +20,18 @@ export function observe(s: BState, p: Player): BState {
   const sides: BState["sides"] = [...s.sides];
   sides[1 - p] = { ...other, deck, hand: [...unknown, ...known] };
   const queue = s.queue.length ? s.queue.map((step) => seenStep(step, p)) : [];
-  return { ...s, sides, cards, queue, _legal: undefined, _attacks: undefined, _now: undefined };
+  return { ...s, sides, cards, queue, later: s.later.map((one) => ({ ...one, f: seenFrame(one.f, p) })), _legal: undefined, _attacks: undefined, _now: undefined };
 }
+
+const seenFrame = (f: Frame, p: Player): Frame => (f.hidden & (1 << p) ? { ...f, it: [] } : f);
 
 /** What a step tells p. */
 function seenStep(step: Step, p: Player): Step {
   // How far the other player has got with their cards would tell which ones they moved.
   if (step.t === "putBack" && step.p !== p) return { ...step, from: 0 };
-  const seen = (f: Frame): Frame => (f.hidden & (1 << p) ? { ...f, it: [] } : f);
-  return step.t === "do" ? { ...step, frames: step.frames.map(seen) } : step.t === "choose" || step.t === "offer" || step.t === "search" ? { ...step, f: seen(step.f) } : step;
+  const seen = (f: Frame): Frame => seenFrame(f, p);
+  if (step.t === "do") return { ...step, frames: step.frames.map(seen) };
+  return step.t === "choose" || step.t === "offer" || step.t === "search" || step.t === "random" || step.t === "option" ? { ...step, f: seen(step.f) } : step;
 }
 
 /** Deals the unknown cards out of the pool at random: a state in which p would see `obs`. */

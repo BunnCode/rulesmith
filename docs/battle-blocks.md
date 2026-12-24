@@ -232,6 +232,44 @@ Beside it:
 
 > Example. Figure, cost 4, 1/3. As soon as there is a card with 1 or more damage, destroy it.
 
+### `enters`, as an ability
+
+How this card comes into play, from wherever: `"tapped"`, so it was never ready there.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 1 }, "power": 3, "health": 3,
+    "abilities": [{ "enters": "tapped" }, { "pay": { "tap": "this" }, "do": [{ "gainLife": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 1, 3/3. This enters tapped. Tap this: gain 1 life.
+
+### `leavesTo`
+
+Whatever would put this card from the table into another zone puts it into this one instead. So it doesn't die, though it does leave.
+
+```json
+{
+  "Recall": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "move": { "target": { "type": "figure" } }, "to": "hand" }]
+  },
+  "Example": {
+    "type": "figure", "cost": { "coin": 1 }, "power": 2, "health": 1,
+    "abilities": [
+      { "leavesTo": "exile" },
+      { "when": "dies", "do": [{ "draw": 1 }] },
+      { "when": "leaves", "do": [{ "gainLife": 1 }] }
+    ]
+  }
+}
+```
+
+> Example. Figure, cost 1, 2/1. If this would leave the table, it goes to exile instead. When this dies, draw a card. When this leaves, gain 1 life.
+
 ## Playing a card
 
 What changes how a card is played: in `keywords`, instead of an ability.
@@ -657,6 +695,57 @@ Beside it:
 
 > Example. Order, cost 1, defence 1. If you have 2 or more figures, draw a card.
 
+### `chooseOne`
+
+The player chooses one of these by its name as the effect happens, and only that happens. A `target` within is chosen beforehand, whichever of them it is for.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "chooseOne": { "life": [{ "gainLife": 3 }], "cards": [{ "draw": 1 }] } }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Choose one: life (gain 3 life) or cards (draw a card).
+
+### `atNext`
+
+Put this off until this phase starts next. Then it is an ability that players can answer, though its card may be gone. `it` means the same cards as now, without those that have left their zone by then; `this` is its card, wherever that is then.
+
+Beside it:
+
+- `do`: What happens then, in order
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "create": "Helper" }, { "atNext": "end", "do": [{ "destroy": "it" }] }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Create a Helper. As the next phase "end" starts, destroy it.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [
+      { "move": { "top": 2, "of": "deck" }, "to": "exile" },
+      { "give": { "can": "be played" }, "to": "it", "until": "endOfTurn" },
+      {
+        "atNext": "end", "do": [{ "move": "it", "to": "discard" }, { "create": "Helper", "count": { "count": "it" } }]
+      }
+    ]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Put the top 2 cards of your deck into exile. You can play them until end of turn. As the next phase "end" starts, put them into their owners' discard pile, then create a Helper for each of them.
+
 ### `cancel`
 
 Put a card that is being played into its owner's discard pile before it happens. The ability of a card can't be cancelled.
@@ -723,7 +812,7 @@ Beside it:
 
 What can set an ability off: after `when`. A condition can ask for it, too: after `happened`.
 
-### `enters`
+### `enters`, as an event
 
 This comes into play.
 
@@ -1165,7 +1254,7 @@ Tap this card; it must be ready.
 
 ### `discard`, as a cost
 
-Discard this many cards from your hand; you choose them. A card can't pay for itself.
+Discard this many cards from your hand; you choose them. A card can't pay for itself. `"this"` is the card itself, for an ability with `"from": "hand"`.
 
 ```json
 {
@@ -1188,6 +1277,21 @@ Discard this many cards from your hand; you choose them. A card can't pay for it
 ```
 
 > Example. Order, cost 1 and discard a card, defence 1. Gain 4 life.
+
+```json
+{
+  "Look": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "move": { "target": { "zone": "discard" } }, "to": "exile" }]
+  },
+  "Example": {
+    "type": "figure", "cost": { "coin": 5 }, "power": 5, "health": 5,
+    "abilities": [{ "pay": { "coin": 1, "discard": "this" }, "from": "hand", "do": [{ "draw": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 5, 5/5. From your hand, pay 1 and discard this: draw a card.
 
 ### `sacrifice`
 
@@ -1311,6 +1415,35 @@ Cards that the player chooses as the effect happens, one after another from left
 ```
 
 > Example. Order, cost 1, defence 1. Put a card in your hand into exile.
+
+### `random`
+
+A card like this that chance chooses as the effect happens, or as many as `count` beside it says. Each has the same chance. If there are none, the rest still happens.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [
+      { "move": { "random": { "of": "you", "zone": "discard", "type": "figure" } }, "to": "hand" },
+      { "gainLife": 1 }
+    ]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Return a random figure in your discard pile to your hand, then gain 1 life.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 2 }, "defence": 1,
+    "do": [{ "destroy": { "random": { "type": "figure" } }, "count": 2 }]
+  }
+}
+```
+
+> Example. Order, cost 2, defence 1. Destroy 2 random figures.
 
 ### `top`
 

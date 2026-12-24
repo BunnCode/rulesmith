@@ -96,12 +96,12 @@ export function neverHappens(rules: BattleRules): Fault[] {
     if (pick === "this") return away === undefined ? { cards: self, player: false } : { cards: NONE, player: false, elsewhere: true, stack: true, why: away };
     if (pick.target === "any") return { cards: hurt, player: true };
     if (pick.top !== undefined || pick.search !== undefined) return { cards: NONE, player: false, elsewhere: true, why: `cards of a deck aren't in play, and ${reaching()} those` };
-    return like(pick.target ?? pick.each ?? pick.choose);
+    return like(pick.target ?? pick.each ?? pick.choose ?? pick.random);
   }
 
   /** The cards that a pick can put onto the table. */
   const arriving = (pick: any, self: Cards, { elsewhere }: Meant): string[] => {
-    const filter = typeof pick === "object" ? pick.target ?? pick.choose ?? pick.each ?? pick.search : undefined;
+    const filter = typeof pick === "object" ? pick.target ?? pick.choose ?? pick.each ?? pick.random ?? pick.search : undefined;
     return pick === "this" ? [...self].filter((n) => onTable.has(n)) : elsewhere || pick === "it" ? [...onTable].filter((n) => !filter || canBe(n, filter)) : [];
   };
 
@@ -145,6 +145,8 @@ export function neverHappens(rules: BattleRules): Fault[] {
         if (node.may) inside("then", inside("may", asked));
         else inside("then", asked);
         inside("else", asked);
+        for (const name of said(node.chooseOne ?? {})) through(node.chooseOne[name], within ? at : [...at, "chooseOne", name], now, within);
+        if (node.atNext) inside("do", now);
         return now;
       }
       const picks = [node[deals.field]].flat(), all = picks.map((pick) => meant(pick, self, now)), beingPlayed = !!node.give?.can;
@@ -189,8 +191,9 @@ export function neverHappens(rules: BattleRules): Fault[] {
   /** `can`: whether this event can set the ability off. A card that dies has left play before anything happens. */
   function ofAbility(node: any, path: Path, self: Cards, can: (event: string) => boolean = () => true): Step[] {
     const events = node.who ? [] : [node.when ?? []].flat().filter(can), advice = node.asSoonAs ? "" : CHOOSE;
+    const discarded = [node.pay ?? {}].flat().some((part) => part.discard === "this");
     const away = events.length && events.every((e) => e === "dies" || e === "leaves") ? `this card has left play by then, so nothing happens to "this"${CHOOSE}`
-      : sacrificesThis(node.pay) ? SACRIFICED : node.from ? `"this" is in your ${node.from === "hand" ? "hand" : "discard pile"} when this happens, and ${reaching()} it` : undefined;
+      : sacrificesThis(node.pay) ? SACRIFICED : node.from ? `"this" is in your ${node.from === "hand" && !discarded ? "hand" : "discard pile"} when this happens, and ${reaching()} it` : undefined;
     return follow(node.do ?? [], path, { self, away, it: node.asSoonAs ? like(node.asSoonAs.each) : first(advice), advice });
   }
 
@@ -363,6 +366,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
       const { whys, all } = neverSetOff(node, name, given);
       return all ? whys[0] : node.if ? neverTrue(node.if, new Set([name]), false) : null;
     }
+    if (node.enters || node.leavesTo) return never(node.enters ? "enters" : "leaves", name, given);
     if (node.from || !said(node).length) return null;                  // filters may ask for a keyword that is nothing but a word
     if (node.give?.timing && said(node.give).length === 1 && !responses) return 'nobody can answer in this game ("responses" is false), so "timing" changes nothing';
     if (node.give?.cost || node.give?.timing) return null;                         // it works before the card comes into play
@@ -410,7 +414,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
         for (const w of whys) say(at, stays ? w : `${w}; put its effects in "do"`);
         if (!whys.length && why) say(at, why);
       }
-      else if (why) say(at, stays || (node.give && inPlay.has(name)) ? why : `${why}; ${node.give ? '"give" in "do" changes cards when it is played' : 'put its effects in "do"'}`);
+      else if (why) say(at, stays || node.enters || node.leavesTo || (node.give && inPlay.has(name)) ? why : `${why}; ${node.give ? '"give" in "do" changes cards when it is played' : 'put its effects in "do"'}`);
       else if (isFree(node)) say(at, free(node));
       out.push(...faultsIn(steps));
     });

@@ -136,7 +136,7 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
       const called: Record<string, string> = i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : i === 0 && from ? { this: `this from your ${zoneWords(rules, from)}` } : several ? { it: THEM } : {};
       const [next, alone] = effect(node, teller(rules, called, other, asked));
       return [i === 0 ? next : alone || wasAlone ? `${text}. ${capital(next)}` : `${text}, then ${next}`, alone, dealsWithMany(node, several)];
-    }, ["", false, false] as [string, boolean, boolean])[0] || "nothing happens",
+    }, ["", false, names.it === THEM] as [string, boolean, boolean])[0] || "nothing happens",
     inner: (list, how) => {
       const text = t.effects(list, how);
       return text.includes(". ") ? `(${text})` : text;
@@ -167,7 +167,7 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
     },
     each: (a) => {
       const one = (n: any) => `${t.amount(n)}${t.each(n)}`;
-      return a?.count ? ` for each ${t.filter(a.count)}` : a?.if ? `: ${one(a.then)} if ${t.condition(a.if)}, otherwise ${one(a.else)}` : "";
+      return a?.count === "it" ? " for each of them" : a?.count ? ` for each ${t.filter(a.count)}` : a?.if ? `: ${one(a.then)} if ${t.condition(a.if)}, otherwise ${one(a.else)}` : "";
     },
     zone: (name) => zoneWords(rules, name),
     does: (verb) => (voice === YOU || may ? verb : `${voice.you} ${verb}`),

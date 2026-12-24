@@ -319,7 +319,7 @@ function rowOf(rows: Rows, like: number | string): number {
 function waitingFrames(s: BState): Frame[] {
   const waiting = [...s.stack, ...s.triggers].map(({ f }) => f);
   if (!s.queue.length) return waiting;
-  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" || step.t === "offer" ? [step.f] : [])));
+  return waiting.concat(s.queue.flatMap((step) => (step.t === "target" || step.t === "pay" ? [step.item.f] : step.t === "do" ? step.frames : step.t === "choose" || step.t === "offer" || step.t === "search" ? [step.f] : [])));
 }
 
 /** The cards on top of a deck that its player can choose while they look at them. */

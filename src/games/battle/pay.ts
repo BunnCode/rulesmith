@@ -39,16 +39,22 @@ const chosenFor = ({ b, f }: Run, { asks }: Cost, how: "discard" | "sacrifice" |
 // ---------------------------------------------------------------------------------------------
 // Resources, and the cards that give them
 
-/** p's ready cards that can pay, in order of arrival. */
+/** How soon a card is tapped where several could be: first those that give only what no cost asks for by name, the smallest first. All others are alike. */
+const turnToPay = (b: Battle, { gives }: Payer): number =>
+  (gives.some((gain) => gain.some((n, k) => n > 0 && !b.spare[k])) ? Infinity : Math.max(...gives.map((gain) => gain.reduce((all, n) => all + n, 0))));
+
+/** p's ready cards that can pay, in the order in which they are tapped (`turnToPay`), like ones in order of arrival. */
 export function payersOf(b: Battle, s: BState, p: Player): Payer[] {
   if (!b.cardsPay) return [];
   const { payers } = current(b, s);
   return (payers[p] ??= inPlayOf(s, p).flatMap((ref): Payer[] => {
     if (!s.cards[ref]!.ready) return [];
-    const gives = abilitiesOf(b, s, ref).flatMap((a) => a.pays);
+    const all = abilitiesOf(b, s, ref).flatMap((a) => a.pays), covers = (one: number[], other: number[]) => one.every((n, k) => n >= other[k]);
+    // Nobody taps a card for less than it can give.
+    const gives = all.length < 2 ? all : all.filter((one, i) => !all.some((other, j) => j !== i && covers(other, one) && (j < i || !covers(one, other))));
     // One bundle is as good as several cards that give one each. So is a choice, as long as it is for one.
     return gives.length ? [{ ref, gives, single: gives.length === 1 || gives.every((gain) => gain.reduce((all, n) => all + n, 0) < 2) }] : [];
-  }));
+  }).sort((x, y) => { const one = turnToPay(b, x), two = turnToPay(b, y); return one === two ? 0 : one - two; }));
 }
 
 /** What could pay for a cost: what the player has, and their cards. One that is tapped for the same cost doesn't pay for it, too. */
@@ -108,7 +114,7 @@ const ATTEMPTS = 2000;
 
 /**
  * Pays part by part, in the order of `needsOf`: with what is there, the game's first kind first, then with the first
- * card in order of arrival that gives what is needed. What a later part can't do without is left for it.
+ * card (in the order of `payersOf`) that gives what is needed. What a later part can't do without is left for it.
  */
 function plan(cost: Cost, pool: number[], payers: Payer[]): { left: number[]; tapped: Ref[] } | undefined {
   const { resources, groups: { sets } } = cost, slack = sets.map((group) => slackOf(group, pool, payers)), left = pool.slice(), used = payers.map(() => false), tapped: Ref[] = [];

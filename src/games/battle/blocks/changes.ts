@@ -6,7 +6,7 @@ import { joined, numeral, said } from "./words.js";
 /** Whether a sentence speaks of several cards. `count`: how many the player chooses. */
 export const isMany = (pick: any, count: any = 1): boolean => (Array.isArray(pick)
   ? pick.length > 1 || isMany(pick[0], count)
-  : typeof pick === "object" && pick !== null && (Object.hasOwn(pick, "each") || (Object.hasOwn(pick, "choose") && count !== 1)));
+  : typeof pick === "object" && pick !== null && (Object.hasOwn(pick, "each") || ((Object.hasOwn(pick, "choose") || Object.hasOwn(pick, "search")) && count !== 1)));
 
 /** What sentences call "it" if that is several cards. */
 export const THEM = "them";

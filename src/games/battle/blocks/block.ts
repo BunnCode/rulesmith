@@ -43,8 +43,8 @@ export interface Block {
   sentence?(node: any): boolean;
   /** A pick that the player makes beforehand: as the card is played, the ability used or the trigger lined up. */
   chosen?: true;
-  /** A pick that is settled just before its effect: the player chooses then, or chance finds the cards. */
-  settled?: "choose" | "find";
+  /** A pick that is settled just before its effect: the player chooses then, chance finds the cards, or the player looks for them in their deck. */
+  settled?: "choose" | "find" | "search";
   /**
    * Translates the node once, before play, into what the functions below get. Left out: it stays as
    * it is. Notes are gone already.
@@ -135,8 +135,8 @@ export interface Telling {
   afterThis?: boolean;
   /** Another player does them from here on. */
   voice?: Voice;
-  /** "This" is in the player's hand, and that has not been said. */
-  inHand?: boolean;
+  /** "This" is in this zone of the player, and that has not been said. */
+  from?: string;
   /** "You may" has just been said. */
   may?: boolean;
 }

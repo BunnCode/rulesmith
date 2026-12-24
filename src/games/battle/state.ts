@@ -131,9 +131,11 @@ export type Step =
   | { t: "find"; p: Player; n: number; at: number; known: number; to?: number }
   /**
    * p has looked at cards on top of their deck, of which `n` are still there, and chooses those that go to
-   * the bottom, each under the last; `down` went there. Then `placed` counts the cards whose order on top is settled.
+   * the bottom, each under the last; `down` went there. If it `discards`, they go to the discard pile instead. Then `placed` counts the cards whose order on top is settled.
    */
-  | { t: "look"; p: Player; n: number; down: number; placed?: number }
+  | { t: "look"; p: Player; n: number; down: number; placed?: number; discards?: true }
+  /** The player of `f` looks through their deck and takes cards out that fit an ask, `left` more at the most. They lie on top until the frame number `to` of the step behind this gets them. */
+  | { t: "search"; ask: number; f: Frame; to: number; left: number }
   /** What was played or used goes on the stack once its cost is paid; `payment`: the resources of it, settled when nothing had changed yet. */
   | { t: "pay"; item: StackItem; cost: Cost; payment: Payment }
   /** The player of `f` may do this. */
@@ -155,9 +157,14 @@ export interface StackItem {
   f: Frame;
   /** It is the card `f.self` itself (or a copy, which has a `BCard` of its own as long as it is here), not one of its abilities. */
   card: boolean;
-  /** An ability that was used in the hand: nothing of it happens once the card has left it. */
-  inHand?: true;
+  /** An ability that was used where its card isn't in play: nothing of it happens once the card has left that zone. */
+  from?: UsedFrom;
+  /** An ability that nobody can answer: it never waits on the stack. */
+  atOnce?: true;
 }
+
+/** The zones out of play in which abilities can be used. */
+export type UsedFrom = "hand" | "discard";
 
 /** An ability that was set off and isn't on the stack yet. */
 export interface Trigger { script: number; f: Frame; order: number }
@@ -266,6 +273,8 @@ export type BMove =
   | { k: "no" }
   /** The next target of a trigger, or the next card that the queue's head asks for. */
   | { k: "choose"; ref: Ref }
+  /** Take this card (its place in `Battle.cards`) out of the deck. */
+  | { k: "take"; def: number }
   /** Chance: this card (its place in `Battle.cards`) is drawn. */
   | { k: "draw"; def: number }
   /** Chance: this card is the next that is found on top of a deck. */
@@ -467,6 +476,19 @@ export function settleAt(s: BState, p: Player, at: number, def: number, known: n
   }
   change(s, ref, { known: s.cards[ref]!.known | known });
   return ref;
+}
+
+/** Nobody knows any more where a card lies in p's deck. */
+export function shuffle(s: BState, p: Player): void {
+  const side = s.sides[p], lying = [...side.top, ...side.bottom];
+  if (!lying.length) return;
+  side.deck = side.deck.slice();
+  for (const ref of lying) {
+    side.deck[s.cards[ref]!.def]++;
+    s.cards[ref] = null;
+  }
+  side.top = [];
+  side.bottom = [];
 }
 
 /** p takes this card, the next one, off their deck, and knows it. */

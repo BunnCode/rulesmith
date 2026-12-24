@@ -131,9 +131,9 @@ function teller(rules: BattleRules, names: Record<string, string> = {}, voice = 
   };
   const t: Teller = {
     rules, voice, may,
-    effects: (list, { afterThis, inHand, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone, several], node, i) => {
+    effects: (list, { afterThis, from, voice: other = voice, may: asked = false }: Telling = {}) => list.reduce(([text, wasAlone, several], node, i) => {
       // Straight after "this" it is "it". "it" itself would then mean something else, so it is spelt out.
-      const called: Record<string, string> = i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : i === 0 && inHand ? { this: "this from your hand" } : several ? { it: THEM } : {};
+      const called: Record<string, string> = i === 0 && afterThis ? { this: "it", it: "what was last dealt with" } : i === 0 && from ? { this: `this from your ${zoneWords(rules, from)}` } : several ? { it: THEM } : {};
       const [next, alone] = effect(node, teller(rules, called, other, asked));
       return [i === 0 ? next : alone || wasAlone ? `${text}. ${capital(next)}` : `${text}, then ${next}`, alone, dealsWithMany(node, several)];
     }, ["", false, false] as [string, boolean, boolean])[0] || "nothing happens",

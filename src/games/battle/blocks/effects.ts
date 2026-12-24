@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { queueLook } from "../choices.js";
 import { joinAttack } from "../combat.js";
-import { HAND, type Battle } from "../compile.js";
+import { HAND, type Battle, type Filter } from "../compile.js";
 import type { Words } from "../format.js";
 import { mayDo } from "../offers.js";
 import { canPay, pay } from "../pay.js";
 import { change, EVERYONE, frame, hurt, newCard, playerRef, putOnTable, queueDraws, type BState, type Frame, type Ref } from "../state.js";
-import { holds } from "../values.js";
+import { holds, matches } from "../values.js";
 import { playedFrom } from "../ways.js";
 import { isAnywhere, isInPlay, zoneOf } from "../zones.js";
 import type { Block, Run, Teller, Voice } from "./block.js";
@@ -28,8 +28,12 @@ const cardsAnywhere = (r: Run, field: string): Ref[] => r.at(field).filter((ref)
 
 /** "return target figure to its owner's hand", "put the top card of your deck into exile". */
 function moves({ move: pick, to, count: n, tapped, attacking }: any, t: Teller): string {
-  const { top, target, each, choose } = pick, returns = to === "hand" && top === undefined;
+  const { top, target, each, choose } = pick, search = typeof pick === "object" && Object.hasOwn(pick, "search"), returns = to === "hand" && top === undefined;
   const { your } = t.voice, yours = top !== undefined || [target, each, choose].some((filter) => filter?.of === "you");
+  if (search) {
+    const many = isMany(pick, n), how = tapped || attacking ? `, ${joined([...(tapped ? ["tapped"] : []), ...(attacking ? ["attacking"] : [])])},` : "";
+    return `${t.does("search")} ${your} deck for ${t.pick(pick, n).replace(/ from \S+ deck$/, "")}, put ${many ? THEM : "it"} ${to === "table" ? "onto the" : to === "hand" || to === "discard" ? `into ${your}` : "into"} ${t.zone(to)}${how} and shuffle`;
+  }
   const whose = to !== "hand" && to !== "discard" ? "" : yours ? `${your} ` : isMany(pick, n) || t.pick(pick, n) === THEM ? "their owners' " : "its owner's ";
   if (to === "table") return `${t.does("put")} ${t.pick(pick, n)} onto the ${t.zone(to)}${tapped || attacking ? `, ${joined([...(tapped ? ["tapped"] : []), ...(attacking ? ["attacking"] : [])])}` : ""}`;
   return `${t.does(returns ? "return" : "put")} ${t.pick(pick, n)} ${returns ? "to" : "into"} ${whose}${t.zone(to)}`;
@@ -37,6 +41,12 @@ function moves({ move: pick, to, count: n, tapped, attacking }: any, t: Teller):
 
 /** Whether this card can come onto the table: it isn't in play, and played it would go there. */
 const canArrive = (b: Battle, s: BState, ref: Ref): boolean => isAnywhere(s, ref) && !isInPlay(s, ref) && b.cards[s.cards[ref]!.def].goesTo === "table";
+
+/** How many other cards like this were played this turn before the one that this frame is about. */
+function playedBefore(b: Battle, s: BState, f: Frame, filter: Filter): number {
+  const played = s.happened.flatMap(({ event, who }) => (event === "played" ? [who] : [])), at = played.indexOf(f.self);
+  return (at < 0 ? played : played.slice(0, at)).filter((ref) => s.cards[ref] && matches(b, s, ref, filter, f)).length;
+}
 
 /** Whoever has the card, and another player who is asked. */
 export const YOU: Voice = { you: "you", them: "you", your: "your", yours: "yours", opponent: "the opponent" };
@@ -297,11 +307,11 @@ export const effects: Block[] = [
   },
   {
     group: "effect", word: "look", deals: "nothing",
-    text: "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, then the order of the others",
+    text: "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, or to the discard pile, then the order of the others",
     value: (w) => w.schema.amount,
     fields: () => ({
       of: z.enum(["deck"]).describe("Where they are"),
-      put: z.enum(["any to the bottom"]).describe("What you may do with them; the rest goes back on top in any order"),
+      put: z.enum(["any to the bottom", "any to the discard"]).describe("What you may do with them; the rest goes back on top in any order"),
     }),
     examples: [{
       card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ look: 2, of: "deck", put: "any to the bottom" }] },
@@ -327,13 +337,28 @@ export const effects: Block[] = [
           moves: ["play Example", "P1 finds Scout on top"], legal: ["choose Scout", "done"], expect: { you: { deck: 1 } },
         },
       ],
+    }, {
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ look: 2, of: "deck", put: "any to the discard" }] },
+      reads: "Look at the top 2 cards of your deck; put any of them into your discard pile and the rest back on top in any order.",
+      scenarios: [
+        {
+          name: "One goes, one stays on top", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder"] } },
+          moves: ["play Example", "P1 finds Scout on top", "P1 finds Boulder on top", "choose Scout", "done", "end turn", "end turn", "P1 draws Boulder"],
+          expect: { you: { hand: ["Boulder"], deck: 0, discard: ["Example", "Scout"] } },
+        },
+        {
+          name: "Both go", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder"] } },
+          moves: ["play Example", "P1 finds Scout on top", "P1 finds Boulder on top", "choose Boulder", "choose Scout"],
+          expect: { you: { deck: 0, discard: ["Example", "Scout", "Boulder"] } },
+        },
+      ],
     }],
     say: (node, t) => {
-      const cards = topCards(node.look, t);
-      return `${t.does("look")} at ${cards}; ${node.look === 1 ? `${t.voice.you} may put it at the bottom` : "put any of them at the bottom and the rest back on top in any order"}`;
+      const cards = topCards(node.look, t), where = node.put === "any to the discard" ? `into ${t.voice.your} ${t.zone("discard")}` : "at the bottom";
+      return `${t.does("look")} at ${cards}; ${node.look === 1 ? `${t.voice.you} may put it ${where}` : `put any of them ${where} and the rest back on top in any order`}`;
     },
-    compile: (node, c) => ({ look: c.amount(node.look) }),
-    run: (r) => r.done(queueLook(r.s, r.f.you, r.num("look"))),
+    compile: (node, c) => ({ look: c.amount(node.look), discards: node.put === "any to the discard" }),
+    run: (r) => r.done(queueLook(r.s, r.f.you, r.num("look"), r.node.discards)),
   },
   {
     group: "effect", word: "give", deals: { field: "to" }, text: "Change cards: numbers to add, `keywords`, `cannot`, or several of these, for cards in play. Or `can` alone, for cards of yours that are neither in play nor in your hand",
@@ -613,7 +638,10 @@ export const effects: Block[] = [
     group: "effect", word: "copy", deals: "stack",
     text: "Make a second one of this card while it happens. The copy happens next, unless somebody answers. It is yours, costs nothing and is gone afterwards: it never goes to a hand, a pile or the table",
     value: () => z.literal("this"),
-    fields: () => ({ newTargets: z.boolean().optional().describe("true: you choose new targets for the copy; if left out, it has the same") }),
+    fields: (w) => ({
+      newTargets: z.boolean().optional().describe("true: you choose new targets for the copy; if left out, it has the same"),
+      forEachPlayed: w.schema.filter.optional().describe("As many copies as other cards like this were played before it this turn, by either player; if left out, one"),
+    }),
     examples: [{
       card: {
         type: "order", cost: { coin: 1 }, defence: 1,
@@ -632,13 +660,35 @@ export const effects: Block[] = [
           moves: ["play Example > P2", "yes", "choose P2", "play Stop > P1 Example #2"], expect: { you: { discard: ["Example"] }, opponent: { life: 19, discard: ["Stop"] } },
         },
       ],
+    }, {
+      card: {
+        type: "order", cost: { coin: 1 }, defence: 1, do: [{ damage: 1, to: { target: "any" } }],
+        abilities: [{ when: "played", do: [{ copy: "this", forEachPlayed: { type: "order" } }] }],
+      },
+      reads: "When this is played, copy this for each other order played before it this turn.",
+      scenarios: [
+        {
+          name: "Two orders before it", start: { you: { coin: 3, hand: ["Example", "Shelter", "Shelter"] } },
+          moves: ["play Shelter", "play Shelter", "play Example > P2"], expect: { you: { life: 22, discard: ["Example", "Shelter", "Shelter"] }, opponent: { life: 17 } },
+        },
+        {
+          name: "Only cards like this count, and copies aren't played", start: { you: { coin: 5, hand: ["Example", "Example", "Scout", "Shelter"] } },
+          moves: ["play Scout", "play Shelter", "play Example > P2", "play Example > P2"], expect: { opponent: { life: 15 } },
+        },
+      ],
     }],
-    say: (node, t) => `${t.does("copy")} this${node.newTargets ? " and choose new targets" : ""}`,
+    say: (node, t) => `${t.does("copy")} this${node.forEachPlayed ? ` for each other ${t.filter(node.forEachPlayed)} played before it this turn` : ""}${node.newTargets ? " and choose new targets" : ""}`,
+    compile: (node, c) => ({ newTargets: node.newTargets, forEachPlayed: node.forEachPlayed && c.filter(node.forEachPlayed) }),
     run: (r) => {
-      const { b, s, f } = r, { def } = s.cards[f.self]!, { paid } = f, ref = newCard(s, f.you, def, EVERYONE), { script } = b.cards[def];
-      change(s, ref, { copy: true, paid });
-      r.stack({ script, f: { ...frame(f.you, ref), paid, targets: r.node.newTargets ? [] : f.targets }, card: true });
-      r.done([ref]);
+      const { b, s, f, node } = r, { def } = s.cards[f.self]!, { paid } = f, { script } = b.cards[def];
+      // An ability can copy its card, too: the card's targets are those that count.
+      const targets = node.newTargets ? [] : s.stack.find(({ card, f: { self } }) => card && self === f.self)?.f.targets ?? f.targets;
+      const refs = Array.from({ length: node.forEachPlayed ? playedBefore(b, s, f, node.forEachPlayed) : 1 }, () => newCard(s, f.you, def, EVERYONE));
+      for (const ref of refs) {
+        change(s, ref, { copy: true, paid });
+        r.stack({ script, f: { ...frame(f.you, ref), paid, targets }, card: true });
+      }
+      r.done(refs);
     },
   },
 ];

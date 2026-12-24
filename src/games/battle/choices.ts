@@ -1,6 +1,6 @@
 import type { AskDef, Battle, Cost } from "./compile.js";
-import { deckSize, EVERYONE, settleAt, show, type BState, type Frame, type Player, type Ref, type Step } from "./state.js";
-import { amountOf, distinct, lookedAt, optionsOf } from "./values.js";
+import { change, counted, deckSize, EVERYONE, newCard, settleAt, show, shuffle, type BState, type Frame, type Player, type Ref, type Step } from "./state.js";
+import { amountOf, distinct, lookedAt, matches, optionsOf } from "./values.js";
 
 /**
  * Choices that are made while an effect happens or a cost is paid, and cards that chance finds on top
@@ -47,7 +47,7 @@ export function canServe(parts: Part[]): boolean {
 /** Whether there are cards for all of what a player may do. */
 export function enoughFor(b: Battle, s: BState, ask: number, f: Frame): boolean {
   const { how, count } = b.asks[ask];
-  if (how === "find") return deckSize(s.sides[f.you]) > 0;
+  if (how === "find" || how === "search") return deckSize(s.sides[f.you]) > 0;
   const there = optionsFor(b, s, b.asks[ask], f).length, wanted = amountOf(count.n, f, s, b);
   return there > 0 && (count.how === "exactly" ? wanted > 0 && there >= wanted : count.how === "downTo" ? there > wanted : count.how === "all" || wanted > 0);
 }
@@ -58,6 +58,13 @@ export function ask(b: Battle, s: BState, place: number, f: Frame, to: number): 
   if (def.how === "find") {
     const all = Math.min(wanted, deckSize(s.sides[f.you]));
     if (all) s.queue.unshift({ t: "find", p: f.you, n: all, at: 0, known: def.open ? EVERYONE : 1 << f.you, to });
+    else answer(s, to, []);
+    return;
+  }
+  if (def.how === "search") {
+    const left = how === "all" ? deckSize(s.sides[f.you]) : wanted;
+    shuffle(s, f.you);                                                           // nobody can use where the cards lay before
+    if (left) s.queue.unshift({ t: "search", ask: place, f, to, left });
     else answer(s, to, []);
     return;
   }
@@ -108,13 +115,31 @@ export function choose(s: BState, ref: Ref): void {
 /** The player is done choosing, or nothing is left to choose. */
 export function chooseNoMore(s: BState): void {
   const head = s.queue[0];
-  if (head.t === "choose") {
+  if (head.t === "search") {
+    s.queue.shift();
+    answer(s, head.to, s.sides[head.f.you].top);                                 // nothing else lies there since the deck was shuffled
+  } else if (head.t === "choose") {
     s.queue.shift();
     answer(s, head.to, head.chosen);
   } else if (head.t === "look" && head.placed === undefined) {
     forget(s, head);
     s.queue[0] = { ...head, placed: 0 };
   } else s.queue.shift();
+}
+
+/** What a player who looks through their deck can take next, each name once. That there is nothing is for them to know: they are asked all the same. */
+export function takeable(b: Battle, s: BState, { ask, f }: StepOf<"search">): number[] {
+  const { filter } = b.asks[ask].pick.node, { deck } = s.sides[f.you], all = { ...s, cards: s.cards.slice() };
+  return deck.flatMap((n, def) => (n > 0 && matches(b, all, newCard(all, f.you, def, 0), filter, f) ? [def] : []));
+}
+
+/** The queue's head takes this card out of the deck, and everybody sees it. */
+export function take(s: BState, def: number): void {
+  const head = s.queue[0] as StepOf<"search">, side = s.sides[head.f.you];
+  side.deck = counted(side.deck, def, -1);
+  side.top = [...side.top, newCard(s, head.f.you, def, EVERYONE)];
+  s.queue[0] = { ...head, left: head.left - 1 };
+  if (head.left === 1) chooseNoMore(s);
 }
 
 /** Chance has found this card. */
@@ -134,11 +159,22 @@ export function lookable(b: Battle, s: BState): Ref[] {
   return head.placed !== undefined && cards.length < 2 ? [] : distinct(b, s, cards, []);     // the last one's place is settled
 }
 
-/** A card that is looked at goes to the bottom, or it is the next on top. */
+/** A card that is looked at goes to the bottom or the discard pile, or it is the next on top. */
 function putDown(s: BState, head: StepOf<"look">, ref: Ref): void {
   const { p, n, down, placed } = head, side = s.sides[p];
   const top = side.top.filter((r) => r !== ref);
   forget(s, head);
+  if (placed === undefined && head.discards) {
+    // Its id would tell where it lay: so the highest one goes.
+    const id = Math.max(...side.top.slice(0, n)), card = s.cards[ref]!;
+    s.cards[ref] = s.cards[id];
+    s.cards[id] = card;
+    side.top = side.top.filter((r) => r !== id);
+    side.discard = [...side.discard, id];
+    change(s, id, { known: EVERYONE });
+    s.queue[0] = { ...head, n: n - 1 };
+    return;
+  }
   if (placed === undefined) {
     side.top = top;
     side.bottom = [...side.bottom, ref];
@@ -169,9 +205,9 @@ function renumber(s: BState, { p, n, down }: StepOf<"look">): void {
 export const mayStop = (head: Step): boolean => (head.t === "choose" ? head.chosen.length >= head.least && !(head.offered && !head.chosen.length) : head.t === "look" && head.placed === undefined);
 
 /** p looks at the top cards of their deck. */
-export function queueLook(s: BState, p: Player, n: number): number {
+export function queueLook(s: BState, p: Player, n: number, discards: boolean): number {
   const all = Math.min(n, deckSize(s.sides[p]));
-  if (all) s.queue.unshift({ t: "find", p, n: all, at: 0, known: 1 << p }, { t: "look", p, n: all, down: 0 });
+  if (all) s.queue.unshift({ t: "find", p, n: all, at: 0, known: 1 << p }, { t: "look", p, n: all, down: 0, ...(discards && { discards }) });
   return all;
 }
 

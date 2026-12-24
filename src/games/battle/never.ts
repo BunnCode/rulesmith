@@ -95,13 +95,13 @@ export function neverHappens(rules: BattleRules): Fault[] {
     if (pick === "it") return it;
     if (pick === "this") return away === undefined ? { cards: self, player: false } : { cards: NONE, player: false, elsewhere: true, stack: true, why: away };
     if (pick.target === "any") return { cards: hurt, player: true };
-    if (pick.top !== undefined) return { cards: NONE, player: false, elsewhere: true, why: `cards of a deck aren't in play, and ${reaching()} those` };
+    if (pick.top !== undefined || pick.search !== undefined) return { cards: NONE, player: false, elsewhere: true, why: `cards of a deck aren't in play, and ${reaching()} those` };
     return like(pick.target ?? pick.each ?? pick.choose);
   }
 
   /** The cards that a pick can put onto the table. */
   const arriving = (pick: any, self: Cards, { elsewhere }: Meant): string[] => {
-    const filter = pick.target ?? pick.choose ?? pick.each;
+    const filter = typeof pick === "object" ? pick.target ?? pick.choose ?? pick.each ?? pick.search : undefined;
     return pick === "this" ? [...self].filter((n) => onTable.has(n)) : elsewhere || pick === "it" ? [...onTable].filter((n) => !filter || canBe(n, filter)) : [];
   };
 
@@ -188,9 +188,9 @@ export function neverHappens(rules: BattleRules): Fault[] {
 
   /** `can`: whether this event can set the ability off. A card that dies has left play before anything happens. */
   function ofAbility(node: any, path: Path, self: Cards, can: (event: string) => boolean = () => true): Step[] {
-    const events = [node.when ?? []].flat().filter(can), advice = node.asSoonAs ? "" : CHOOSE;
+    const events = node.who ? [] : [node.when ?? []].flat().filter(can), advice = node.asSoonAs ? "" : CHOOSE;
     const away = events.length && events.every((e) => e === "dies" || e === "leaves") ? `this card has left play by then, so nothing happens to "this"${CHOOSE}`
-      : sacrificesThis(node.pay) ? SACRIFICED : node.from === "hand" ? `"this" is in your hand when this happens, and ${reaching()} it` : undefined;
+      : sacrificesThis(node.pay) ? SACRIFICED : node.from ? `"this" is in your ${node.from === "hand" ? "hand" : "discard pile"} when this happens, and ${reaching()} it` : undefined;
     return follow(node.do ?? [], path, { self, away, it: node.asSoonAs ? like(node.asSoonAs.each) : first(advice), advice });
   }
 
@@ -263,6 +263,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     const table = onTable.has(name), out = `${aType(name)} never comes into play`;
     switch (event) {
       case "enters": return !table ? out : given ? "a card that is given this is in play already" : null;
+      case "played": return cards[name].token ? "a token is never played" : given ? "a card that is given this has been played already" : null;
       case "attacks": return !table ? out : attackers.has(name) ? null : cantAttack(name);
       case "hits": return !table ? out : !attackers.has(name) && !joining.has(name) ? cantAttack(name) : has(name, power!) ? null : `${lacks(new Set([name]), power!)}, and its attacks do no damage`;
       case "dies":
@@ -338,11 +339,18 @@ export function neverHappens(rules: BattleRules): Fault[] {
     return (node.while && neverTrue(node.while, self, onlySelf)) ?? useless(node.give, changed(node, self), false, seen);
   }
 
+  /** Why this event of cards like these never sets off an ability of this card. */
+  function neverSeen(event: string, name: string, who: any): string | null {
+    if (!inPlay.has(name)) return `${aType(name)} never comes into play`;
+    const whys = names.filter((n) => canBe(n, who)).map((n) => never(event, n, false));
+    return !whys.length ? 'no card is like those in "who"' : whys.includes(null) ? null : whys[0];
+  }
+
   /** What never happens of an ability on this card, by reason. Of an ability with several events, some may happen: then it isn't `idle`. */
   function neverSetOff(node: any, name: string, given: boolean): { whys: string[]; all: boolean } {
     const events: string[] = [...new Set<string>([node.when].flat())], byReason = new Map<string, string[]>();
     for (const event of events) {
-      const why = never(event, name, given);
+      const why = node.who ? neverSeen(event, name, node.who) : never(event, name, given);
       if (why !== null) byReason.set(why, [...(byReason.get(why) ?? []), event]);
     }
     const whys = [...byReason].map(([why, some]) => `${why}, so ${quoted(some)} never ${some.length > 1 ? "happen" : "happens"}`);
@@ -355,7 +363,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
       const { whys, all } = neverSetOff(node, name, given);
       return all ? whys[0] : node.if ? neverTrue(node.if, new Set([name]), false) : null;
     }
-    if (node.from === "hand" || !said(node).length) return null;                  // filters may ask for a keyword that is nothing but a word
+    if (node.from || !said(node).length) return null;                  // filters may ask for a keyword that is nothing but a word
     if (node.give?.timing && said(node.give).length === 1 && !responses) return 'nobody can answer in this game ("responses" is false), so "timing" changes nothing';
     if (node.give?.cost || node.give?.timing) return null;                         // it works before the card comes into play
     if (!inPlay.has(name)) return `${aType(name)} never comes into play, so this ${node.pay ? "can never be used" : node.asSoonAs ? "never happens" : "never works"}`;
@@ -376,7 +384,7 @@ export function neverHappens(rules: BattleRules): Fault[] {
     return [...whys, ...(why === null ? [] : [why])].map((message) => ({ path, message }));
   });
   /** What to say of an ability that costs nothing. A card in the hand can't be tapped. */
-  const free = ({ from }: any): string => (from === "hand" ? FREE : `${FREE}, such as "tap": "this"`);
+  const free = ({ from }: any): string => (from ? FREE : `${FREE}, such as "tap": "this"`);
   const isFree = ({ pay, do: list }: any): boolean => !!pay && [pay].flat().every((part) => said(part).every((k) => !part[k]))
     && (responses || !list.some((e: any) => [e.destroy, e.move].flat().includes("this")));                  // then it is gone before it can be used again
   const some = (event: string) => names.some((n) => never(event, n, false) === null);

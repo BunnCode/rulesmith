@@ -32,7 +32,7 @@ const check = (patch: object) => {
 };
 
 const PAY = '"pay" stands first in a "may", so that the player can refuse';
-const COPY = '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile';
+const COPY = '"copy" makes a second one of a card that is being played: it stands in the "do" of a card that goes to the discard pile, or of an ability with "when": "played"';
 const ONLY_OWN = 'can\'t be given by an effect, only by an ability of the card itself, with "while" or "always"';
 const NO_CARD = '"tap" and "sacrifice" mean the card with the ability by "this", and here is none';
 it.each<[string, object]>([

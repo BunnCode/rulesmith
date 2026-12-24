@@ -4,7 +4,8 @@ import { said } from "./blocks/words.js";
 import { damageRules, statsOf, typesOf } from "./fits.js";
 import { canDraw, keywordUse, plainEffects } from "./defined.js";
 import type { BattleRules, CardRules } from "./format.js";
-import { groupsOf, needOf, needsOf, type Groups, type Need } from "./kinds.js";
+import { ANY, groupsOf, needOf, needsOf, type Groups, type Need } from "./kinds.js";
+import type { UsedFrom } from "./state.js";
 import { BUILT_IN, IN_PLAY, seenByAll } from "./zones.js";
 
 /**
@@ -23,6 +24,8 @@ export interface Battle {
   life: number;
   /** The kinds of resources, in the order of the rules. */
   kinds: string[];
+  /** For each kind, whether no cost asks for it by name: it only pays where any resource does. */
+  spare: boolean[];
   /** Every resource at 0. */
   noResources: Record<string, number>;
   income: { kind: string; first: number; growsBy: number; max: number }[];
@@ -53,6 +56,10 @@ export interface Battle {
   asSoonAs: StandingDef[];
   /** Rules of the game that something sets off. */
   triggers: TriggerDef[];
+  /** Some ability is set off by what happens to other cards. */
+  watches: boolean;
+  /** Something asks for the cards that were played. */
+  asksPlayed: boolean;
   maxTurns: number;
 }
 
@@ -84,8 +91,8 @@ export interface CardDef {
   ways: Way[];
   /** What its own abilities change about playing it. */
   playing: PlayingDef[];
-  /** It has an ability that can be used in the hand. */
-  usedInHand: boolean;
+  /** The zones out of play in which it has an ability that can be used. */
+  usedFrom: UsedFrom[];
   /** All resources of the cost together, as printed. */
   total: number;
   /** It can also be played as an answer. */
@@ -128,9 +135,10 @@ export interface Cost {
 }
 /** What playing a card costs with some of its extra costs, which are named. */
 export interface Way { cost: Cost; paid: string[] }
-/** An ability that is paid for: not as an answer if `main`, and in the hand instead of in play if `inHand`. */
-export interface UseDef { cost: Cost; script: number; main: boolean; inHand: boolean }
-export interface TriggerDef { events: string[]; firstEachTurn: boolean; when?: Compiled; script: number }
+/** An ability that is paid for: not as an answer if `main`, and in this zone instead of in play if there is a `from`. `atOnce`: nobody can answer it. */
+export interface UseDef { cost: Cost; script: number; main: boolean; from?: UsedFrom; atOnce: boolean }
+/** `who`: cards like these set it off, instead of only its own. */
+export interface TriggerDef { events: string[]; firstEachTurn: boolean; when?: Compiled; who?: Filter; script: number }
 export interface StandingDef { each: Filter; script: number }
 
 /** What is different about a card: what is added to its numbers, and the keywords it has besides (places in `Battle.keywords`). */
@@ -206,8 +214,8 @@ export interface Count { how: "exactly" | "upTo" | "downTo" | "all"; n: Amount }
 
 /** Cards that are settled just before something happens to them. */
 export interface AskDef {
-  /** What the player does with the cards that they choose, as moves call it; or that chance finds them on top of the deck. */
-  how: "choose" | "discard" | "sacrifice" | "return" | "find";
+  /** What the player does with the cards that they choose, as moves call it; that chance finds them on top of the deck; or that the player looks for them in it. */
+  how: "choose" | "discard" | "sacrifice" | "return" | "find" | "search";
   pick: PickDef;
   count: Count;
   /** Everybody sees the cards that chance finds. */
@@ -281,7 +289,7 @@ export function compileBattle(rules: BattleRules): Battle {
         const pick: PickDef = compiled("pick", node, c), { settled, chosen } = pick.block;
         if (chosen) pick.slot = targets.push(pick) - 1;
         if (settled) {
-          const ask: AskDef = { how: settled === "find" ? "find" : how, pick, count: countOf(settled === "find" ? node[pick.block.word] : count, amount), open, secret: settled === "choose" && isSecret(pick.node.choose) };
+          const ask: AskDef = { how: settled === "choose" ? how : settled, pick, count: countOf(settled === "find" ? node[pick.block.word] : count, amount), open, secret: settled === "choose" && isSecret(pick.node.choose) };
           pick.got = own.push(asks.push(ask) - 1) - 1;
         }
         return pick;
@@ -305,7 +313,12 @@ export function compileBattle(rules: BattleRules): Battle {
     const targets: PickDef[] = [];
     return scripts.push({ effects: effectsOf(list, targets), targets, written: list, ...(when && { when }) }) - 1;
   };
-  const { kinds } = r.resources, partsIn = (written: Record<string, number> = {}): Need[] => Object.entries(written).map(([word, n]) => needOf(word, n, kinds));
+  const { kinds } = r.resources, named = new Set<number>();
+  const partsIn = (written: Record<string, number> = {}): Need[] => Object.entries(written).map(([word, n]) => {
+    const need = needOf(word, n, kinds);
+    if (need.word !== ANY) for (const k of need.of) named.add(k);
+    return need;
+  });
   /** `own`: where the cards that are chosen for it go. */
   const costOf = (written: any, own: number[] = []): Cost => {
     const c = compilerFor([], own), costs = [written].flat().map(({ tap, discard, sacrifice, return: returned, ...resources }: Record<string, any>): Cost => {
@@ -321,7 +334,7 @@ export function compileBattle(rules: BattleRules): Battle {
   };
   const trigger = (a: any): TriggerDef => {
     const when = a.if && compiled("condition", a.if, compilerFor());
-    return { events: [a.when].flat(), firstEachTurn: a.limit === "firstEachTurn", when, script: script(a.do, when) };
+    return { events: [a.when].flat(), firstEachTurn: a.limit === "firstEachTurn", when, ...(a.who && { who: filterOf(a.who) }), script: script(a.do, when) };
   };
   const standing = (a: any): StandingDef => ({ each: filterOf(a.asSoonAs.each), script: script(a.do) });
   const ongoing = (a: any): OngoingDef => {
@@ -341,7 +354,7 @@ export function compileBattle(rules: BattleRules): Battle {
         const given = plainEffects(r.verbs, a.do).map(({ node }) => node.gain);
         out.pays.push(kinds.map((kind) => given.reduce((sum, gain) => sum + (gain[kind] ?? 0), 0)));
       } else if (word === "when") out.triggers.push(trigger(a));
-      else if (word === "pay") out.uses.push({ cost: costOf(a.pay), script: script(a.do), main: a.timing === "main", inHand: a.from === "hand" });
+      else if (word === "pay") out.uses.push({ cost: costOf(a.pay), script: script(a.do), main: a.timing === "main", from: a.from, atOnce: a.respond === false });
       else if (word === "asSoonAs") out.asSoonAs.push(standing(a));
       else {                                                                         // "while", "always"
         const { cost, timing, ...rest } = a.give;
@@ -352,7 +365,7 @@ export function compileBattle(rules: BattleRules): Battle {
         if (Object.keys(rest).length) out.ongoing.push(ongoing(a));
       }
     }
-    out.waits = out.triggers.some(({ events }) => events.some(canStillHappen));
+    out.waits = out.triggers.some(({ events, who }) => !!who || events.some(canStillHappen));
     return out;
   };
 
@@ -373,7 +386,7 @@ export function compileBattle(rules: BattleRules): Battle {
       token: !!card.token, takesDamage: limits.length > 0,
       damageLimit: limits.find((n) => typeof n === "number" || (typeof n === "string" && card[n] !== undefined)),
       ways: extra.reduce((ways, more) => [...ways, ...ways.map((way) => ({ cost: together(way.cost, more.cost), paid: [...way.paid, ...more.paid] }))], [{ cost, paid: [] as string[] }]),
-      playing: abilities.flatMap((a) => a.playing), usedInHand: abilities.some((a) => a.uses.some((use) => use.inHand)),
+      playing: abilities.flatMap((a) => a.playing), usedFrom: [...new Set(abilities.flatMap((a) => a.uses.flatMap(({ from }) => from ?? [])))],
       total: cost.resources.reduce((sum, { n }) => sum + n, 0), anytime: type.play === "anytime", goesTo: type.goesTo, atOnce: type.respond === false, perTurn: type.perTurn,
       script: script(card.do ?? []),
       keywords: known, abilities,
@@ -386,6 +399,7 @@ export function compileBattle(rules: BattleRules): Battle {
   };
   const { openingHand, secondPlayerExtraCards = 0, mulligan } = r.setup, { combat } = r;
   const cards = names.map((name) => cardOf(name, r.cards[name]));
+  const all = [...keywords, ...cards.flatMap((card) => card.abilities)];
   const undrawn = (list: any[]): number => {
     const before = effects.length, out = script(list);
     for (const { block, node } of effects.slice(before)) if (block.word === "draw") node.noDraw = true;
@@ -400,15 +414,16 @@ export function compileBattle(rules: BattleRules): Battle {
     };
   });
   return {
+    watches: all.some((a) => a.triggers.some(({ who }) => who)), asksPlayed: asksPlayed(r),
     playsElsewhere: changes.some((c) => c.playable), cards, phases, index, zones, scripts, effects, asks, changes, keywords, triggers, asSoonAs,
     decks: [deckOf(r.seats[0]), deckOf(r.seats[1])],
     life: r.players.life,
-    kinds, noResources: Object.fromEntries(kinds.map((kind) => [kind, 0])),
+    kinds, spare: kinds.map((_, k) => !named.has(k)), noResources: Object.fromEntries(kinds.map((kind) => [kind, 0])),
     income: Object.entries(r.resources.income ?? {}).map(([kind, { first, growsBy = 0, max = Infinity }]) => ({ kind, first, growsBy, max })),
     openingHands: [openingHand, openingHand + secondPlayerExtraCards],
     redraw: mulligan && (mulligan === "redraw once" ? "once" : "putBack"),
     emptiesWithPhase: r.resources.emptyAt === "phaseEnds",
-    cardsPay: [...keywords, ...cards.flatMap((card) => card.abilities)].some(({ pays }) => pays.length > 0),
+    cardsPay: all.some(({ pays }) => pays.length > 0),
     responses: r.responses,
     combat: combat ? {
       together: combat.attackers === "together", who: filterOf(combat.who),
@@ -420,6 +435,10 @@ export function compileBattle(rules: BattleRules): Battle {
     maxTurns: r.maxTurns,
   };
 }
+
+/** Whether anything here waits for cards to be played, or counts them. */
+const asksPlayed = (v: unknown): boolean =>
+  v === "played" || (v !== null && typeof v === "object" && Object.entries(v).some(([k, x]) => k === "forEachPlayed" || asksPlayed(x)));
 
 function withoutNotes(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(withoutNotes);

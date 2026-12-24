@@ -133,6 +133,44 @@ export const picks: Block[] = [
     compile: (node, c) => ({ top: c.amount(node.top) }),
     refs: ({ top }, f, s, b) => s.sides[f.you].top.slice(0, amountOf(top, f, s, b)),
   },
+  {
+    group: "pick", word: "search", settled: "search",
+    text: "Cards like this that you look for in your deck: `count` beside it says how many at the most, and you may find fewer. Everybody sees what you take. Then the deck is shuffled, so nobody knows any more what lies where",
+    value: (w) => w.schema.filter,
+    examples: [{
+      card: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { search: { type: "figure" } }, to: "hand" }] },
+      reads: "Search your deck for a figure, put it into your hand and shuffle.",
+      scenarios: [
+        {
+          name: "You take the one you want", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Boulder", "Shelter"] } },
+          moves: ["play Example", "find Boulder"], notLegal: ["find Scout"], expect: { you: { hand: ["Boulder"], deck: ["Scout", "Shelter"] } },
+        },
+        {
+          name: "Only cards like this", start: { you: { coin: 1, hand: ["Example"], deck: ["Scout", "Shelter"] } },
+          moves: ["play Example", "done"], notLegal: ["find Shelter"], expect: { you: { hand: 0, deck: 2 } },
+        },
+        {
+          name: "You are asked even if there is none: nobody else learns that", start: { you: { coin: 1, hand: ["Example"], deck: ["Shelter"] } },
+          moves: ["play Example", "done"], expect: { you: { deck: ["Shelter"] } },
+        },
+        {
+          name: "What was known of the deck is over", start: { you: { coin: 2, hand: ["Example", "Glance"], deck: ["Scout", "Shelter"] } },
+          moves: ["play Glance", "P1 finds Shelter on top", "done", "play Example", "done", "end turn", "end turn", "P1 draws Scout"], expect: { you: { hand: ["Scout"] } },
+        },
+      ],
+      cards: { Glance: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ look: 1, of: "deck", put: "any to the bottom" }] } },
+    }, {
+      card: { type: "order", cost: { coin: 2 }, defence: 1, do: [{ move: { search: { name: "Scout" } }, count: 2, to: "table", tapped: true }] },
+      reads: "Search your deck for up to 2 cards named Scout, put them onto the table, tapped, and shuffle.",
+      scenarios: [{
+        name: "Two of three", start: { you: { coin: 2, hand: ["Example"], deck: ["Scout", "Scout", "Scout"] } },
+        moves: ["play Example", "find Scout", "find Scout"], expect: { you: { table: ["Scout", "Scout"], deck: 1 }, cards: { Scout: { ready: false } } },
+      }],
+    }],
+    say: ({ search, count = 1 }, t) => `${count === 1 ? article(t.filter(search)) : count === "all" ? `any number of ${t.filter(search, "some")}` : `${t.amount(typeof count === "number" ? { upTo: count } : count)} ${t.filter(search, "some")}${t.each(count)}`} from ${t.voice.your} deck`,
+    compile: (node, c) => ({ filter: c.filter(node.search) }),
+    refs: () => [],
+  },
   alone("this", "The card that this stands on", (f) => (f.self >= 0 ? [f.self] : []), {
     card: {
       type: "figure", cost: { coin: 2 }, power: 1, health: 3,

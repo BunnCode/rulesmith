@@ -1,6 +1,6 @@
 import { drawOutcome, winOutcome, type Game } from "../../core/game.js";
 import type { Run } from "./blocks/block.js";
-import { ask, choose, chooseNoMore, find } from "./choices.js";
+import { ask, choose, chooseNoMore, find, take } from "./choices.js";
 import { attackersChosen, attackMoves, attackWith, defendersChosen, defendWith, endCombat, isHeld, nextCombatStep } from "./combat.js";
 import { compileBattle, type Battle, type Cost, type PhaseDef, type StandingDef, type TriggerDef } from "./compile.js";
 import { estimate } from "./estimate.js";
@@ -100,6 +100,7 @@ export function applyMove(b: Battle, before: BState, m: BMove, unanswered?: { le
       else if (s.queue[0].t === "putBack") putBack(s, m.ref);
       else choose(s, m.ref);
       break;
+    case "take": take(s, m.def); break;
     case "find": find(s, m.def); break;
     case "keep": keep(s); break;
     case "redraw": redraw(b, s); break;
@@ -158,7 +159,7 @@ export function settle(b: Battle, s: BState, changed = true, unanswered?: { left
 function needsSomebody(b: Battle, s: BState, head: Step): boolean {
   switch (head.t) {
     case "mulligan": return mayRedraw(b, s, head);
-    case "putBack": case "target": case "offer": case "find": return true;
+    case "putBack": case "target": case "offer": case "find": case "search": return true;
     case "draw": return holdsCards(s.sides[head.p]);
     case "choose": case "look": case "attack": case "defend": {
       const picks = picksOf(b, s, head);
@@ -298,17 +299,32 @@ class Doing implements Run {
     for (const ref of who < 0 ? inPlayOf(s, playerOf(who)) : [who]) {
       const { owner, order, paid } = s.cards[ref]!;
       for (const { triggers } of abilitiesOf(b, s, ref)) {
-        if (triggers.length) this.setOff(triggers, events, { ...frame(owner, ref), ...about, paid }, order);
+        const own = b.watches ? triggers.filter((rule) => !rule.who) : triggers;
+        if (own.length) this.setOff(own, events, { ...frame(owner, ref), ...about, paid }, order);
       }
     }
+    if (b.watches && who >= 0) this.tellOthers(events, who, about);
     s.happened = [...s.happened, ...events.map((event) => ({ event, who }))];
     s._now = undefined;                                                          // conditions may ask for what has happened
   }
 
+  /** Sets off what waits for something to happen to cards like this one, on any card in play. */
+  private tellOthers(events: string[], who: Ref, about: Pick<Frame, "that" | "n">): void {
+    const { b, s } = this;
+    for (const ref of inPlay(s)) {
+      const { owner, order, paid } = s.cards[ref]!, f = { ...frame(owner, ref), ...about, paid };
+      for (const { triggers } of abilitiesOf(b, s, ref)) {
+        const watching = triggers.filter((rule) => rule.who && matches(b, s, who, rule.who, f));
+        if (watching.length) this.setOff(watching, events, f, order);
+      }
+    }
+  }
+
   private setOff(rules: TriggerDef[], now: string[], f: Frame, order: number): void {
     const { b, s } = this;
-    for (const { events, firstEachTurn, when, script } of rules) {
-      if (!now.some((event) => events.includes(event)) || (firstEachTurn && s.happened.some((h) => events.includes(h.event) && isOwn(h.who, f)))) continue;
+    for (const { events, firstEachTurn, when, who, script } of rules) {
+      const counts = (ref: Ref) => (who ? ref >= 0 && !!s.cards[ref] && matches(b, s, ref, who, f) : isOwn(ref, f));
+      if (!now.some((event) => events.includes(event)) || (firstEachTurn && s.happened.some((h) => events.includes(h.event) && counts(h.who)))) continue;
       if (when && !holds(when, f, s, b)) continue;
       s.triggers = [...s.triggers, { script, order, f }];
     }
@@ -373,9 +389,9 @@ function play(b: Battle, s: BState, where: Ref, targets: Ref[], paid: string[] =
 }
 
 function use(b: Battle, s: BState, card: Ref, at: number, targets: Ref[]): void {
-  const { cost, script, inHand } = abilitiesOf(b, s, card).flatMap((a) => a.uses)[at], [ref] = inHand ? show(s, [card]) : [card];
+  const { cost, script, from, atOnce } = abilitiesOf(b, s, card).flatMap((a) => a.uses)[at], [ref] = from === "hand" ? show(s, [card]) : [card];
   const { owner, paid } = s.cards[ref]!;
-  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false, ...(inHand && { inHand }) }, cost, paymentOf(b, s, owner, cost, frame(owner, ref)));
+  payFor(b, s, { script, f: { ...frame(owner, ref), paid, targets: targets.map((t) => [t]) }, card: false, ...(from && { from }), ...(atOnce && { atOnce }) }, cost, paymentOf(b, s, owner, cost, frame(owner, ref)));
 }
 
 /** At once, unless there is something to choose for it. */
@@ -389,7 +405,9 @@ function payAndPutOnStack(b: Battle, s: BState, item: StackItem, cost: Cost, pay
   const r = new Doing(b, s, item.f);
   pay(r, cost, payment);
   const next = item.f.got.length ? { ...item, f: { ...r.f, got: [] } } : item;
+  if (next.atOnce) return resolve(b, s, next);                                   // whoever used it goes on with what they were asked for
   putOnStack(s, next);
+  if (item.card && b.asksPlayed) r.emit("played", item.f.self);
   if (item.card && b.cards[s.cards[item.f.self]!.def].atOnce) resolve(b, s, next);
 }
 
@@ -443,7 +461,7 @@ function canAnswer(b: Battle, s: BState): boolean {
   return false;
 }
 
-/** This happens, which is on the stack, unless it had targets and all of them are gone, it was used in the hand and its card has left it, or what it needs isn't true any more. */
+/** This happens, which is on the stack, unless it had targets and all of them are gone, its card has left the hand or the discard pile where it was used, or what it needs isn't true any more. */
 function resolve(b: Battle, s: BState, item: StackItem): void {
   const { self } = item.f, { targets, when } = b.scripts[item.script];
   const left = targets.map((pick, slot) => {
@@ -451,7 +469,7 @@ function resolve(b: Battle, s: BState, item: StackItem): void {
     return item.f.targets[slot].filter((ref) => options.includes(ref));
   });
   const gone = left.length > 0 && left.every((refs) => !refs.length);
-  const missing = item.inHand && !s.sides[item.f.you].hand.includes(self);
+  const missing = !!item.from && !s.sides[item.f.you][item.from].includes(self);
   const off = gone || missing || (!!when && !holds(when, item.f, s, b));                     // the effects don't happen
   const staysUntilDone = item.card && b.cards[s.cards[self]!.def].goesTo === "discard";
   if (!staysUntilDone || off) takeOffStack(s, item);

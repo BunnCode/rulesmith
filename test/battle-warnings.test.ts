@@ -80,6 +80,7 @@ describe("an ability that can never happen", () => {
 
   it("is told of every event on every kind of card that never comes into play", () => {
     for (const { word } of blocksOf("event")) {
+      if (word === "played") continue;                                          // that needs no card in play
       expect(warnings(mine(trick({ defence: null, ...ability({ when: word, do: [{ gainLife: 1 }] }) }))), word).toHaveLength(1);
     }
   });

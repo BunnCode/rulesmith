@@ -7,7 +7,7 @@ import { BUILT_IN } from "./zones.js";
  */
 
 /** The words that filters stand after. `count` can also hold a number of cards to choose. */
-const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack", "unless", "by"];
+const ROLES = ["target", "each", "choose", "count", "who", "not", "anyOf", "canAttack", "unless", "by", "search", "forEachPlayed"];
 
 /** What is done to the cards that are chosen for a cost, by its word. */
 const PAID: Record<string, string> = { sacrifice: "sacrificed", return: "returned" };
@@ -22,8 +22,10 @@ export function misplacedFilters(rules: Record<string, unknown>): Mistake[] {
   function filter(f: Record<string, unknown>, path: Path, role: string, inside: boolean, paid?: string): void {
     const zones = [f.zone ?? []].flat(), hidden = zones.find((zone) => typeof zone === "string" && Object.hasOwn(BUILT_IN, zone) && BUILT_IN[zone].hidden);
     const say = (message: string) => out.push({ path: [...path, "zone"], message });
-    if (paid && zones.length) say(`only cards in play can be ${paid}, so there is no "zone" to name${paid === "sacrificed" ? '; "discard" is for cards in the hand' : ""}`);
-    else if (hidden === "deck") say('nobody can look for cards in a deck; { "top": 1, "of": "deck" } means those on top');
+    if (role === "search" && zones.length) say('"search" looks in your deck, so there is no "zone" to name');
+    else if (role === "forEachPlayed" && zones.length) say('this counts cards that were played, wherever they are now, so there is no "zone" to name');
+    else if (paid && zones.length) say(`only cards in play can be ${paid}, so there is no "zone" to name${paid === "sacrificed" ? '; "discard" is for cards in the hand' : ""}`);
+    else if (hidden === "deck") say('nobody can choose cards in a deck like this; { "search": … } finds some in yours, and { "top": 1, "of": "deck" } means those on top');
     else if (hidden && (role !== "choose" || f.of !== "you")) say('only their player sees the cards in a hand, so only { "choose": { "of": "you", "zone": "hand" } } can look there');
     else if ((role === "target" || role === "choose") && (zones.length > 1 || zones[0] === "any")) {
       say(`a player can "${role}" from one zone only; several are for "each" and "count"`);

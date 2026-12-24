@@ -32,6 +32,19 @@ const cardEvents: Block[] = [
       },
     ],
   }),
+  event("played", "This is played: it waits to happen, and this happens before it", "this is played",
+    (who, { your, opponent }, not) => (who === "you" || who === "opponent" ? `${not ? "none" : "one"} of ${who === "you" ? your : `${opponent}'s`} cards was played` : `this was${not ? "n't" : ""} played`), {
+      card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "played", do: [{ gainLife: 1 }] }] },
+      reads: "When this is played, gain 1 life.",
+      cards: { Stop: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ cancel: { target: { zone: "stack" } } }] } },
+      scenarios: [
+        { name: "Played", start: { you: { coin: 2, hand: ["Example"] } }, moves: ["play Example"], expect: { you: { life: 21, table: ["Example"] } } },
+        {
+          name: "Even if it is cancelled", start: { you: { coin: 2, hand: ["Example"] }, opponent: { coin: 1, hand: ["Stop"] } },
+          moves: ["play Example", "play Stop > P1 Example"], expect: { you: { life: 21, table: 0 } },
+        },
+      ],
+    }),
   card("dies", "This is destroyed or sacrificed", ["die", "died"], {
     card: { type: "figure", cost: { coin: 2 }, power: 2, health: 1, abilities: [{ when: "dies", do: [{ create: "Helper" }] }] },
     reads: "When this dies, create a Helper.",
@@ -115,7 +128,7 @@ export const events: Block[] = [
 export const isCardEvent = (word: string): boolean => cardEvents.some((e) => e.word === word);
 
 /** Whether it can happen to a card that is in play already, or to its player. */
-export const canStillHappen = (word: string): boolean => word !== "enters";
+export const canStillHappen = (word: string): boolean => word !== "enters" && word !== "played";
 
 /** What the event with this word says. */
 export const eventSays = (word: string, t: Teller, node: unknown = word, not = false): string => events.find((e) => e.word === word)!.say(node, t, not);

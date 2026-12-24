@@ -34,6 +34,7 @@ When this happens, do that. A list means any of these events.
 Beside it:
 
 - `do`: The effects, in order
+- `who` (can be left out): Cards like these set it off while this card is in play; if left out, only this card
 - `limit` (can be left out; `"firstEachTurn"`): Only the first time in each turn
 - `if` (can be left out): Only if this is true: as it is set off, and still as its effects happen
 
@@ -59,6 +60,24 @@ Beside it:
 
 > Example. Figure, cost 2, 2/2. The first time this attacks or hits each turn, gain 1 life.
 
+```json
+{
+  "Muster": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "create": "Helper", "count": 2 }]
+  },
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 1, "health": 3,
+    "abilities": [{
+      "when": "enters", "who": { "of": "you", "type": "figure", "other": true },
+      "do": [{ "damage": 1, "to": "opponent" }]
+    }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 1/3. When another figure you have enters, deal 1 damage to the opponent.
+
 ### `pay`, as an ability
 
 Pay this to do that.
@@ -67,7 +86,8 @@ Beside it:
 
 - `do`: The effects, in order
 - `timing` (can be left out; `"main"` or `"anytime"`): When you can: on your own turn with nothing waiting, or at any time, as if left out
-- `from` (can be left out; `"hand"`): Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then
+- `from` (can be left out; `"hand"` or `"discard"`): Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left that zone by then
+- `respond` (can be left out): false: nobody can answer it. It happens at once
 - `whilePaying` (can be left out): Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ "tap": "this" }` and `gain`, in a game whose `resources` say `"paying": "automatic"`
 
 ```json
@@ -105,6 +125,34 @@ Beside it:
 ```
 
 > Example. Figure, cost 5, 5/5. From your hand, on your own turn with nothing waiting, pay 1: put this into its owner's discard pile, then draw a card.
+
+```json
+{
+  "Sweep": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "move": { "target": { "zone": "discard" } }, "to": "exile" }]
+  },
+  "Example": {
+    "type": "figure", "cost": { "coin": 3 }, "power": 2, "health": 1,
+    "abilities": [{
+      "pay": { "coin": 2 }, "from": "discard", "timing": "main", "do": [{ "move": "this", "to": "table" }]
+    }]
+  }
+}
+```
+
+> Example. Figure, cost 3, 2/1. On your own turn with nothing waiting, pay 2: put this from your discard pile onto the table.
+
+```json
+{
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 1, "health": 1,
+    "abilities": [{ "pay": { "sacrifice": "this" }, "respond": false, "do": [{ "gain": { "coin": 2 } }] }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 1/1. Sacrifice this: gain 2 coin (nobody can answer).
 
 ```json
 {
@@ -405,12 +453,12 @@ Put this many cards from your hand on your discard pile; you choose them. `{ "up
 
 ### `look`
 
-Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, then the order of the others.
+Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, or to the discard pile, then the order of the others.
 
 Beside it:
 
 - `of` (`"deck"`): Where they are
-- `put` (`"any to the bottom"`): What you may do with them; the rest goes back on top in any order
+- `put` (`"any to the bottom"` or `"any to the discard"`): What you may do with them; the rest goes back on top in any order
 
 ```json
 {
@@ -422,6 +470,17 @@ Beside it:
 ```
 
 > Example. Order, cost 1, defence 1. Look at the top 2 cards of your deck; put any of them at the bottom and the rest back on top in any order.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "look": 2, "of": "deck", "put": "any to the discard" }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Look at the top 2 cards of your deck; put any of them into your discard pile and the rest back on top in any order.
 
 ### `give`
 
@@ -628,6 +687,7 @@ Make a second one of this card while it happens. The copy happens next, unless s
 Beside it:
 
 - `newTargets` (can be left out): true: you choose new targets for the copy; if left out, it has the same
+- `forEachPlayed` (can be left out): As many copies as other cards like this were played before it this turn, by either player; if left out, one
 
 ```json
 {
@@ -647,6 +707,18 @@ Beside it:
 
 > Example. Order, cost 1, defence 1. Deal 1 damage to any target. You may pay 1. If you do, copy this and choose new targets.
 
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "damage": 1, "to": { "target": "any" } }],
+    "abilities": [{ "when": "played", "do": [{ "copy": "this", "forEachPlayed": { "type": "order" } }] }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. When this is played, copy this for each other order played before it this turn. Deal 1 damage to any target.
+
 ## Events
 
 What can set an ability off: after `when`. A condition can ask for it, too: after `happened`.
@@ -665,6 +737,25 @@ This comes into play.
 ```
 
 > Example. Figure, cost 2, 1/2. When this enters, gain 2 life.
+
+### `played`
+
+This is played: it waits to happen, and this happens before it.
+
+```json
+{
+  "Stop": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "cancel": { "target": { "zone": "stack" } } }]
+  },
+  "Example": {
+    "type": "figure", "cost": { "coin": 2 }, "power": 2, "health": 1,
+    "abilities": [{ "when": "played", "do": [{ "gainLife": 1 }] }]
+  }
+}
+```
+
+> Example. Figure, cost 2, 2/1. When this is played, gain 1 life.
 
 ### `dies`
 
@@ -1239,6 +1330,36 @@ Beside it:
 ```
 
 > Example. Order, cost 2, defence 1. Put the top 2 cards of your deck into exile.
+
+### `search`
+
+Cards like this that you look for in your deck: `count` beside it says how many at the most, and you may find fewer. Everybody sees what you take. Then the deck is shuffled, so nobody knows any more what lies where.
+
+```json
+{
+  "Glance": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "look": 1, "of": "deck", "put": "any to the bottom" }]
+  },
+  "Example": {
+    "type": "order", "cost": { "coin": 1 }, "defence": 1,
+    "do": [{ "move": { "search": { "type": "figure" } }, "to": "hand" }]
+  }
+}
+```
+
+> Example. Order, cost 1, defence 1. Search your deck for a figure, put it into your hand and shuffle.
+
+```json
+{
+  "Example": {
+    "type": "order", "cost": { "coin": 2 }, "defence": 1,
+    "do": [{ "move": { "search": { "name": "Scout" } }, "count": 2, "to": "table", "tapped": true }]
+  }
+}
+```
+
+> Example. Order, cost 2, defence 1. Search your deck for up to 2 cards named Scout, put them onto the table, tapped, and shuffle.
 
 ### `this`
 

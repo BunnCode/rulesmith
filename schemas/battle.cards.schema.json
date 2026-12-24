@@ -514,6 +514,9 @@
         },
         {
           "$ref": "#/$defs/pick.top"
+        },
+        {
+          "$ref": "#/$defs/pick.search"
         }
       ]
     },
@@ -778,6 +781,7 @@
       "type": "string",
       "enum": [
         "enters",
+        "played",
         "dies",
         "leaves",
         "attacks",
@@ -883,6 +887,23 @@
           "$ref": "#/$defs/worked out"
         }
       ]
+    },
+    "pick.search": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "$ref": "#/$defs/filter"
+        },
+        "note": {
+          "description": "Anything you want to remember; the game ignores it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "search"
+      ],
+      "additionalProperties": false,
+      "description": "Cards like this that you look for in your deck: `count` beside it says how many at the most, and you may find fewer. Everybody sees what you take. Then the deck is shuffled, so nobody knows any more what lies where"
     },
     "effect.gainLife": {
       "type": "object",
@@ -1125,7 +1146,8 @@
         "put": {
           "type": "string",
           "enum": [
-            "any to the bottom"
+            "any to the bottom",
+            "any to the discard"
           ],
           "description": "What you may do with them; the rest goes back on top in any order"
         },
@@ -1140,7 +1162,7 @@
         "put"
       ],
       "additionalProperties": false,
-      "description": "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, then the order of the others"
+      "description": "Look at this many cards on top of your deck, without showing them. First choose those that go to the bottom, each under the one before, or to the discard pile, then the order of the others"
     },
     "effect.give": {
       "type": "object",
@@ -1587,6 +1609,10 @@
           "description": "true: you choose new targets for the copy; if left out, it has the same",
           "type": "boolean"
         },
+        "forEachPlayed": {
+          "description": "As many copies as other cards like this were played before it this turn, by either player; if left out, one",
+          "$ref": "#/$defs/filter"
+        },
         "note": {
           "description": "Anything you want to remember; the game ignores it",
           "type": "string"
@@ -1649,6 +1675,10 @@
           },
           "description": "The effects, in order"
         },
+        "who": {
+          "description": "Cards like these set it off while this card is in play; if left out, only this card",
+          "$ref": "#/$defs/filter"
+        },
         "limit": {
           "description": "Only the first time in each turn",
           "type": "string",
@@ -1694,11 +1724,17 @@
           ]
         },
         "from": {
-          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then",
+          "description": "Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left that zone by then",
           "type": "string",
           "enum": [
-            "hand"
+            "hand",
+            "discard"
           ]
+        },
+        "respond": {
+          "description": "false: nobody can answer it. It happens at once",
+          "type": "boolean",
+          "const": false
         },
         "whilePaying": {
           "description": "Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`",

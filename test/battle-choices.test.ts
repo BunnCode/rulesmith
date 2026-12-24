@@ -347,7 +347,7 @@ it("plays games full of these words: texts, clicks, observations and views hold,
 });
 
 it.each<[string, object]>([
-  ['nobody can look for cards in a deck; { "top": 1, "of": "deck" } means those on top', { move: { target: { zone: "deck" } }, to: "hand" }],
+  ['nobody can choose cards in a deck like this; { "search": … } finds some in yours, and { "top": 1, "of": "deck" } means those on top', { move: { target: { zone: "deck" } }, to: "hand" }],
   ['only their player sees the cards in a hand, so only { "choose": { "of": "you", "zone": "hand" } } can look there', { move: { target: { of: "you", zone: "hand" } }, to: "exile" }],
   ['only their player sees the cards in a hand, so only { "choose": { "of": "you", "zone": "hand" } } can look there', { gainLife: { count: { of: "you", zone: "hand" } } }],
   ['a player can "target" from one zone only; several are for "each" and "count"', { move: { target: { zone: ["discard", "exile"] } }, to: "hand" }],

@@ -1,9 +1,9 @@
 import type { Battle } from "./compile.js";
 import { attackMoves, defenceMoves } from "./combat.js";
-import { choosable, lookable, mayStop, isSecret } from "./choices.js";
+import { choosable, lookable, mayStop, isSecret, takeable } from "./choices.js";
 import { mayRefuse } from "./offers.js";
 import { canPay } from "./pay.js";
-import { frame, settledAt, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step } from "./state.js";
+import { frame, settledAt, type BMove, type BState, type Frame, type Player, type Ref, type StackItem, type Step, type UsedFrom } from "./state.js";
 import { abilitiesOf, distinct, optionsOf } from "./values.js";
 import { isFirst, playable, playedFrom } from "./ways.js";
 import { inPlayOf, isInPlay } from "./zones.js";
@@ -17,7 +17,7 @@ export function actorOf(s: BState): Player | "chance" | null {
   switch (head.t) {
     case "mulligan": case "putBack": case "attack": case "defend": case "look": return head.p;
     case "target": return head.item.f.you;
-    case "choose": case "offer": return head.f.you;
+    case "choose": case "offer": case "search": return head.f.you;
     default: return "chance";
   }
 }
@@ -43,6 +43,7 @@ function listMoves(b: Battle, s: BState): BMove[] {
   if (head.t === "mulligan") return [{ k: "keep" }, { k: "redraw" }];
   if (head.t === "target") return targetsFor(b, s, head.item).map((ref) => ({ k: "choose", ref }));
   if (head.t === "offer") return [{ k: "yes" }, { k: "no" }];
+  if (head.t === "search") return [...takeable(b, s, head).map((def): BMove => ({ k: "take", def })), { k: "done" }];
   if (head.t === "choose" || head.t === "look" || head.t === "attack" || head.t === "defend") return [...picksOf(b, s, head), ...endsOf(head)];
   if (head.t !== "draw" && head.t !== "find") throw new Error(`battle: nobody can act on "${head.t}"`);
   const { t: k } = head, settled = settledCard(s, head);
@@ -77,32 +78,33 @@ function settledCard(s: BState, head: Extract<Step, { t: "draw" | "find" }>): nu
 
 /** The cards p can play and the abilities p can use, with all their targets. Cards that are alike are offered once. */
 export function actions(b: Battle, s: BState, p: Player, answering: boolean): BMove[] {
-  const out: BMove[] = [], { hand } = s.sides[p];
+  const out: BMove[] = [], { hand, discard } = s.sides[p], usedFrom = (ref: Ref, zone: UsedFrom) => b.cards[s.cards[ref]!.def].usedFrom.includes(zone);
   for (const { ref, way: { paid } } of playable(b, s, p, answering)) {
     for (const targets of targetChoices(b, s, b.cards[s.cards[ref]!.def].script, frame(p, ref))) out.push({ k: "play", ref, targets, ...(paid.length && { paid }) });
   }
-  for (let i = 0; i < hand.length; i++) if (b.cards[s.cards[hand[i]]!.def].usedInHand && isFirst(s, hand, i)) addUses(b, s, p, notWaiting(s, hand, i), answering, true, out);
-  for (const ref of distinct(b, s, inPlayOf(s, p).filter((r) => abilitiesOf(b, s, r).some((a) => a.uses.length)), [])) addUses(b, s, p, ref, answering, false, out);
+  for (let i = 0; i < hand.length; i++) if (usedFrom(hand[i], "hand") && isFirst(s, hand, i)) addUses(b, s, p, notWaiting(s, hand, i), answering, "hand", out);
+  for (const ref of distinct(b, s, discard.filter((r) => usedFrom(r, "discard")), [])) addUses(b, s, p, notWaiting(s, discard, discard.indexOf(ref)), answering, "discard", out);
+  for (const ref of distinct(b, s, inPlayOf(s, p).filter((r) => abilitiesOf(b, s, r).some((a) => a.uses.length)), [])) addUses(b, s, p, ref, answering, undefined, out);
   return out;
 }
 
 /**
- * Which of the cards with one name in a hand is used, the first of them being at this place: the first that no ability on
+ * Which of the cards with one name in a hand or a discard pile is used, the first of them being at this place: the first that no ability on
  * the stack came from, because that may still need its card. If all have been used, the first again.
  */
-function notWaiting(s: BState, hand: Ref[], first: number): Ref {
-  if (!s.stack.length) return hand[first];
-  const { def } = s.cards[hand[first]]!, waits = (ref: Ref) => s.stack.some(({ f, inHand }) => inHand && f.self === ref);
-  return hand.find((ref, i) => i >= first && s.cards[ref]!.def === def && !waits(ref)) ?? hand[first];
+function notWaiting(s: BState, cards: Ref[], first: number): Ref {
+  if (!s.stack.length) return cards[first];
+  const { def } = s.cards[cards[first]]!, waits = (ref: Ref) => s.stack.some(({ f, from }) => from && f.self === ref);
+  return cards.find((ref, i) => i >= first && s.cards[ref]!.def === def && !waits(ref)) ?? cards[first];
 }
 
 /** The abilities of a card that p can pay for where it is. A move names each by its place among all that the card has. */
-function addUses(b: Battle, s: BState, p: Player, ref: Ref, answering: boolean, inHand: boolean, out: BMove[]): void {
+function addUses(b: Battle, s: BState, p: Player, ref: Ref, answering: boolean, from: UsedFrom | undefined, out: BMove[]): void {
   const f = frame(p, ref);
   let at = -1;
   for (const { uses } of abilitiesOf(b, s, ref)) for (const use of uses) {
     at++;
-    if (use.inHand !== inHand || (answering && use.main) || !canPay(b, s, p, use.cost, f)) continue;
+    if (use.from !== from || (answering && use.main) || !canPay(b, s, p, use.cost, f)) continue;
     for (const targets of targetChoices(b, s, use.script, f)) out.push({ k: "use", ref, at, targets });
   }
 }
@@ -144,13 +146,14 @@ export function moveText(b: Battle, s: BState, m: BMove): string {
     case "keep": case "redraw": case "pass": case "done": case "yes": case "no": return m.k;
     case "leave": return b.phases[s.phase].leave;
     case "play": return `play ${refText(b, s, m.ref, p)}${marks(from(playedFrom(s, p, m.ref)), ...(m.paid ?? []))}${targetTexts(b, s, m.targets, p)}`;
-    case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${marks(from(s.sides[p].hand.includes(m.ref) ? "hand" : undefined))}${targetTexts(b, s, m.targets, p)}`;
+    case "use": return `use ${refText(b, s, m.ref, p)}${m.at > 0 ? ` (${m.at + 1})` : ""}${marks(from((["hand", "discard"] as const).find((zone) => s.sides[p][zone].includes(m.ref))))}${targetTexts(b, s, m.targets, p)}`;
     case "attack": return `attack with ${refText(b, s, m.ref, p)}${m.target < 0 ? "" : targetTexts(b, s, [m.target], p)}`;
     case "defend": return `${m.target === undefined ? "defend" : "block"} with ${refText(b, s, m.ref, p)}${m.target === undefined ? "" : targetTexts(b, s, [m.target], p)}`;
     case "choose": {
       const head = s.queue[0];
       return `${head.t === "choose" ? b.asks[head.ask].how : head.t === "putBack" ? "put back" : "choose"} ${refText(b, s, m.ref, p)}`;
     }
+    case "take": return `find ${b.cards[m.def].name}`;
     case "draw": return `P${drawer(s) + 1} draws ${b.cards[m.def].name}`;
     case "find": return `P${drawer(s) + 1} finds ${b.cards[m.def].name} on top`;
   }
@@ -169,7 +172,7 @@ export function logText(b: Battle, s: BState, m: BMove, viewer: number): string 
   // Players who could only pass aren't asked, so these would tell that there was something to answer or to defend with.
   if (m.k === "pass" || m.k === "done" || (m.k === "no" && isSecret(b, head))) return "";
   if (m.k === "choose" && head.t === "putBack") return "put back a card";
-  if (m.k === "choose" && head.t === "look") return "choose a card";              // which one, only the player who looks may know
+  if (m.k === "choose" && head.t === "look" && !(head.discards && head.placed === undefined)) return "choose a card";              // which one, only the player who looks may know
   return m.k === "draw" ? `P${drawer(s) + 1} draws a card` : moveText(b, s, m);
 }
 

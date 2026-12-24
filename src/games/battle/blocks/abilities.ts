@@ -12,9 +12,9 @@ const gives = (w: Words) => ({
 });
 
 /** Several events share the "this" that they start with: "this enters or dies". */
-function happens(events: string[], t: Teller): string {
-  const clauses = events.map((word) => eventSays(word, t));
-  return joined(clauses.map((s, i) => (i && clauses[0].startsWith("this ") ? s.replace(/^this /, "") : s)), "or");
+function happens(events: string[], t: Teller, who?: object): string {
+  const clauses = events.map((word) => eventSays(word, t)), said = joined(clauses.map((s, i) => (i && clauses[0].startsWith("this ") ? s.replace(/^this /, "") : s)), "or");
+  return who ? said.replace(/^this /, () => `${article(t.filter(who))} `) : said;
 }
 
 export const abilities: Block[] = [
@@ -23,6 +23,7 @@ export const abilities: Block[] = [
     value: (w) => z.union([w.schema.event, z.array(w.schema.event).min(1)]),
     fields: (w) => ({
       do: w.schema.effects.describe("The effects, in order"),
+      who: w.schema.filter.optional().describe("Cards like these set it off while this card is in play; if left out, only this card"),
       limit: z.enum(["firstEachTurn"]).optional().describe("Only the first time in each turn"),
       if: w.schema.condition.optional().describe("Only if this is true: as it is set off, and still as its effects happen"),
     }),
@@ -55,10 +56,20 @@ export const abilities: Block[] = [
           moves: ["attack with Example", "end turn", "end turn", "attack with Example"], expect: { you: { life: 22 } },
         },
       ],
+    }, {
+      card: { type: "figure", cost: { coin: 2 }, power: 1, health: 3, abilities: [{ when: "enters", who: { of: "you", type: "figure", other: true }, do: [{ damage: 1, to: "opponent" }] }] },
+      reads: "When another figure you have enters, deal 1 damage to the opponent.",
+      cards: { Muster: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ create: "Helper", count: 2 }] } },
+      scenarios: [
+        { name: "Not itself", start: { you: { coin: 2, hand: ["Example"] } }, moves: ["play Example"], expect: { opponent: { life: 20 } } },
+        { name: "Once for each card that enters", start: { you: { coin: 1, hand: ["Muster"], table: ["Example"] } }, moves: ["play Muster"], expect: { opponent: { life: 18 } } },
+        { name: "Each card with this", start: { you: { coin: 1, hand: ["Scout"], table: ["Example", "Example"] } }, moves: ["play Scout"], expect: { opponent: { life: 18 } } },
+        { name: "None of the opponent's", start: { turn: 2, you: { table: ["Example"] }, opponent: { coin: 1, hand: ["Scout"] } }, moves: ["play Scout"], expect: { opponent: { life: 20 } } },
+      ],
     }],
     say: (node, t) => {
       const events: string[] = [node.when].flat();
-      const when = happens(events, t);
+      const when = happens(events, t, node.who);
       const then = node.if ? `if ${t.condition(node.if)}, ${t.effects(node.do)}` : t.effects(node.do, { afterThis: when.startsWith("this ") });
       return node.limit ? `the first time ${when} each turn, ${then}` : `when ${when}, ${then}`;
     },
@@ -69,7 +80,8 @@ export const abilities: Block[] = [
     fields: (w) => ({
       do: w.schema.effects.describe("The effects, in order"),
       timing: z.enum(["main", "anytime"]).optional().describe("When you can: on your own turn with nothing waiting, or at any time, as if left out"),
-      from: z.enum(["hand"]).optional().describe("Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left the hand by then"),
+      from: z.enum(["hand", "discard"]).optional().describe("Where the card must be; if left out, in play. Whoever uses a card in their hand shows it, and nothing happens if it has left that zone by then"),
+      respond: z.literal(false).optional().describe("false: nobody can answer it. It happens at once"),
       whilePaying: z.literal(true).optional().describe("Whenever its player pays for something, the card is tapped for it if it is needed. It is never a move of its own. Only for `{ \"tap\": \"this\" }` and `gain`, in a game whose `resources` say `\"paying\": \"automatic\"`"),
     }),
     examples: [{
@@ -104,6 +116,31 @@ export const abilities: Block[] = [
         { name: "Not in play", start: { you: { coin: 1, table: ["Example"] } }, moves: [], legal: ["attack with Example"], notLegal: ["use Example", "use Example [from hand]"] },
       ],
     }, {
+      card: { type: "figure", cost: { coin: 3 }, power: 2, health: 1, abilities: [{ pay: { coin: 2 }, from: "discard", timing: "main", do: [{ move: "this", to: "table" }] }] },
+      reads: "On your own turn with nothing waiting, pay 2: put this from your discard pile onto the table.",
+      scenarios: [
+        { name: "Back from the discard pile", start: { you: { coin: 2, discard: ["Example", "Scout"] } }, moves: ["use Example [from discard]"], expect: { you: { coin: 0, table: ["Example"], discard: ["Scout"] } } },
+        { name: "Not from the hand or in play", start: { you: { coin: 2, hand: ["Example"], table: ["Example"] } }, moves: [], notLegal: ["use Example", "use Example [from hand]", "use Example [from discard]"] },
+        {
+          name: "Nothing happens if it is gone by then", start: { you: { coin: 2, discard: ["Example"] }, opponent: { coin: 1, hand: ["Sweep"] } },
+          moves: ["use Example [from discard]", "play Sweep > P1 Example"], expect: { you: { table: 0, discard: 0, exile: ["Example"] } },
+        },
+      ],
+      cards: { Sweep: { type: "order", cost: { coin: 1 }, defence: 1, do: [{ move: { target: { zone: "discard" } }, to: "exile" }] } },
+    }, {
+      card: { type: "figure", cost: { coin: 2 }, power: 1, health: 1, abilities: [{ pay: { sacrifice: "this" }, respond: false, do: [{ gain: { coin: 2 } }] }] },
+      reads: "Sacrifice this: gain 2 coin (nobody can answer).",
+      scenarios: [
+        {
+          name: "At once, though the opponent could answer", start: { you: { table: ["Example"], hand: ["Boulder"] }, opponent: { coin: 1, hand: ["Shelter"] } },
+          moves: ["use Example"], legal: ["play Boulder"], notLegal: ["pass"], expect: { you: { coin: 2 } },
+        },
+        {
+          name: "While you answer, you go on answering", start: { turn: 2, you: { table: ["Example"], hand: ["Shelter"] }, opponent: { table: ["Boulder"] } },
+          moves: ["attack with Boulder", "use Example"], legal: ["play Shelter", "pass"],
+        },
+      ],
+    }, {
       card: { type: "figure", cost: { coin: 2 }, power: 1, health: 1, abilities: [{ pay: { tap: "this" }, whilePaying: true, do: [{ gain: { coin: 1 } }] }] },
       reads: "Tap this: gain 1 coin.",
       rules: { resources: { paying: "automatic" } }, soThat: "cards can pay for others",
@@ -119,7 +156,7 @@ export const abilities: Block[] = [
     }],
     say: (node, t) => {
       const [first] = node.do, comes = !!node.from && first?.move === "this" && first.to === "table";       // then that says where it is
-      return `${node.from && !comes ? "from your hand, " : ""}${node.timing === "main" ? "on your own turn with nothing waiting, " : ""}${pays(node.pay, t)}: ${t.effects(node.do, { inHand: comes })}`;
+      return `${node.from && !comes ? `from your ${t.zone(node.from)}, ` : ""}${node.timing === "main" ? "on your own turn with nothing waiting, " : ""}${pays(node.pay, t)}: ${t.effects(node.do, { from: comes ? node.from : undefined })}${node.respond === false ? " (nobody can answer)" : ""}`;
     },
   },
   {

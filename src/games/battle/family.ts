@@ -25,5 +25,11 @@ export const battleFamily: Family<BattleRules> = {
     ...Object.entries(rules.cards).flatMap(([name, card]) => (card.simplified ? [`${name}: ${card.simplified}`] : [])),
   ],
   quickCheck: { selfPlay: ["ismcts100", "ismcts400"], games: 100, skill: { strong: "ismcts400", weak: "greedy", games: 60 } },
+  seating: {
+    noun: "deck",
+    entries: (r) => Object.keys(r.decks),
+    lineup: (r) => [...r.seats],
+    seat: (r, lineup) => ({ ...r, seats: [lineup[0], lineup[1]] }),
+  },
   transforms: {},
 };

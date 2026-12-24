@@ -10,6 +10,7 @@ import { HUMAN, PlaytestSchema, type Playtest } from "../src/sim/playtest.js";
 import { jsonSchemaOf } from "../src/app/lib/engine.js";
 import { defaultAxisValues, knobsOf } from "../src/app/lib/knobs.js";
 import { leafDiffs, patchLeaves, pathKey, setAt } from "../src/app/lib/paths.js";
+import { firstLineup, remember } from "../src/app/play/lineup.js";
 import { current, playMove, startLine, undoLine } from "../src/app/play/session.js";
 import { checkClicks, checkNoLeak } from "./conformance.js";
 
@@ -70,6 +71,39 @@ describe("play page logic", () => {
 
   it("a player's view does not depend on cards they cannot see (no leak)", () => {
     for (const { game, states } of presetStates(1)) checkNoLeak(game, states.slice(0, 20));
+  });
+});
+
+describe("picking decks on the Play page", () => {
+  const seated = Object.values(FAMILIES).filter((f) => f.seating);
+
+  it("every pairing of every preset's decks can be played, and leaves the ruleset alone", () => {
+    expect(seated.map((f) => f.id).sort()).toEqual(["battle", "duel"]);
+    for (const fam of seated) for (const [preset, rules] of Object.entries(fam.presets)) {
+      const before = JSON.stringify(rules), decks = fam.seating!.entries(rules);
+      expect(decks, preset).toEqual(expect.arrayContaining(fam.seating!.lineup(rules)));
+      for (const a of decks) for (const b of decks) {
+        const other = fam.seating!.seat(rules, [a, b]);
+        expect(fam.seating!.lineup(other)).toEqual([a, b]);
+        const game = makeGame({ family: fam.id, rules: other });
+        expect(typeof game.actor(current(startLine(game, 5))), `${preset}: ${a} / ${b}`).toBe("number");
+      }
+      expect(JSON.stringify(rules)).toBe(before);
+    }
+  });
+
+  it("begins with the picked decks, until the ruleset names others or loses one", () => {
+    const seating = FAMILIES.duel.seating!;
+    const rules = resolveRules("duel", "skirmish") as { decks: Record<string, unknown>; seats: string[] };
+    const [a, b, c] = Object.keys(rules.decks), own = { ...rules, seats: [a, a] };
+    const saved = JSON.parse(JSON.stringify(remember(seating, own, [b, c])));
+    expect(firstLineup(seating, own, saved)).toEqual([b, c]);
+    expect(firstLineup(seating, { ...own, seats: [c, a] }, saved)).toEqual([c, a]);
+    const { [c]: _gone, ...left } = rules.decks;
+    expect(firstLineup(seating, { ...own, decks: left }, saved)).toEqual([a, a]);
+    for (const junk of [null, 3, "x", [], {}, { own: [a, a] }, { own: [a, a], picked: [b] }, { own: [a, a], picked: 1 }]) {
+      expect(firstLineup(seating, own, junk)).toEqual([a, a]);
+    }
   });
 });
 

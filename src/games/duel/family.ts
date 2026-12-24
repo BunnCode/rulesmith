@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Family } from "../family.js";
+import type { Family, Seating } from "../family.js";
 import { PRESETS as RAW_PRESETS, RESOURCE_CARDS } from "./cards.js";
 import { duelContent } from "./content.js";
 import { Duel } from "./duel.js";
@@ -120,6 +120,13 @@ function banCard(r: DuelRules, a: { card: string; deck?: string; replaceWith: st
   return { ...r, cards, decks };
 }
 
+const seating: Seating<DuelRules> = {
+  noun: "deck",
+  entries: (r) => Object.keys(r.decks),
+  lineup: (r) => [...r.seats],
+  seat: (r, lineup) => ({ ...r, seats: [lineup[0], lineup[1]] }),
+};
+
 export const duelFamily: Family<DuelRules> = {
   id: "duel",
   description: "Two-player card duels (TCG-style): units and spells as data, three combat models, resource cards / any card as a resource / colours, decks and matchups. Hidden hands.",
@@ -128,12 +135,8 @@ export const duelFamily: Family<DuelRules> = {
   create: (rules) => new Duel(rules),
   quickCheck: { selfPlay: ["ismcts100", "ismcts400"], games: 100, skill: { strong: "ismcts400", weak: "greedy", games: 60 } },
   profile: duelProfile,
-  meta: {
-    noun: "deck",
-    entries: (r) => Object.keys(r.decks),
-    lineup: (r) => [...r.seats],
-    seat: (r, lineup) => ({ ...r, seats: [lineup[0], lineup[1]] }),
-  },
+  seating,
+  meta: seating,
   content: duelContent,
   transforms: {
     banCard: {

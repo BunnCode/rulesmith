@@ -37,11 +37,13 @@ export interface Family<R = any> {
    * browser-safe; the ruleset editor runs it after every edit, so keep it under ~1 s.
    */
   profile?(rules: R, opts?: ProfileOptions): RuleProfile;
+  /** Pre-game choices per seat (decks, factions…): people pick them on the Play page. */
+  seating?: Seating<R>;
   /**
-   * Pre-game choices per seat (decks, factions…), for meta experiments: matchups between
-   * every pair of entries, the Nash meta and card impact (src/analysis/meta.ts, cards.ts).
+   * The same choices for meta experiments: matchups between every pair of entries, the Nash
+   * meta and card impact (src/analysis/meta.ts, cards.ts). Without it the family has none.
    */
-  meta?: MetaSupport<R>;
+  meta?: Seating<R>;
   /**
    * What each player was dealt, drew and played in a recorded game, parsed from its move
    * texts (card impact). Pure: old runs get it on re-analysis.
@@ -49,9 +51,9 @@ export interface Family<R = any> {
   content?(moves: string[], actors: number[]): ContentLog | null;
 }
 
-/** How a family seats pre-game choices ("entries", e.g. decks) for meta experiments. */
-export interface MetaSupport<R> {
-  /** What one entry is called in reports, e.g. "deck". */
+/** How a family seats pre-game choices ("entries", e.g. decks). */
+export interface Seating<R = any> {
+  /** What one entry is called, e.g. "deck". */
   noun: string;
   /** The entries a ruleset offers (a meta stage uses all of them unless it lists some). */
   entries(rules: R): string[];

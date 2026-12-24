@@ -13,6 +13,7 @@ import { CardArt } from "../ui/CardArt.js";
 import { Card, ErrorBox, Seg, SeatDot, useLoad, useTicker } from "../ui/common.js";
 import { MoveList } from "../runs/GameViewer.js";
 import type { BotReply, BotRequest } from "./bot.worker.js";
+import { firstLineup, remember } from "./lineup.js";
 import {
   askedInSecret, choicesAt, cardKey, clickCell, clickGroup, clickModel, clickOnCard, current, groupAt, groupTargets, logOf, moveByText, playDeclaration, playMove, startLine, toggle, undoLine,
   type Choice, type Line,
@@ -22,7 +23,8 @@ import {
  * Play any ruleset: each seat is a person (hot-seat) or a bot. Bots think in a Web Worker.
  * Chance comes from the seed (one stream per ply, so undo never rerolls). People move by
  * clicking the board (`Game.moveAnchors`) or from the move list. Hidden cards stay hidden
- * from whoever is not holding them. After a game, a quick rating is saved with the game
+ * from whoever is not holding them. Where a ruleset has several decks, each seat's deck is
+ * picked here too, for these games only (`Family.seating`). After a game, a quick rating is saved with the game
  * record to playtests/<family>.jsonl: over time this shows which metrics track what
  * players enjoy.
  *
@@ -84,7 +86,7 @@ function Loader({ family, name, draft }: { family: string; name: string; draft: 
       </Card>
     );
   }
-  return <CardArt family={family} ruleset={name}><Session family={family} name={name} rules={data.rules} draft={data.draft} game={v.game} /></CardArt>;
+  return <CardArt family={family} ruleset={name}><Session family={family} name={name} rules={data.rules} parsed={v.parsed} draft={data.draft} /></CardArt>;
 }
 
 /** Bot choices offered in the seat menus (any agent spec can be typed under "other"). */
@@ -104,6 +106,19 @@ function defaultSeats(family: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => (i === 0 ? HUMAN : bot));
 }
 
+/** A picked lineup is remembered per saved ruleset; unsaved edits always start with their own. */
+const lineupKey = (family: string, name: string) => `rx.play.lineup.${family}/${name}`;
+function savedLineup(family: string, name: string): unknown {
+  try { return JSON.parse(localStorage.getItem(lineupKey(family, name)) ?? "null"); } catch { return null; }
+}
+
+/** The game on the table: the ruleset with the picked decks. */
+interface Table { lineup: string[] | null; rules: Record<string, unknown>; game: AnyGame }
+function tableOf(family: string, rules: Record<string, unknown>, lineup: string[] | null): Table {
+  const fam = getFamily(family), seated = lineup ? fam.seating!.seat(rules, lineup) : rules;
+  return { lineup, rules: seated, game: fam.create(fam.schema.parse(seated)) };
+}
+
 function outcomeText(o: Outcome, game: AnyGame): string {
   const r = resultsOf(o, game.teams);
   const top = r.flatMap((v, i) => (v === 1 ? [seatLabel(i)] : []));
@@ -117,9 +132,14 @@ function specError(spec: string): string | null {
   try { agentFromSpec(spec); return null; } catch (e) { return (e as Error).message; }
 }
 
-interface SessionProps { family: string; name: string; rules: Record<string, unknown>; draft: boolean; game: AnyGame }
+interface SessionProps { family: string; name: string; rules: Record<string, unknown>; parsed: unknown; draft: boolean }
 
-function Session({ family, name, rules, draft, game }: SessionProps) {
+function Session({ family, name, rules: ruleset, parsed, draft }: SessionProps) {
+  const seating = getFamily(family).seating;
+  /** The decks picked for the next game; `table` holds those of the game being played. */
+  const [lineup, setLineup] = useState(() => (seating ? firstLineup(seating, parsed, draft ? null : savedLineup(family, name)) : null));
+  const [table, setTable] = useState(() => tableOf(family, ruleset, lineup));
+  const { rules, game } = table;
   const [seats, setSeats] = useState(() => defaultSeats(family, game.numPlayers));
   const [seed, setSeed] = useState(newSeed);
   const [seedText, setSeedText] = useState(String(seed));
@@ -237,11 +257,13 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     return () => removeEventListener("keydown", key);
   }, []);
 
-  const restart = (sd: number) => {
+  const restart = (sd: number, decks = lineup) => {
+    const next = decks?.join("\n") === table.lineup?.join("\n") ? table : tableOf(family, ruleset, decks);
+    setTable(next);
     setSeed(sd);
     setSeedText(String(sd));
-    setLine(startLine(game, sd));
-    setSelected(null); setPending(null); setPicked([]); setUndos(0); setStartedAt(Date.now()); setEndedAt(null);
+    setLine(startLine(next.game, sd));
+    setSelected(null); setPending(null); setPicked([]); setFilter(""); setUndos(0); setStartedAt(Date.now()); setEndedAt(null);
     setBotError(null); setPaused(false); setRevealed(null); setSaveState(null);
   };
   const undo = () => {
@@ -252,6 +274,17 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
     setSelected(null); setPending(null); setPicked([]); setEndedAt(null); setSaveState(null); setBotError(null);
   };
   const setSeat = (i: number, spec: string) => setSeats((xs) => xs.map((x, j) => (j === i ? spec : x)));
+
+  /** A picked deck is dealt at once, unless that would throw away a game in which a person has moved. */
+  const underWay = line.actors.some((a) => humanSet.has(a));
+  const setDeck = (i: number, deck: string) => {
+    const next = lineup!.map((x, j) => (j === i ? deck : x));
+    setLineup(next);
+    if (!draft) localStorage.setItem(lineupKey(family, name), JSON.stringify(remember(seating!, parsed, next)));
+    if (!underWay) restart(seed, next);
+  };
+  const decks = seating ? seating.entries(parsed) : [];
+  const waiting = lineup?.some((x, i) => x !== table.lineup![i]);
 
   const save = async (rating: Rating | null, note: string) => {
     const o = outcome!;
@@ -297,8 +330,10 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
         <div className="row-gap" style={{ alignItems: "flex-start", gap: 24 }}>
           <div className="seats">
             {seats.map((spec, i) => (
-              <SeatRow key={i} seat={i} spec={spec} error={seatErrors[i]} onChange={(v) => setSeat(i, v)} team={game.teams?.findIndex((t) => t.includes(i))} />
+              <SeatRow key={i} seat={i} spec={spec} error={seatErrors[i]} onChange={(v) => setSeat(i, v)} team={game.teams?.findIndex((t) => t.includes(i))}
+                pick={lineup && decks.length > 1 ? { noun: seating!.noun, entries: decks, value: lineup[i], onChange: (v) => setDeck(i, v) } : undefined} />
             ))}
+            {waiting && <span className="muted small" style={{ gridColumn: "1 / -1" }} role="status">The new {seating!.noun}s are dealt when you click New game or Restart.</span>}
           </div>
           <div className="seats">
             <span>Seed</span>
@@ -403,7 +438,9 @@ function Session({ family, name, rules, draft, game }: SessionProps) {
   );
 }
 
-function SeatRow({ seat, spec, error, onChange, team }: { seat: number; spec: string; error: string | null; onChange: (v: string) => void; team?: number }) {
+interface Pick { noun: string; entries: string[]; value: string; onChange: (v: string) => void }
+
+function SeatRow({ seat, spec, error, onChange, team, pick }: { seat: number; spec: string; error: string | null; onChange: (v: string) => void; team?: number; pick?: Pick }) {
   const known = spec === HUMAN || BOTS.includes(spec);
   const [other, setOther] = useState(!known);
   return (
@@ -422,6 +459,11 @@ function SeatRow({ seat, spec, error, onChange, team }: { seat: number; spec: st
         </select>
         {other && <input className={`in${error ? " bad" : ""}`} style={{ width: 130 }} value={spec} onChange={(e) => onChange(e.target.value.trim())} placeholder="e.g. mcts500r0" aria-label="Agent spec" />}
         {error && <span className="ferr small" title={error}>unknown spec</span>}
+        {pick && (
+          <select className="in" value={pick.value} aria-label={`Seat ${seat + 1} ${pick.noun}`} title={`The ${pick.noun} that ${seatLabel(seat)} plays, in your games here only`} onChange={(e) => pick.onChange(e.target.value)}>
+            {pick.entries.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        )}
       </span>
     </>
   );
